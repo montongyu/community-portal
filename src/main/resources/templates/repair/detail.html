@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('报修工单详情', ~{::main})}">
+<main th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}">
+  <p><a th:href="@{${repairBase}}">返回工单列表</a></p>
+  <div class="page-heading">
+    <h1 th:text="|报修 #${order.id} · ${detail.facility.location}|"></h1>
+    <span class="status" th:text="${order.status.label}"></span>
+  </div>
+  <section class="panel">
+    <h2>报修信息</h2>
+    <dl class="details">
+      <dt>设施编号</dt><dd th:text="${detail.facility.code}"></dd>
+      <th:block th:unless="${order.locationDetails.empty}">
+        <dt>具体位置</dt><dd th:text="${order.locationDetails}"></dd>
+      </th:block>
+      <dt>问题描述</dt><dd th:text="${order.description}"></dd>
+    </dl>
+    <div th:each="photo : ${detail.photos}"
+         th:with="caption=${photo.purpose == 'REPORT' ? '报修照片' : '处理照片'},
+                  link=${repairBase + '/' + order.id + '/photos/' + photo.id}">
+      <a th:href="@{${link}}" th:text="${caption}"></a>
+      <img class="photo" th:src="@{${link}}" th:alt="${caption}" loading="lazy">
+    </div>
+  </section>
+
+  <section class="panel" th:if="${actingRole == 'ADMIN' && status == 'SUBMITTED'}">
+    <h2>受理工单</h2>
+    <form class="stack" method="post" th:action="@{/admin/repairs/{id}/accept(id=${order.id})}">
+      <label>受理说明<textarea name="note" maxlength="1200" required></textarea></label>
+      <button type="submit">确认受理</button>
+    </form>
+  </section>
+  <section class="panel" th:if="${actingRole == 'ADMIN' && status == 'ACCEPTED'}">
+    <h2>分派维修人员</h2>
+    <p th:if="${detail.partners.empty}">本社区暂无可承接该设施类别的合作人员。</p>
+    <form class="stack" method="post" th:unless="${detail.partners.empty}"
+          th:action="@{/admin/repairs/{id}/assign(id=${order.id})}">
+      <label>合作人员
+        <select name="assigneeId" required>
+          <option value="">请选择</option>
+          <option th:each="partner : ${detail.partners}" th:value="${partner.id}"
+                  th:text="${partner.displayName}"></option>
+        </select>
+      </label>
+      <button type="submit">确认派单</button>
+    </form>
+  </section>
+  <section class="panel" th:if="${actingRole == 'PARTNER' && status == 'ASSIGNED'}">
+    <h2>提交处理结果</h2>
+    <form class="stack" method="post" enctype="multipart/form-data"
+          th:action="@{/partner/repairs/{id}/result(id=${order.id})}">
+      <label>维修措施与结果<textarea name="note" maxlength="1200" required></textarea></label>
+      <label>处理照片（选填，JPG 或 PNG）<input type="file" name="photo" accept="image/jpeg,image/png"></label>
+      <button type="submit">提交结果待验收</button>
+    </form>
+  </section>
+  <section class="panel" th:if="${actingRole == 'ADMIN' && status == 'AWAITING_INSPECTION'}">
+    <h2>社区验收</h2>
+    <form class="stack" method="post" th:action="@{/admin/repairs/{id}/inspect(id=${order.id})}">
+      <label>验收说明<textarea name="note" maxlength="1200" required></textarea></label>
+      <button type="submit">验收通过</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>处理时间线</h2>
+    <ol class="timeline">
+      <li th:each="event : ${detail.history}">
+        <strong th:text="${event.toStatus.label}"></strong>
+        <p class="secondary"
+           th:text="|${event.actorName} · ${event.actorRole.label} · ${#temporals.format(event.occurredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+        <p th:text="${event.note}"></p>
+      </li>
+    </ol>
+  </section>
+</main>
+</html>

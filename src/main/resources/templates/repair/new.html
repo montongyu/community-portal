@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('提交公共报修', ~{::main})}">
+<main>
+  <p><a th:href="@{/resident/repairs}">返回我的报修</a></p>
+  <h1>提交公共报修</h1>
+  <p class="notice" th:if="${facilities.empty}">本社区暂无可选设施，请联系社区管理员。</p>
+  <section class="panel" th:unless="${facilities.empty}">
+    <form class="stack" method="post" enctype="multipart/form-data" th:action="@{/resident/repairs}">
+      <label>设施位置
+        <select name="facilityId" required>
+          <option value="">请选择楼栋、楼层和设施</option>
+          <option th:each="facility : ${facilities}" th:value="${facility.id}"
+                  th:text="|${facility.location}（${facility.code}）|"></option>
+        </select>
+      </label>
+      <label>具体位置（选填）<input name="locationDetails" maxlength="160" placeholder="例如靠近西侧楼梯"></label>
+      <label>问题描述<textarea name="description" maxlength="1200" required></textarea></label>
+      <label>现场照片（JPG 或 PNG，最大 5 MB）
+        <input type="file" name="photo" accept="image/jpeg,image/png" required>
+      </label>
+      <button type="submit">提交工单</button>
+    </form>
+  </section>
+</main>
+</html>
