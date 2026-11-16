@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('维护助餐菜单', ~{::main})}">
+<main th:with="menuPath=${mealBase + '/menu/' + restaurant.id}">
+  <p><a th:href="@{/staff/restaurant/meals}">返回我的餐厅</a></p>
+  <h1 th:text="|维护菜单 · ${restaurant.name}|"></h1>
+  <p class="secondary">食材证明审核人、更新周期和适用人群说明依据待定。演示请使用虚拟图片和证明。</p>
+  <section class="panel">
+    <h2>服务日期与时段</h2>
+    <form method="get" class="stack" th:action="@{${menuPath}}" th:unless="${slots.empty}">
+      <label>要维护的时段
+        <select name="slotId">
+          <option th:each="entry : ${slots}" th:value="${entry.id}" th:selected="${slot?.id == entry.id}"
+                  th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime} · ${entry.open ? '已开放' : '未开放'}|"></option>
+        </select>
+      </label>
+      <button class="quiet" type="submit">查看时段供应</button>
+    </form>
+    <form method="post" th:action="@{${menuPath + '/slot'}}" th:if="${slot != null}" class="page-actions">
+      <input type="hidden" name="serviceDate" th:value="${slot.serviceDate}">
+      <input type="hidden" name="startTime" th:value="${slot.startTime}">
+      <input type="hidden" name="endTime" th:value="${slot.endTime}">
+      <button type="submit" class="quiet" name="open" th:value="${!slot.open}" th:text="${slot.open ? '关闭当前时段' : '开放当前时段'}"></button>
+    </form>
+    <details>
+      <summary>新增时段</summary>
+      <form method="post" class="stack" th:action="@{${menuPath + '/slot'}}">
+        <label>服务日期<input name="serviceDate" type="date" required></label>
+        <div class="form-grid">
+          <label>开始时间<input name="startTime" type="time" required></label>
+          <label>结束时间<input name="endTime" type="time" required></label>
+        </div>
+        <label>时段状态<select name="open"><option value="true">开放</option><option value="false">关闭</option></select></label>
+        <button type="submit">保存时段</button>
+      </form>
+    </details>
+  </section>
+  <section class="panel">
+    <details>
+      <summary>新增菜品</summary>
+      <th:block th:replace="~{meal/dish-form :: fields(null)}"></th:block>
+    </details>
+  </section>
+  <section class="panel" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}">
+    <h2 th:text="${dish.name}"></h2>
+    <details>
+      <summary>编辑菜品信息</summary>
+      <th:block th:replace="~{meal/dish-form :: fields(${dish})}"></th:block>
+    </details>
+    <details>
+      <summary>图片及食材证明材料</summary>
+      <p>
+        <a th:if="${dish.hasPhoto}" th:href="@{${dishPath + '/PHOTO'}}">查看菜品图片</a>
+        <a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材证明</a>
+      </p>
+      <form method="post" enctype="multipart/form-data" class="stack" th:action="@{${dishPath + '/asset'}}">
+        <input type="hidden" name="slotId" th:value="${slot?.id}">
+        <label>材料用途<select name="purpose"><option value="PHOTO">菜品图片</option><option value="PROOF">食材证明图片</option></select></label>
+        <label>选择 JPG 或 PNG（最大 5 MB）<input name="photo" type="file" accept="image/jpeg,image/png" required></label>
+        <button type="submit">上传或替换材料</button>
+      </form>
+    </details>
+    <details>
+      <summary>维护份量与软硬组合</summary>
+      <form method="post" class="stack" th:action="@{${dishPath + '/variant'}}">
+        <input type="hidden" name="slotId" th:value="${slot?.id}">
+        <div class="form-grid">
+          <label>份量<input name="portion" maxlength="80" required></label>
+          <label>软硬程度<input name="texture" maxlength="80" required></label>
+        </div>
+        <label>规格状态<select name="enabled"><option value="true">启用</option><option value="false">停用</option></select></label>
+        <button type="submit">保存规格</button>
+      </form>
+    </details>
+    <h3>所选时段的供应状态</h3>
+    <p class="secondary" th:if="${slot == null}">请先保存一个服务时段。</p>
+    <ul class="record-list">
+      <li th:each="option : ${card.options}">
+        <strong th:text="|${option.portion} · ${option.texture}|"></strong>
+        <span class="status" th:if="${!option.enabled}">规格已停用</span>
+        <form method="post" class="stack" th:if="${slot != null}" th:action="@{${menuPath + '/supply'}}">
+          <input type="hidden" name="slotId" th:value="${slot.id}">
+          <input type="hidden" name="variantId" th:value="${option.id}">
+          <label th:attr="aria-label=|${dish.name} ${option.portion}供应状态|">供应状态
+            <select name="supply">
+              <option th:each="supply : ${supplyStatuses}" th:value="${supply.name()}" th:selected="${option.supply == supply}" th:text="${supply.label}"></option>
+            </select>
+          </label>
+          <button class="quiet" type="submit">保存供应状态</button>
+        </form>
+      </li>
+      <li th:if="${card.options.empty}">暂无规格，请先添加。</li>
+    </ul>
+  </section>
+</main>
+</html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('社区助餐', ~{::main})}">
+<main>
+  <p><a th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
+  <h1 th:text="${currentActor.role.name() == 'RESTAURANT' ? '我的餐厅' : '社区助餐'}"></h1>
+  <div class="page-actions"><a class="button quiet" th:href="@{${mealBase + '/orders'}}">查看助餐订单</a></div>
+  <p class="notice" th:if="${restaurants.empty}">暂无可访问的餐厅。</p>
+  <div class="grid">
+    <section class="panel" th:each="restaurant : ${restaurants}">
+      <h2 th:text="${restaurant.name}"></h2>
+      <p th:text="${restaurant.address}"></p>
+      <a class="button" th:href="@{${mealBase + '/menu/' + restaurant.id}}"
+         th:text="${currentActor.role.name() == 'RESTAURANT' ? '维护菜单' : '查看菜单并预约'}"></a>
+    </section>
+  </div>
+</main>
+</html>

@@ -3,6 +3,7 @@ package com.community.portal.repair;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
+import com.community.portal.web.ImageStorage;
 import java.math.BigDecimal;
 import java.sql.Types;
 import java.time.Instant;
@@ -24,7 +25,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class RepairService {
   private final RepairOrderRepository orders;
   private final JdbcClient jdbc;
-  private final RepairStorage storage;
+  private final ImageStorage storage;
   private final PartnerDirectory directory;
   private final RepairBookings bookings;
   private final RepairFees fees;
@@ -33,7 +34,7 @@ public class RepairService {
   public RepairService(
       RepairOrderRepository orders,
       JdbcClient jdbc,
-      RepairStorage storage,
+      ImageStorage storage,
       PartnerDirectory directory,
       RepairBookings bookings,
       RepairFees fees,
@@ -210,7 +211,7 @@ public class RepairService {
     Facility facility = facility(facilityId, actor);
     String location = FormText.optional(locationDetails, "具体位置", 160);
     String problem = FormText.required(description, "问题描述", 1200);
-    RepairStorage.StoredPhoto stored = storage.save(photo);
+    ImageStorage.StoredPhoto stored = storage.save(photo);
     Instant now = Instant.now();
     RepairOrder order =
         new RepairOrder(
@@ -482,7 +483,7 @@ public class RepairService {
         .update();
   }
 
-  private void addPhoto(RepairOrder order, RepairStorage.StoredPhoto stored, String purpose) {
+  private void addPhoto(RepairOrder order, ImageStorage.StoredPhoto stored, String purpose) {
     jdbc.sql(
             """
         INSERT INTO repair_photo (order_id, storage_key, media_type, purpose, round_no)

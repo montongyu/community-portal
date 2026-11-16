@@ -29,6 +29,7 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .stack label { display: grid; gap: 6px; font-weight: 600; }
 .stack .check { display: flex; align-items: center; }
 .check input { width: auto; }
+.meal-photo { display: block; width: 100%; max-height: 210px; object-fit: cover; border-radius: 8px; margin: 8px 0; }
 input, select, textarea, button { font: inherit; }
 input, select, textarea { padding: 8px 10px; border: 1px solid #94aaa0; border-radius: 6px; color: inherit; background: #fff; width: 100%; }
 textarea { min-height: 102px; resize: vertical; }

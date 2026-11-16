@@ -1,4 +1,4 @@
-package com.community.portal.repair;
+package com.community.portal.web;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -22,20 +22,20 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Component
-class RepairStorage {
-  private static final Logger LOG = LoggerFactory.getLogger(RepairStorage.class);
+public class ImageStorage {
+  private static final Logger LOG = LoggerFactory.getLogger(ImageStorage.class);
   private static final long MAX_BYTES = 5 * 1024 * 1024;
   private static final long MAX_PIXELS = 16_000_000;
 
   private final Path root;
 
-  RepairStorage(@Value("${app.upload-dir}") String root) {
+  ImageStorage(@Value("${app.upload-dir}") String root) {
     this.root = Path.of(root).toAbsolutePath().normalize();
   }
 
-  record StoredPhoto(UUID key, String mediaType) {}
+  public record StoredPhoto(UUID key, String mediaType) {}
 
-  StoredPhoto save(MultipartFile photo) {
+  public StoredPhoto save(MultipartFile photo) {
     if (photo == null || photo.isEmpty() || photo.getSize() > MAX_BYTES) {
       throw invalidPhoto();
     }
@@ -44,6 +44,13 @@ class RepairStorage {
       bytes = photo.getBytes();
     } catch (IOException failure) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无法读取照片，请重新选择。", failure);
+    }
+    return save(bytes);
+  }
+
+  public StoredPhoto save(byte[] bytes) {
+    if (bytes.length == 0 || bytes.length > MAX_BYTES) {
+      throw invalidPhoto();
     }
     String mediaType = imageType(bytes);
     UUID key = UUID.randomUUID();
@@ -57,7 +64,7 @@ class RepairStorage {
               try {
                 Files.deleteIfExists(destination);
               } catch (IOException failure) {
-                LOG.warn("Unable to clean up rolled-back repair attachment", failure);
+                LOG.warn("Unable to clean up rolled-back image attachment", failure);
               }
             }
           }
@@ -71,7 +78,7 @@ class RepairStorage {
     return new StoredPhoto(key, mediaType);
   }
 
-  Resource read(UUID key) {
+  public Resource read(UUID key) {
     var resource = new FileSystemResource(root.resolve(key.toString()));
     if (!resource.isReadable()) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "照片文件不可用。");

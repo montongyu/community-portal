@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('核对助餐预约', ~{::main})}">
+<main th:with="entry=${review.preview}">
+  <p><a th:href="@{/resident/meals/menu/{id}(id=${entry.restaurant.id},itemId=${entry.dinerId},slotId=${entry.slot.id})}">返回菜单修改选择</a></p>
+  <h1>核对助餐预约</h1>
+  <section class="panel">
+    <dl class="details">
+      <dt>餐厅</dt><dd th:text="${entry.restaurant.name}"></dd>
+      <dt>就餐人</dt><dd th:text="${entry.dinerName}"></dd>
+      <dt>饮食偏好</dt><dd th:text="${entry.preferences.empty ? '未填写' : entry.preferences}"></dd>
+      <dt>忌口</dt><dd th:text="${entry.restrictions.empty ? '未填写' : entry.restrictions}"></dd>
+      <dt>就餐方式</dt><dd th:text="${entry.mode.label}"></dd>
+      <dt>预约时段</dt><dd th:text="|${entry.slot.serviceDate} ${entry.slot.startTime}–${entry.slot.endTime}|"></dd>
+      <dt th:text="${entry.deliveryAddress == null ? '到店地址' : '送餐地址'}"></dt>
+      <dd th:text="${entry.deliveryAddress ?: entry.restaurant.address}"></dd>
+      <dt>联系人</dt><dd th:text="|${entry.contactName} · ${entry.contactPhone}|"></dd>
+    </dl>
+    <th:block th:replace="~{meal/lines :: rows(${entry.lines}, ${entry.total()})}"></th:block>
+    <form method="post" th:action="@{/resident/meals/reserve}">
+      <input type="hidden" name="token" th:value="${review.token}">
+      <button type="submit">确认并提交预约</button>
+    </form>
+  </section>
+</main>
+</html>

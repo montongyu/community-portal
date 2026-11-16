@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('助餐订单', ~{::main})}">
+<main>
+  <p><a th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
+  <h1 th:text="${currentActor.role.name() == 'COURIER' ? '我的配送订单' : '助餐订单'}"></h1>
+  <p class="notice" th:if="${reservationNumber != null}" th:text="|预约 #${reservationNumber} 已提交。|"></p>
+  <div class="page-actions" th:if="${currentActor.role.name() != 'COURIER'}">
+    <a th:href="@{${mealBase}}">查看餐厅</a>
+  </div>
+  <section class="panel">
+    <p class="secondary" th:if="${orders.empty}">暂无可查看的助餐订单。</p>
+    <ul class="record-list" th:unless="${orders.empty}">
+      <li th:each="order : ${orders}">
+        <a th:href="@{${mealBase + '/orders/' + order.id}}"
+           th:text="|#${order.id} · ${order.restaurantName} · ${order.mode.label}|"></a>
+        <span class="status" th:text="${order.status.labelFor(order.mode)}"></span>
+        <p class="secondary" th:text="|${order.serviceDate} ${order.startTime}–${order.endTime}|"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

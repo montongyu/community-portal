@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐订单详情', ~{::main})}">
+<main th:with="order=${detail.order}, path=${mealBase + '/orders/' + order.id}">
+  <p><a th:href="@{${mealBase + '/orders'}}">返回订单列表</a></p>
+  <h1 th:text="|助餐 #${order.id} · ${order.mode.label}|"></h1>
+  <p><span class="status" th:text="${order.status.labelFor(order.mode)}"></span></p>
+  <section class="panel">
+    <h2>预约信息</h2>
+    <dl class="details">
+      <dt>餐厅</dt><dd th:text="${order.restaurantName}"></dd>
+      <dt>就餐人</dt><dd th:text="${order.dinerName}"></dd>
+      <dt>饮食偏好</dt><dd th:text="${order.preferences.empty ? '未填写' : order.preferences}"></dd>
+      <dt>忌口</dt><dd th:text="${order.restrictions.empty ? '未填写' : order.restrictions}"></dd>
+      <dt>预约时段</dt><dd th:text="|${order.serviceDate} ${order.startTime}–${order.endTime}|"></dd>
+      <dt th:text="${order.deliveryAddress == null ? '到店地址' : '送餐地址'}"></dt>
+      <dd th:text="${order.deliveryAddress ?: order.restaurantAddress}"></dd>
+      <dt>联系人</dt><dd th:text="|${order.contactName} · ${order.contactPhone}|"></dd>
+    </dl>
+    <th:block th:replace="~{meal/lines :: rows(${detail.lines}, ${detail.total})}"></th:block>
+  </section>
+  <section class="panel stack" th:if="${detail.next != null || !detail.couriers.empty}">
+    <h2>处理订单</h2>
+    <form class="stack" method="post" th:if="${!detail.couriers.empty}" th:action="@{${path + '/assign'}}">
+      <label>配送员
+        <select name="courierId" required>
+          <option value="">请选择</option>
+          <option th:each="courier : ${detail.couriers}" th:value="${courier.id}" th:text="${courier.displayName}"></option>
+        </select>
+      </label>
+      <button type="submit">分配配送员</button>
+    </form>
+    <form method="post" th:if="${detail.next != null}" th:action="@{${path + '/advance'}}">
+      <button type="submit" name="status" th:value="${detail.next.name()}"
+              th:text="${detail.next.labelFor(order.mode)}"></button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>订单进度</h2>
+    <ol class="timeline">
+      <li th:each="event : ${detail.events}">
+        <strong th:text="${event.status.labelFor(order.mode)}"></strong>
+        <p class="secondary" th:text="|${event.actorName} · ${event.actorRole.label} · ${#temporals.format(event.occurredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}|"></p>
+        <p th:if="${event.note != event.status.labelFor(order.mode)}" th:text="${event.note}"></p>
+      </li>
+    </ol>
+  </section>
+</main>
+</html>

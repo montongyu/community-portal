@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('配送任务', ~{::main})}">
+<main>
+  <p><a th:href="@{/staff/courier/meals/orders}">返回配送订单</a></p>
+  <h1 th:text="|配送 #${order.id}|"></h1>
+  <p><span class="status" th:text="${order.status.label}"></span></p>
+  <section class="panel">
+    <h2>配送信息</h2>
+    <dl class="details">
+      <dt>取餐地点</dt><dd th:text="|${order.restaurantName} · ${order.restaurantAddress}|"></dd>
+      <dt>送餐地址</dt><dd th:text="${order.deliveryAddress}"></dd>
+      <dt>联系人</dt><dd th:text="|${order.contactName} · ${order.contactPhone}|"></dd>
+      <dt>送达时段</dt><dd th:text="|${order.serviceDate} ${order.startTime}–${order.endTime}|"></dd>
+    </dl>
+    <form method="post" th:if="${order.next != null}" th:action="@{/staff/courier/meals/orders/{id}/advance(id=${order.id})}">
+      <button type="submit" name="status" th:value="${order.next.name()}" th:text="${order.next.label}"></button>
+    </form>
+  </section>
+</main>
+</html>

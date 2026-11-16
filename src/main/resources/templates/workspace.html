@@ -8,6 +8,11 @@
   </div>
   <div class="grid" th:case="'RESIDENT'">
     <section class="panel">
+      <h2>社区助餐</h2>
+      <p>查看供餐菜单，预约到店或送餐到家。</p>
+      <a class="button" th:href="@{/resident/meals}">进入社区助餐</a>
+    </section>
+    <section class="panel">
       <h2>报修与便民服务</h2>
       <p>提交公共报修、预约送水或住户疏通，并查看工单进度。</p>
       <a class="button" th:href="@{/resident/repairs}">进入报修与便民</a>
@@ -40,6 +45,25 @@
       <h2>我的派单</h2>
       <p>查看获分派的工单并提交处理结果。</p>
       <a class="button" th:href="@{/partner/repairs}">查看派单</a>
+    </section>
+  </div>
+  <div class="grid" th:case="'RESTAURANT'">
+    <section class="panel">
+      <h2>菜单和供餐</h2>
+      <p>维护分配给本账号的餐厅菜单。</p>
+      <a class="button" th:href="@{/staff/restaurant/meals}">管理餐厅菜单</a>
+    </section>
+    <section class="panel">
+      <h2>助餐订单</h2>
+      <p>接单、备餐、到店登记或分配配送员。</p>
+      <a class="button" th:href="@{/staff/restaurant/meals/orders}">查看助餐订单</a>
+    </section>
+  </div>
+  <div class="grid" th:case="'COURIER'">
+    <section class="panel">
+      <h2>我的配送</h2>
+      <p>查看本人配送任务并登记取餐和送达。</p>
+      <a class="button" th:href="@{/staff/courier/meals/orders}">查看配送订单</a>
     </section>
   </div>
   <p class="notice" th:case="*">此身份入口已启用，对应业务将在后续迭代接入。</p>

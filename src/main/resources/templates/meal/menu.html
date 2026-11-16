@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('选择菜品与预约', ~{::main})}">
+<main th:with="menuPath=${mealBase + '/menu/' + restaurant.id}">
+  <script defer th:src="@{/assets/meal.js}"></script>
+  <p><a th:href="@{/resident/meals}">返回社区助餐</a></p>
+  <h1 th:text="${restaurant.name}"></h1>
+  <p class="secondary" th:text="|到店地址 · ${restaurant.address}|"></p>
+  <section class="panel">
+    <form class="stack" method="get" th:action="@{${menuPath}}">
+      <div class="form-grid">
+        <label th:unless="${diners.empty}">就餐人
+          <select name="itemId" data-refresh>
+            <option th:each="entry : ${diners}" th:value="${entry.id}" th:selected="${diner?.id == entry.id}"
+                    th:text="|${entry.name} · ${entry.householdName}|"></option>
+          </select>
+        </label>
+        <label th:unless="${slots.empty}">服务日期与时段
+          <select name="slotId" data-refresh>
+            <option th:each="entry : ${slots}" th:value="${entry.id}" th:selected="${slot?.id == entry.id}"
+                    th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime} · ${entry.open ? '已开放' : '未开放'}|"></option>
+          </select>
+        </label>
+      </div>
+      <button type="submit" class="quiet" th:unless="${slots.empty && diners.empty}">更新菜单</button>
+    </form>
+    <p class="notice" th:if="${!bookable}">当前时段未开放或已开始，请选择其他时段。</p>
+    <p class="notice" th:if="${diners.empty}">当前账号没有可代订的就餐人，可查看菜单及已获授权的助餐订单。</p>
+    <dl class="details" th:if="${diner != null}">
+      <dt>饮食偏好</dt><dd th:text="${diner.preferences.empty ? '未填写' : diner.preferences}"></dd>
+      <dt>忌口</dt><dd th:text="${diner.restrictions.empty ? '未填写' : diner.restrictions}"></dd>
+      <dt>档案送餐地址</dt><dd th:text="${diner.address.empty ? '未提供' : diner.address}"></dd>
+    </dl>
+  </section>
+  <p class="notice" th:if="${cards.empty}">暂无菜品。</p>
+  <form class="stack" method="post" th:action="@{${menuPath + '/review'}}">
+    <input type="hidden" name="itemId" th:value="${diner?.id}">
+    <input type="hidden" name="slotId" th:value="${slot?.id}">
+    <div class="grid">
+      <section class="panel" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}">
+        <h2 th:text="${dish.name}"></h2>
+        <img class="meal-photo" th:if="${dish.hasPhoto}" th:src="@{${dishPath + '/PHOTO'}}" th:alt="${dish.name}">
+        <p th:text="|¥${dish.price}／份 · 演示价格|"></p>
+        <dl class="details">
+          <dt>主要食材</dt><dd th:text="${dish.ingredients}"></dd>
+          <dt>老人适用</dt><dd><strong th:if="${dish.elderRecommended}">老人推荐 · </strong><span th:text="${dish.elderNote}"></span></dd>
+          <dt>儿童适用</dt><dd><strong th:if="${dish.childRecommended}">儿童推荐 · </strong><span th:text="${dish.childNote}"></span></dd>
+          <dt>食材证明说明</dt><dd th:text="${dish.proofNote}"></dd>
+        </dl>
+        <p><a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材证明样例</a></p>
+        <ul class="record-list">
+          <li th:each="option : ${card.options}">
+            <strong th:text="|${option.portion} · ${option.texture}|"></strong>
+            <span class="status" th:text="${bookable ? option.availability().label : '不可供'}"></span>
+            <label th:if="${bookable && diner != null && option.availability().name() == 'AVAILABLE'}">
+              <span th:text="|${dish.name} ${option.portion} ${option.texture}的数量|"></span>
+              <input type="number" min="0" max="99" value="0" th:name="|${'qty_'}${option.id}|">
+            </label>
+          </li>
+          <li th:if="${card.options.empty}">暂无规格。</li>
+        </ul>
+      </section>
+    </div>
+    <section class="panel stack" th:if="${bookable && diner != null}">
+      <h2>预约方式与联系人</h2>
+      <label>就餐方式
+        <select name="mode" required>
+          <option th:each="mode : ${modes}" th:value="${mode.name()}" th:text="${mode.label}"></option>
+        </select>
+      </label>
+      <label>档案送餐地址（送餐时使用）<input name="deliveryAddress" readonly th:value="${diner.address}"></label>
+      <div class="form-grid">
+        <label>联系人<input name="contactName" maxlength="80" required th:value="${currentActor.displayName}"></label>
+        <label>联系方式<input name="contactPhone" maxlength="80" required th:value="${diner.contact}"></label>
+      </div>
+      <button type="submit">核对预约</button>
+    </section>
+  </form>
+</main>
+</html>
