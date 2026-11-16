@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单', ~{::main})}">
+<main th:with="admin=${currentActor.role.name() == 'ADMIN'}">
+  <p><a th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
+  <h1>水电账单</h1>
+  <p class="secondary">水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。</p>
+  <p class="page-actions" th:if="${admin}">
+    <a class="button" th:href="@{/admin/bills/new}">录入账单</a>
+    <a class="button quiet" th:href="@{/admin/bills(status='PENDING')}">待核对列表</a>
+    <a class="button quiet" th:href="@{/admin/bills(status='RECHECK')}">更正后待复核</a>
+  </p>
+  <section class="panel" aria-label="筛选账单">
+    <form method="get" th:action="@{${billBase}}" class="stack">
+      <div class="form-grid">
+        <label>费用类型
+          <select name="kind">
+            <option value="">全部类型</option>
+            <option th:each="kind : ${kinds}" th:value="${kind}" th:selected="${kind == filter.kind}"
+                    th:text="${kind.label}"></option>
+          </select>
+        </label>
+        <label>户号
+          <select name="accountId">
+            <option value="">全部可查看户号</option>
+            <option th:each="account : ${accounts}" th:value="${account.id}"
+                    th:selected="${account.id == filter.accountId}"
+                    th:text="|${account.kind.label} · ${account.accountNumber}|"></option>
+          </select>
+        </label>
+        <label>账期所在月份<input type="month" name="month" th:value="${filter.month}"></label>
+        <label>状态
+          <select name="status">
+            <option value="">全部状态</option>
+            <option th:each="status : ${statuses}" th:value="${status}" th:selected="${status == filter.status}"
+                    th:text="${status.label}"></option>
+          </select>
+        </label>
+      </div>
+      <div class="page-actions">
+        <button type="submit">筛选</button>
+        <a th:href="@{${billBase}}">清除筛选</a>
+      </div>
+    </form>
+  </section>
+  <section class="panel" aria-label="账单结果">
+    <p class="empty-state" th:if="${bills.empty}">暂无符合筛选条件的账单。</p>
+    <ul class="record-list">
+      <li th:each="bill : ${bills}">
+        <a th:href="@{${billBase + '/' + bill.id}}"
+           th:text="|账单 #${bill.id} · ${bill.kind.label} · ${bill.accountNumber}|"></a>
+        <span class="status" th:text="${bill.status.label}"></span>
+        <span class="status" th:if="${bill.sample}">样例</span>
+        <p th:text="|${bill.periodStart} 至 ${bill.periodEnd} · 应缴 ¥${bill.amountDue}|"></p>
+        <p class="secondary" th:text="|截止日期 ${bill.dueDate == null ? '未提供' : bill.dueDate}|"></p>
+        <p th:if="${bill.overdue(today)}">已过截止日期，缴费情况待确认</p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

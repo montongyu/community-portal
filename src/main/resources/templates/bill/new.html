@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('录入水电账单', ~{::main})}">
+<main>
+  <p><a th:href="@{/admin/bills}">返回水电账单</a></p>
+  <h1>录入水电账单</h1>
+  <section class="panel">
+    <p th:if="${accounts.empty}">本社区暂无可用的水电户号。<a th:href="@{/admin/utility-links}">前往关联户号</a></p>
+    <form class="stack" method="post" th:action="@{/admin/bills}" th:unless="${accounts.empty}">
+      <label>水电户号
+        <select name="accountId" required>
+          <option value="">请选择户号</option>
+          <option th:each="account : ${accounts}" th:value="${account.id}"
+                  th:text="|${account.kind.label} · ${account.accountNumber} · ${account.address}|"></option>
+        </select>
+      </label>
+      <div class="form-grid">
+        <label>账期起始日期<input type="date" name="periodStart" required></label>
+        <label>账期结束日期<input type="date" name="periodEnd" required></label>
+        <label>应缴金额（元）<input type="number" name="amount" min="0" max="9999999999.99" step="0.01" required></label>
+        <label>截止日期（资料未提供可留空）<input type="date" name="dueDate"></label>
+      </div>
+      <label>资料来源<textarea name="source" maxlength="400" rows="3" required></textarea></label>
+      <label class="choice"><input type="checkbox" name="sample" value="true"> 课程演示样例</label>
+      <button type="submit">保存账单</button>
+    </form>
+  </section>
+</main>
+</html>

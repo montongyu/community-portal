@@ -8,6 +8,11 @@
   </div>
   <div class="grid" th:case="'RESIDENT'">
     <section class="panel">
+      <h2>水电账单</h2>
+      <p>按户号查询账单、提交缴费反馈和查看核对进度。</p>
+      <a class="button" th:href="@{/resident/bills}">查看水电账单</a>
+    </section>
+    <section class="panel">
       <h2>宠物短期照护</h2>
       <p>为家庭宠物发布照护需求，跟进申请和回执。</p>
       <a class="button" th:href="@{/resident/pets}">进入宠物照护</a>
@@ -29,6 +34,11 @@
     </section>
   </div>
   <div class="grid" th:case="'ADMIN'">
+    <section class="panel">
+      <h2>水电账单</h2>
+      <p>录入本社区账单，核对居民反馈，查询更正记录。</p>
+      <a class="button" th:href="@{/admin/bills}">管理水电账单</a>
+    </section>
     <section class="panel">
       <h2>宠物照护审核</h2>
       <p>登记住户核验依据，审核照护者的接单资格。</p>

@@ -1,0 +1,232 @@
+package com.community.portal.bill;
+
+import com.community.portal.bill.BillTypes.Feedback;
+import com.community.portal.bill.BillTypes.Filter;
+import com.community.portal.bill.BillTypes.Issue;
+import com.community.portal.bill.BillTypes.Receipt;
+import com.community.portal.bill.BillTypes.Summary;
+import com.community.portal.bill.BillTypes.Version;
+import com.community.portal.household.FamilyPermission.Action;
+import com.community.portal.household.HouseholdService.Utility;
+import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
+import java.sql.Types;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
+
+@Repository
+class BillQueries {
+  private static final String ACCOUNT_SCOPE =
+      """
+      u.community_id = :community AND (
+        :admin OR EXISTS (
+          SELECT 1
+          FROM household_utility hu JOIN household h ON h.id = hu.household_id
+          WHERE hu.utility_account_id = u.id AND h.community_id = u.community_id
+            AND (h.owner_account_id = :actor OR EXISTS (
+              SELECT 1 FROM family_grant g
+              WHERE g.household_id = h.id AND g.utility_account_id = u.id
+                AND g.grantee_account_id = :actor AND g.area = 'UTILITY'
+                AND g.action = :permission AND g.revoked_at IS NULL
+            ))
+        )
+      )
+      """;
+
+  private static final String CURRENT_BILL =
+      """
+      SELECT b.id, u.kind, u.account_number, u.address, b.period_start, b.period_end,
+             v.version_no, v.due_date, v.amount_due, v.sample,
+             CASE
+               WHEN p.decision IS NOT NULL THEN p.decision
+               WHEN p.id IS NOT NULL THEN 'PENDING'
+               WHEN v.needs_recheck THEN 'RECHECK'
+               ELSE 'WAITING'
+             END AS status,
+             p.id AS latest_feedback,
+             COALESCE(p.reviewed_at, p.submitted_at, v.recorded_at) AS updated_at
+      FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
+      JOIN LATERAL (
+        SELECT * FROM utility_bill_version WHERE bill_id = b.id
+        ORDER BY version_no DESC LIMIT 1
+      ) v ON true
+      LEFT JOIN LATERAL (
+        SELECT * FROM utility_payment_feedback WHERE bill_id = b.id AND version_no = v.version_no
+        ORDER BY id DESC LIMIT 1
+      ) p ON true
+      WHERE
+      """;
+
+  private final JdbcClient jdbc;
+
+  BillQueries(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  List<Utility> accounts(Actor actor) {
+    return scoped(
+            "SELECT u.id, u.kind, u.account_number, u.address FROM utility_account u WHERE "
+                + ACCOUNT_SCOPE
+                + " ORDER BY u.kind, u.account_number",
+            actor,
+            Action.VIEW_BILL)
+        .query(Utility.class)
+        .list();
+  }
+
+  void requireAccount(long id, Actor actor) {
+    scoped(
+            "SELECT u.id FROM utility_account u WHERE u.id = :id AND " + ACCOUNT_SCOPE,
+            actor,
+            Action.VIEW_BILL)
+        .param("id", id)
+        .query(Long.class)
+        .optional()
+        .orElseThrow(BillQueries::notFound);
+  }
+
+  List<Summary> list(Filter filter, Actor actor) {
+    var month = filter.month();
+    return scoped(
+            "SELECT * FROM ("
+                + CURRENT_BILL
+                + ACCOUNT_SCOPE
+                + """
+                  AND (:kind IS NULL OR u.kind = :kind)
+                  AND (:account IS NULL OR u.id = :account)
+                  AND (:start IS NULL OR b.period_end >= :start)
+                  AND (:end IS NULL OR b.period_start <= :end)
+                  ) current_bill
+                  WHERE (:status IS NULL OR status = :status)
+                  ORDER BY period_start DESC, id DESC
+                  """,
+            actor,
+            Action.VIEW_BILL)
+        .param("kind", filter.kind() == null ? null : filter.kind().name(), Types.VARCHAR)
+        .param("account", filter.accountId(), Types.BIGINT)
+        .param("start", month == null ? null : month.atDay(1), Types.DATE)
+        .param("end", month == null ? null : month.atEndOfMonth(), Types.DATE)
+        .param("status", filter.status() == null ? null : filter.status().name(), Types.VARCHAR)
+        .query(Summary.class)
+        .list();
+  }
+
+  Summary current(long id, Actor actor) {
+    return scoped(CURRENT_BILL + ACCOUNT_SCOPE + " AND b.id = :id", actor, Action.VIEW_BILL)
+        .param("id", id)
+        .query(Summary.class)
+        .optional()
+        .orElseThrow(BillQueries::notFound);
+  }
+
+  void lock(long id, Actor actor) {
+    scoped(
+            """
+            SELECT b.id FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
+            WHERE b.id = :id AND
+            """
+                + ACCOUNT_SCOPE
+                + " FOR UPDATE OF b",
+            actor,
+            Action.VIEW_BILL)
+        .param("id", id)
+        .query(Long.class)
+        .optional()
+        .orElseThrow(BillQueries::notFound);
+  }
+
+  boolean canFeedback(long id, Actor actor) {
+    if (actor.role() != Role.RESIDENT) {
+      return false;
+    }
+    return scoped(
+            """
+            SELECT b.id FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
+            WHERE b.id = :id AND
+            """
+                + ACCOUNT_SCOPE,
+            actor,
+            Action.PAYMENT_FEEDBACK)
+        .param("id", id)
+        .query(Long.class)
+        .optional()
+        .isPresent();
+  }
+
+  List<Version> versions(long id) {
+    return jdbc.sql(
+            """
+            SELECT v.version_no, v.amount_due, v.due_date, v.source, v.sample, v.correction_reason,
+                   a.display_name AS recorder, v.recorded_at
+            FROM utility_bill_version v JOIN portal_account a ON a.id = v.recorded_by
+            WHERE v.bill_id = :id ORDER BY v.version_no DESC
+            """)
+        .param("id", id)
+        .query(Version.class)
+        .list();
+  }
+
+  List<Feedback> feedback(long id) {
+    return jdbc.sql(
+            """
+            SELECT p.id, p.version_no, p.paid_at, p.reported_amount, p.note, p.receipt_key,
+                   a.display_name AS submitter, p.submitted_at, p.decision, p.review_basis,
+                   r.display_name AS reviewer, p.reviewed_at
+            FROM utility_payment_feedback p JOIN portal_account a ON a.id = p.submitted_by
+            LEFT JOIN portal_account r ON r.id = p.reviewed_by
+            WHERE p.bill_id = :id ORDER BY p.id DESC
+            """)
+        .param("id", id)
+        .query(Feedback.class)
+        .list();
+  }
+
+  List<Issue> issues(long id) {
+    return jdbc.sql(
+            """
+            SELECT i.version_no, i.note, a.display_name AS reporter, i.reported_at
+            FROM utility_bill_issue i JOIN portal_account a ON a.id = i.reported_by
+            WHERE i.bill_id = :id ORDER BY i.id DESC
+            """)
+        .param("id", id)
+        .query(Issue.class)
+        .list();
+  }
+
+  Receipt receipt(long id, long feedback, Actor actor) {
+    return scoped(
+            """
+            SELECT p.receipt_key AS key, p.receipt_type AS media_type
+            FROM utility_payment_feedback p JOIN utility_bill b ON b.id = p.bill_id
+            JOIN utility_account u ON u.id = b.utility_account_id
+            WHERE b.id = :id AND p.id = :feedback AND p.receipt_key IS NOT NULL AND
+            """
+                + ACCOUNT_SCOPE,
+            actor,
+            Action.VIEW_BILL)
+        .param("id", id)
+        .param("feedback", feedback)
+        .query(Receipt.class)
+        .optional()
+        .orElseThrow(BillQueries::notFound);
+  }
+
+  private JdbcClient.StatementSpec scoped(String sql, Actor actor, Action permission) {
+    boolean admin = actor.role() == Role.ADMIN;
+    if (!admin) {
+      actor.requireRole(Role.RESIDENT);
+    }
+    return jdbc.sql(sql)
+        .param("community", actor.communityId())
+        .param("actor", actor.accountId())
+        .param("admin", admin)
+        .param("permission", permission.name());
+  }
+
+  private static ResponseStatusException notFound() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到可访问的户号、账单或凭证。");
+  }
+}

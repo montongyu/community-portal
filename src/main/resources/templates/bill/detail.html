@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单详情', ~{::main})}">
+<main th:with="bill=${detail.bill}, latest=${detail.history[0].version}, admin=${currentActor.role.name() == 'ADMIN'}">
+  <p><a th:href="@{${billBase}}">返回水电账单</a></p>
+  <h1 th:text="|账单 #${bill.id} · ${bill.kind.label}|"></h1>
+  <section class="panel">
+    <h2>当前账单</h2>
+    <p><span class="status" th:text="${bill.status.label}"></span>
+      <span class="status" th:if="${bill.sample}">样例</span></p>
+    <p th:if="${bill.overdue(today)}">已过截止日期，缴费情况待确认</p>
+    <p th:if="${bill.status.name() == 'RECHECK'}">账单已更正，旧反馈及核对结果仍可在原版本查询。请按当前账单重新提交反馈，由社区复核。</p>
+    <p th:if="${bill.status.name() == 'RETURNED'}">社区已退回，原因见下方核对记录。有反馈权限的居民可补充并重新提交。</p>
+    <dl class="details">
+      <dt>户号</dt><dd th:text="${bill.accountNumber}"></dd>
+      <dt>服务地址</dt><dd th:text="${bill.address}"></dd>
+      <dt>账期</dt><dd th:text="|${bill.periodStart} 至 ${bill.periodEnd}|"></dd>
+      <dt>应缴金额</dt><dd th:text="|¥${bill.amountDue}|"></dd>
+      <dt>截止日期</dt><dd th:text="${bill.dueDate == null ? '未提供' : bill.dueDate}"></dd>
+      <dt>社区账单来源</dt><dd th:text="${latest.source}"></dd>
+      <dt>版本及状态更新时间</dt>
+      <dd th:text="|第 ${bill.versionNo} 版 · ${#temporals.format(bill.updatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
+    </dl>
+    <p class="secondary">请在原有渠道缴费。缴费反馈由居民提供，核对结论由本社区工作人员依据资料登记。</p>
+  </section>
+
+  <section class="panel" th:if="${detail.canFeedback && bill.acceptsPaymentFeedback()}">
+    <h2 th:text="${bill.status.name() == 'RETURNED' ? '补充缴费反馈' : '我已缴费'}"></h2>
+    <form class="stack" method="post" enctype="multipart/form-data"
+          th:action="@{${billBase + '/' + bill.id + '/payments'}}">
+      <input type="hidden" name="version" th:value="${bill.versionNo}">
+      <input type="hidden" name="previousFeedback" th:value="${bill.previousFeedback()}">
+      <div class="form-grid">
+        <label><span th:text="|原渠道缴费时间（${@portalZone.id}）|"></span>
+          <input type="datetime-local" name="paidAt" required>
+        </label>
+        <label>实际缴费金额（元）
+          <input type="number" name="amount" min="0.01" max="9999999999.99" step="0.01" required>
+        </label>
+        <label>缴费凭证（可选，JPG 或 PNG，最大 5 MB）
+          <input type="file" name="receipt" accept="image/jpeg,image/png">
+        </label>
+      </div>
+      <label>补充说明（可选）<textarea name="note" maxlength="400" rows="3"></textarea></label>
+      <button type="submit">提交缴费反馈</button>
+    </form>
+  </section>
+
+  <section class="panel" th:if="${detail.canFeedback}">
+    <details>
+      <summary>反馈账单信息有误</summary>
+      <form class="stack" method="post" th:action="@{${billBase + '/' + bill.id + '/issues'}}">
+        <input type="hidden" name="version" th:value="${bill.versionNo}">
+        <label>问题说明<textarea name="note" maxlength="400" rows="3" required></textarea></label>
+        <button type="submit">提交问题说明</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="panel" th:if="${admin && bill.status.name() == 'PENDING'}">
+    <h2>核对本版最新反馈</h2>
+    <p>请先查看下方反馈与凭证。确认或退回后，将留下本次核对记录。</p>
+    <form class="stack" method="post" th:action="@{${billBase + '/' + bill.id + '/review'}}">
+      <input type="hidden" name="version" th:value="${bill.versionNo}">
+      <input type="hidden" name="feedbackId" th:value="${bill.latestFeedback}">
+      <label>核对依据或退回理由<textarea name="basis" maxlength="400" rows="3" required></textarea></label>
+      <div class="page-actions">
+        <button type="submit" name="decision" value="CONFIRMED">确认核对</button>
+        <button type="submit" class="quiet" name="decision" value="RETURNED">退回补充</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel" th:if="${admin}">
+    <details>
+      <summary>更正账单</summary>
+      <p>户号和账期固定。保存后会增加一个版本。</p>
+      <form class="stack" method="post" th:action="@{${billBase + '/' + bill.id + '/corrections'}}">
+        <input type="hidden" name="version" th:value="${bill.versionNo}">
+        <div class="form-grid">
+          <label>应缴金额（元）
+            <input type="number" name="amount" min="0" max="9999999999.99" step="0.01"
+                   th:value="${bill.amountDue}" required>
+          </label>
+          <label>截止日期（资料未提供可留空）<input type="date" name="dueDate" th:value="${bill.dueDate}"></label>
+        </div>
+        <label>资料来源<textarea name="source" maxlength="400" rows="3" th:text="${latest.source}" required></textarea></label>
+        <label class="choice"><input type="checkbox" name="sample" value="true" th:checked="${bill.sample}"> 课程演示样例</label>
+        <label>更正原因<textarea name="reason" maxlength="400" rows="3" required></textarea></label>
+        <button type="submit">保存更正</button>
+      </form>
+    </details>
+  </section>
+
+  <section class="panel">
+    <h2>账单时间线</h2>
+    <th:block th:each="entry : ${detail.history}">
+      <details th:open="${entry.version.versionNo == bill.versionNo}">
+        <summary th:text="|第 ${entry.version.versionNo} 版 · ${entry.version.correctionReason == null ? '首次录入' : '社区更正'} · ¥${entry.version.amountDue}|"></summary>
+        <span class="status" th:if="${entry.version.sample}">样例</span>
+        <dl class="details">
+          <dt>录入或更正</dt>
+          <dd th:text="|${entry.version.recorder} · ${#temporals.format(entry.version.recordedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
+          <dt>截止日期</dt><dd th:text="${entry.version.dueDate == null ? '未提供' : entry.version.dueDate}"></dd>
+          <dt>账单来源</dt><dd th:text="${entry.version.source}"></dd>
+          <th:block th:if="${entry.version.correctionReason != null}">
+            <dt>更正原因</dt><dd th:text="${entry.version.correctionReason}"></dd>
+          </th:block>
+        </dl>
+        <h3>缴费反馈和社区核对</h3>
+        <p class="secondary" th:if="${entry.feedback.empty}">本版暂无缴费反馈。</p>
+        <ul class="record-list">
+          <li th:each="feedback : ${entry.feedback}">
+            <strong th:text="|居民反馈金额 ¥${feedback.reportedAmount}|"></strong>
+            <p th:text="|${feedback.submitter} 提交于 ${#temporals.format(feedback.submittedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+            <p th:text="|原渠道缴费时间 ${#temporals.format(feedback.paidAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+            <p th:unless="${feedback.note.empty}" th:text="${feedback.note}"></p>
+            <p th:if="${feedback.hasReceipt()}">
+              <a th:href="@{${billBase + '/' + bill.id + '/receipts/' + feedback.id}}">下载该条缴费凭证</a>
+            </p>
+            <p class="status" th:if="${feedback.decision == null}"
+               th:text="${entry.version.versionNo == bill.versionNo ? '待核对' : '更正前反馈，已归档'}"></p>
+            <div th:if="${feedback.decision != null}">
+              <strong th:text="${feedback.decision.label}"></strong>
+              <p th:text="|${feedback.reviewer} · ${#temporals.format(feedback.reviewedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+              <p th:text="|依据或理由 · ${feedback.reviewBasis}|"></p>
+            </div>
+          </li>
+        </ul>
+        <th:block th:unless="${entry.issues.empty}">
+          <h3>账单信息有误反馈</h3>
+          <ul class="record-list">
+            <li th:each="issue : ${entry.issues}">
+              <p th:text="${issue.note}"></p>
+              <p class="secondary" th:text="|${issue.reporter} · ${#temporals.format(issue.reportedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+            </li>
+          </ul>
+        </th:block>
+      </details>
+    </th:block>
+  </section>
+</main>
+</html>
