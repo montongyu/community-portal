@@ -1,0 +1,28 @@
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="fields(utility)" class="stack" method="post"
+      th:action="@{/resident/households/{id}/grants(id=${home.id})}">
+  <label>家属
+    <select name="accountId" required>
+      <option th:each="link : ${links}" th:value="${link.accountId}" th:text="${link.displayName}"></option>
+    </select>
+  </label>
+  <label>对象
+    <select name="targetId" required>
+      <option th:each="entry : ${utility ? utilities : items}" th:value="${entry.id}"
+              th:text="${utility ? entry.accountNumber : entry.name}"></option>
+    </select>
+  </label>
+  <input type="hidden" name="area" value="UTILITY" th:if="${utility}">
+  <label th:unless="${utility}">服务
+    <select name="area" required>
+      <option th:each="area : ${areas}" th:unless="${area.name() == 'UTILITY'}"
+              th:value="${area.name()}" th:text="${area.label}"></option>
+    </select>
+  </label>
+  <label>权限
+    <select name="action" required>
+      <option th:each="action : ${utility ? utilityActions : serviceActions}"
+              th:value="${action.name()}" th:text="${action.label}"></option>
+    </select>
+  </label>
+  <button type="submit">授予权限</button>
+</form>

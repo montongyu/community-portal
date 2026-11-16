@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: community-portal
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+server:
+  error:
+    include-message: never
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+app:
+  upload-dir: ./uploads
+  zone: Asia/Singapore

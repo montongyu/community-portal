@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="frame(title, content)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="|${title} · 社区一站式服务平台|">社区一站式服务平台</title>
+  <link rel="stylesheet" th:href="@{/assets/portal.css}">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" th:href="@{/}">社区一站式服务平台</a>
+      <nav th:if="${currentActor != null}" aria-label="账号">
+        <span th:text="|${currentActor.communityName} · ${currentActor.displayName}|"></span>
+        <a th:href="@{/roles}">切换身份</a>
+        <form method="post" th:action="@{/logout}">
+          <button class="quiet" type="submit">退出登录</button>
+        </form>
+      </nav>
+    </div>
+  </header>
+  <div class="wrap">
+    <th:block th:replace="${content}"></th:block>
+  </div>
+</body>
+</html>

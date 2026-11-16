@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('登录', ~{::main})}">
+<main class="login-panel">
+  <section class="panel">
+    <h1>登录社区服务</h1>
+    <p class="secondary" th:if="${demo}">课程演示环境，请使用 README 中的演示账号。</p>
+    <p class="notice error" th:if="${param.error}">账号或密码不正确，请重新输入。</p>
+    <p class="notice" th:if="${param.logout}">已退出登录。</p>
+    <form method="post" th:action="@{/login}" class="stack">
+      <label>账号<input name="username" autocomplete="username" required autofocus></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">登录</button>
+    </form>
+  </section>
+</main>
+</html>

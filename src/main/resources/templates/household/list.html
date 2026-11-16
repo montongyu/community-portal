@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('家庭档案', ~{::main})}">
+<main>
+  <p><a th:href="@{/resident}">居民服务区</a></p>
+  <h1>家庭档案</h1>
+  <section class="panel">
+    <h2>我的家庭和关联家庭</h2>
+    <p th:if="${households.empty}">暂无家庭档案。</p>
+    <ul class="record-list" th:unless="${households.empty}">
+      <li th:each="home : ${households}">
+        <a th:href="@{/resident/households/{id}(id=${home.id})}" th:text="${home.name}"></a>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>新建家庭</h2>
+    <form class="stack" method="post" th:action="@{/resident/households}">
+      <label>家庭名称<input name="name" maxlength="80" required></label>
+      <button type="submit">创建家庭</button>
+    </form>
+  </section>
+</main>
+</html>

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('水电户号关联', ~{::main})}">
+<main>
+  <p><a th:href="@{/admin}">社区管理后台</a></p>
+  <h1>水电户号关联</h1>
+  <p class="notice" th:if="${param.linked}">户号已关联。家属仍需单独获得权限。</p>
+  <p class="notice" th:if="${households.empty}">本社区暂无家庭档案。</p>
+  <section class="panel" th:unless="${households.empty}">
+    <form class="stack" method="post" th:action="@{/admin/utility-links}">
+      <label>家庭
+        <select name="householdId" required>
+          <option th:each="home : ${households}" th:value="${home.id}" th:text="${home.name}"></option>
+        </select>
+      </label>
+      <label>费用类型
+        <select name="kind" required>
+          <option th:each="kind : ${kinds}" th:value="${kind.name()}" th:text="${kind.label}"></option>
+        </select>
+      </label>
+      <label>户号<input name="number" maxlength="80" required></label>
+      <label>服务地址<input name="address" maxlength="250" required></label>
+      <button type="submit">关联户号</button>
+    </form>
+  </section>
+</main>
+</html>

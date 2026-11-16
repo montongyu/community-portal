@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('家庭档案详情', ~{::main})}">
+<main>
+  <p><a th:href="@{/resident/households}">返回家庭档案</a></p>
+  <h1 th:text="${home.name}"></h1>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>成员、宠物与联系人</h2>
+      <p th:if="${items.empty}">暂无可查看的档案。</p>
+      <ul class="record-list" th:unless="${items.empty}">
+        <li th:each="item : ${items}">
+          <strong th:text="${item.name}"></strong>
+          <span class="status" th:text="${item.kind.label}"></span>
+          <dl class="details">
+            <th:block th:unless="${item.notes.empty}">
+              <dt>说明</dt><dd th:text="${item.notes}"></dd>
+            </th:block>
+            <th:block th:unless="${item.preferences.empty}">
+              <dt>饮食偏好</dt><dd th:text="${item.preferences}"></dd>
+            </th:block>
+            <th:block th:unless="${item.restrictions.empty}">
+              <dt>忌口</dt><dd th:text="${item.restrictions}"></dd>
+            </th:block>
+            <th:block th:unless="${item.address.empty}">
+              <dt>地址</dt><dd th:text="${item.address}"></dd>
+            </th:block>
+            <th:block th:unless="${item.contact.empty}">
+              <dt>联系方式</dt><dd th:text="${item.contact}"></dd>
+            </th:block>
+          </dl>
+          <details th:if="${owner}">
+            <summary>编辑档案</summary>
+            <th:block th:replace="~{household/item-form :: fields(${item})}"></th:block>
+          </details>
+        </li>
+      </ul>
+      <details th:if="${owner}">
+        <summary>添加档案</summary>
+        <th:block th:replace="~{household/item-form :: fields(null)}"></th:block>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2>关联水电户号</h2>
+      <p th:if="${utilities.empty}">暂无可查看的户号。</p>
+      <ul class="record-list" th:unless="${utilities.empty}">
+        <li th:each="entry : ${utilities}">
+          <strong th:text="|${entry.kind.label} · ${entry.accountNumber}|"></strong>
+          <p th:text="${entry.address}"></p>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <section class="panel" th:if="${owner}">
+    <h2>关联家属账号</h2>
+    <p>关联账号后，可在下一栏逐项授予业务权限。</p>
+    <ul class="record-list" th:unless="${links.empty}">
+      <li th:each="link : ${links}" th:text="|${link.displayName}（${link.username}） · ${link.relationship}|"></li>
+    </ul>
+    <form class="stack" method="post" th:action="@{/resident/households/{id}/links(id=${home.id})}">
+      <div class="form-grid">
+        <label>本社区居民账号<input name="username" maxlength="64" required></label>
+        <label>关联说明<input name="relationship" maxlength="60" required></label>
+      </div>
+      <button type="submit">保存关联</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>业务授权</h2>
+    <p th:if="${grants.empty}">暂无业务授权。</p>
+    <ul class="record-list" th:unless="${grants.empty}">
+      <li th:each="grant : ${grants}">
+        <strong th:text="|${grant.grantee} · ${grant.target}|"></strong>
+        <span th:text="|${grant.area.label} · ${grant.action.label}|"></span>
+        <span class="status" th:text="${grant.revokedAt == null ? '生效中' : '已撤销'}"></span>
+        <p class="secondary" th:text="|${grant.grantor} 授权|"></p>
+        <p class="secondary" th:if="${grant.revokedAt != null}" th:text="|${grant.revoker} 撤销 · ${#temporals.format(grant.revokedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+        <form method="post" th:if="${owner && grant.revokedAt == null}"
+              th:action="@{/resident/households/{id}/grants/{grantId}/revoke(id=${home.id},grantId=${grant.id})}">
+          <button class="quiet" type="submit">撤销这项授权</button>
+        </form>
+      </li>
+    </ul>
+    <div class="grid" th:if="${owner && !links.empty}">
+      <details th:unless="${items.empty}">
+        <summary>授权家庭服务</summary>
+        <th:block th:replace="~{household/grant-form :: fields(false)}"></th:block>
+      </details>
+      <details th:unless="${utilities.empty}">
+        <summary>授权水电事项</summary>
+        <th:block th:replace="~{household/grant-form :: fields(true)}"></th:block>
+      </details>
+    </div>
+  </section>
+</main>
+</html>

@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('首页', ~{::main})}">
+<main th:switch="${currentActor.role.name()}">
+  <div class="page-heading">
+    <h1 th:text="${currentActor.role.label}"></h1>
+    <p class="secondary" th:text="${currentActor.communityName}"></p>
+  </div>
+  <div class="grid" th:case="'RESIDENT'">
+    <section class="panel">
+      <h2>家庭档案与授权</h2>
+      <p>查看家庭成员、宠物、联系人和已关联户号。</p>
+      <a class="button" th:href="@{/resident/households}">进入家庭档案</a>
+    </section>
+  </div>
+  <div class="grid" th:case="'ADMIN'">
+    <section class="panel">
+      <h2>水电户号关联</h2>
+      <p>为本社区家庭关联已核对的水电户号。</p>
+      <a class="button" th:href="@{/admin/utility-links}">管理户号关联</a>
+    </section>
+  </div>
+  <p class="notice" th:case="*">此身份入口已启用，对应业务将在后续迭代接入。</p>
+</main>
+</html>

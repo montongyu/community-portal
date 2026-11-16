@@ -1,0 +1,17 @@
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="fields(item)" class="stack" method="post"
+      th:action="@{/resident/households/{id}/items(id=${home.id})}">
+  <input type="hidden" th:if="${item != null}" name="itemId" th:value="${item.id}">
+  <input type="hidden" th:if="${item != null}" name="kind" th:value="${item.kind.name()}">
+  <label th:if="${item == null}">类型
+    <select name="kind" required>
+      <option th:each="kind : ${kinds}" th:value="${kind.name()}" th:text="${kind.label}"></option>
+    </select>
+  </label>
+  <label>名称<input name="name" maxlength="80" required th:value="${item?.name}"></label>
+  <label>说明<input name="notes" maxlength="400" th:value="${item?.notes}"></label>
+  <label>饮食偏好<input name="preferences" maxlength="250" th:value="${item?.preferences}"></label>
+  <label>忌口<input name="restrictions" maxlength="250" th:value="${item?.restrictions}"></label>
+  <label>地址<input name="address" maxlength="250" th:value="${item?.address}"></label>
+  <label>联系方式<input name="contact" maxlength="80" th:value="${item?.contact}"></label>
+  <button type="submit">保存档案</button>
+</form>

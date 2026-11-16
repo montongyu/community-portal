@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('操作提示', ~{::main})}">
+<main>
+  <section class="panel">
+    <h1 th:text="${status == 404 ? '页面未找到' : '无法继续'}">无法继续</h1>
+    <p>请检查链接或返回首页后重试。</p>
+    <a class="button" th:href="@{/}">返回首页</a>
+  </section>
+</main>
+</html>
