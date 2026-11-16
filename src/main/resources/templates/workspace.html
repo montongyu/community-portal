@@ -8,9 +8,9 @@
   </div>
   <div class="grid" th:case="'RESIDENT'">
     <section class="panel">
-      <h2>公共报修</h2>
-      <p>报告公共设施问题，查看自己的工单和处理进度。</p>
-      <a class="button" th:href="@{/resident/repairs}">进入公共报修</a>
+      <h2>报修与便民服务</h2>
+      <p>提交公共报修、预约送水或住户疏通，并查看工单进度。</p>
+      <a class="button" th:href="@{/resident/repairs}">进入报修与便民</a>
     </section>
     <section class="panel">
       <h2>家庭档案与授权</h2>
@@ -20,9 +20,14 @@
   </div>
   <div class="grid" th:case="'ADMIN'">
     <section class="panel">
-      <h2>社区报修工单</h2>
+      <h2>社区服务工单</h2>
       <p>受理报修、派给合作人员、验收处理结果。</p>
       <a class="button" th:href="@{/admin/repairs}">查看工单</a>
+    </section>
+    <section class="panel">
+      <h2>合作人员</h2>
+      <p>维护档案、服务类别、服务时段和合作状态。</p>
+      <a class="button" th:href="@{/admin/repair-partners}">管理合作人员</a>
     </section>
     <section class="panel">
       <h2>水电户号关联</h2>

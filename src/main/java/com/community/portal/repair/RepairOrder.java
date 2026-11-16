@@ -26,14 +26,17 @@ public class RepairOrder {
   @Column(nullable = false, updatable = false)
   private long reporterAccountId;
 
-  @Column(nullable = false, updatable = false)
-  private long facilityId;
+  @Column(updatable = false)
+  private Long facilityId;
 
   @Column(nullable = false, updatable = false, length = 40)
   private String serviceCategory;
 
   @Column(nullable = false, updatable = false, length = 160)
   private String locationDetails;
+
+  @Column(nullable = false, updatable = false, length = 250)
+  private String impactScope = "";
 
   @Column(nullable = false, updatable = false, length = 1200)
   private String description;
@@ -52,12 +55,15 @@ public class RepairOrder {
 
   @Version private long version;
 
+  @Column(nullable = false)
+  private int roundNo = 1;
+
   protected RepairOrder() {}
 
   RepairOrder(
       long communityId,
       long reporterAccountId,
-      long facilityId,
+      Long facilityId,
       String serviceCategory,
       String locationDetails,
       String description,
@@ -86,6 +92,24 @@ public class RepairOrder {
     assigneeAccountId = accountId;
   }
 
+  void reopen(Instant now) {
+    requireStatus(RepairStatus.COMPLETED);
+    status = RepairStatus.ACCEPTED;
+    assigneeAccountId = null;
+    roundNo++;
+    touch(now);
+  }
+
+  void touch(Instant now) {
+    updatedAt = now;
+  }
+
+  void requireStatus(RepairStatus expected) {
+    if (status != expected) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "工单状态已变化，请刷新后重试。");
+    }
+  }
+
   public Long getId() {
     return id;
   }
@@ -94,7 +118,7 @@ public class RepairOrder {
     return reporterAccountId;
   }
 
-  public long getFacilityId() {
+  public Long getFacilityId() {
     return facilityId;
   }
 
@@ -102,8 +126,24 @@ public class RepairOrder {
     return serviceCategory;
   }
 
+  public RepairCategory getCategory() {
+    return RepairCategory.valueOf(serviceCategory);
+  }
+
+  public int getRoundNo() {
+    return roundNo;
+  }
+
   public String getLocationDetails() {
     return locationDetails;
+  }
+
+  void recordImpact(String impactScope) {
+    this.impactScope = impactScope;
+  }
+
+  public String getImpactScope() {
+    return impactScope;
   }
 
   public String getDescription() {

@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout :: frame('公共报修', ~{::main})}">
+      th:replace="~{layout :: frame('报修与便民服务', ~{::main})}">
 <main>
   <p><a th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1 th:switch="${currentActor.role.name()}">
-    <span th:case="'RESIDENT'">我的报修</span>
-    <span th:case="'ADMIN'">社区报修工单</span>
+    <span th:case="'RESIDENT'">我的报修与便民预约</span>
+    <span th:case="'ADMIN'">社区服务工单</span>
     <span th:case="*">我的派单</span>
   </h1>
   <div class="page-actions" th:if="${currentActor.role.name() == 'RESIDENT'}">
     <a class="button" th:href="@{/resident/repairs/new}">提交报修</a>
+    <a class="button quiet" th:href="@{/resident/repairs/public-drainage}">公共排水疏通</a>
+    <a class="button quiet" th:href="@{/resident/repairs/book/WATER_DELIVERY}">预约送桶装水</a>
+    <a class="button quiet" th:href="@{/resident/repairs/book/PRIVATE_DRAINAGE}">预约住户下水疏通</a>
   </div>
   <section class="panel">
     <p class="secondary" th:if="${orders.empty}">暂无工单。</p>
     <ul class="record-list" th:unless="${orders.empty}">
       <li th:each="order : ${orders}">
-        <a th:href="@{${repairBase + '/' + order.id}}" th:text="|#${order.id} · ${order.location}|"></a>
+        <a th:href="@{${repairBase + '/' + order.id}}" th:text="|#${order.id} · ${order.location ?: order.category.label}|"></a>
         <span class="status" th:text="${order.status.label}"></span>
         <p class="secondary" th:text="|更新于 ${#temporals.format(order.updatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>

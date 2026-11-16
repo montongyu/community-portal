@@ -10,7 +10,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 class RepairOrderTest {
   private final Instant opened = Instant.parse("2026-11-16T02:00:00Z");
-  private final RepairOrder order = new RepairOrder(1, 3, 8, "LIGHTING", "", "楼道灯熄灭", opened);
+  private final RepairOrder order = new RepairOrder(1, 3, 8L, "LIGHTING", "", "楼道灯熄灭", opened);
 
   @Test
   void followsSubmissionThroughInspection() {

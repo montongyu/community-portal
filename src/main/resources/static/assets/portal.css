@@ -27,6 +27,8 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .page-heading, .page-actions { margin: 0 0 20px; }
 .stack { display: grid; gap: 14px; justify-items: stretch; }
 .stack label { display: grid; gap: 6px; font-weight: 600; }
+.stack .check { display: flex; align-items: center; }
+.check input { width: auto; }
 input, select, textarea, button { font: inherit; }
 input, select, textarea { padding: 8px 10px; border: 1px solid #94aaa0; border-radius: 6px; color: inherit; background: #fff; width: 100%; }
 textarea { min-height: 102px; resize: vertical; }

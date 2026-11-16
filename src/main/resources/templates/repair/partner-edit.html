@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('维护合作人员档案', ~{::main})}">
+<main>
+  <p><a th:href="@{/admin/repair-partners}">返回合作人员</a></p>
+  <h1 th:text="|维护 ${partner.displayName}|"></h1>
+  <section class="panel">
+    <form class="stack" method="post" th:action="@{/admin/repair-partners/{id}(id=${partner.id})}">
+      <div class="form-grid">
+        <label>服务单位<input name="organization" maxlength="120" th:value="${partner.organization}"></label>
+        <label>联系方式<input name="contact" maxlength="80" th:value="${partner.contact}"></label>
+        <label>服务范围说明<input name="coverage" maxlength="160" th:value="${partner.coverage}"></label>
+        <label>合作状态
+          <select name="status" required>
+            <option value="">请选择</option>
+            <option th:each="status : ${statuses}" th:value="${status.name()}" th:text="${status.label}"
+                    th:selected="${status == partner.status}"></option>
+          </select>
+        </label>
+        <label>每日可服务开始<input name="availableFrom" type="time" th:value="${partner.availableFrom}"></label>
+        <label>每日可服务结束<input name="availableUntil" type="time" th:value="${partner.availableUntil}"></label>
+      </div>
+      <fieldset>
+        <legend>服务类别</legend>
+        <label class="check" th:each="category : ${categories}">
+          <input type="checkbox" name="categories" th:value="${category.name()}"
+                 th:checked="${selectedCategories.contains(category)}">
+          <span th:text="${category.label}"></span>
+        </label>
+      </fieldset>
+      <label>收费项目和说明<textarea name="feeNotes" maxlength="400" th:text="${partner.feeNotes}"></textarea></label>
+      <label>维护原因<textarea name="note" maxlength="400" required></textarea></label>
+      <button type="submit">保存档案</button>
+    </form>
+  </section>
+  <section class="panel" th:unless="${changes.empty}">
+    <h2>维护记录</h2>
+    <ul class="record-list">
+      <li th:each="change : ${changes}">
+        <strong th:text="${change.status.label}"></strong>
+        <p th:text="${change.note}"></p>
+        <p class="secondary" th:text="|${change.actor} · ${#temporals.format(change.occurredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

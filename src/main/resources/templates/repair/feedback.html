@@ -1,0 +1,55 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="section" class="panel"
+         th:if="${detail.canReport || !detail.feedback.empty}">
+  <h2>评价与问题反馈</h2>
+  <div class="grid" th:if="${detail.canReport}">
+    <details th:if="${detail.canReview}">
+      <summary>服务评价</summary>
+      <form class="stack" method="post" th:action="@{/resident/repairs/{id}/feedback(id=${order.id})}">
+        <input type="hidden" name="kind" value="REVIEW">
+        <label>评分<select name="rating" required>
+          <option value="">请选择</option>
+          <option th:each="rating : ${#numbers.sequence(1,5)}" th:value="${rating}" th:text="|${rating} 分|"></option>
+        </select></label>
+        <label>评价说明<textarea name="note" maxlength="1200" required></textarea></label>
+        <button type="submit">保存评价</button>
+      </form>
+    </details>
+    <details>
+      <summary>提交投诉</summary>
+      <form class="stack" method="post" th:action="@{/resident/repairs/{id}/feedback(id=${order.id})}">
+        <input type="hidden" name="kind" value="COMPLAINT">
+        <label>投诉说明<textarea name="note" maxlength="1200" required></textarea></label>
+        <button type="submit">提交投诉</button>
+      </form>
+    </details>
+    <details th:if="${detail.canRequestReopen}">
+      <summary>问题仍存在</summary>
+      <form class="stack" method="post" th:action="@{/resident/repairs/{id}/feedback(id=${order.id})}">
+        <input type="hidden" name="kind" value="REOPEN">
+        <label>仍存在的问题<textarea name="note" maxlength="1200" required></textarea></label>
+        <button type="submit">申请重新处理</button>
+      </form>
+    </details>
+  </div>
+  <ul class="record-list" th:unless="${detail.feedback.empty}">
+    <li th:each="entry : ${detail.feedback}">
+      <strong th:text="${entry.kind.label}"></strong>
+      <span th:if="${entry.rating != null}" th:text="|${entry.rating} 分|"></span>
+      <span class="status" th:if="${entry.supersededAt != null}">旧评价</span>
+      <span class="status" th:if="${entry.kind.name() != 'REVIEW' && entry.respondedAt == null}">待核查</span>
+      <p class="secondary" th:text="|${entry.author} · 第 ${entry.roundNo} 轮 · ${#temporals.format(entry.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+      <p th:if="${entry.assignee != null}" class="secondary" th:text="|当时的处理人员：${entry.assignee}|"></p>
+      <p th:text="${entry.note}"></p>
+      <p th:if="${entry.respondedAt != null}" th:text="|${entry.responder} · ${#temporals.format(entry.respondedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · ${entry.response}|"></p>
+      <form method="post" class="stack"
+            th:if="${actingRole == 'ADMIN' && entry.kind.name() != 'REVIEW' && entry.respondedAt == null}"
+            th:action="@{/admin/repairs/{id}/feedback/{entry}/respond(id=${order.id},entry=${entry.id})}">
+        <label>社区核查答复<textarea name="note" maxlength="1200" required></textarea></label>
+        <div>
+          <button type="submit" th:text="${entry.kind.name() == 'REOPEN' ? '答复并保持原状态' : '提交核查答复'}"></button>
+          <button type="submit" name="reopen" value="true" th:if="${entry.kind.name() == 'REOPEN' && status == 'COMPLETED'}">确认重新处理</button>
+        </div>
+      </form>
+    </li>
+  </ul>
+</section>

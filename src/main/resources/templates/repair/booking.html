@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('便民预约', ~{::main})}">
+<main th:with="water=${category.name() == 'WATER_DELIVERY'}">
+  <p><a th:href="@{/resident/repairs}">返回工单列表</a></p>
+  <h1 th:text="|预约${category.label}|"></h1>
+  <section class="panel">
+    <p class="notice" th:if="${water}">派单后会展示本次送水总价，确认后方可履约。金额为演示样例。</p>
+    <p class="notice" th:unless="${water}" th:text="|上门检查费为 ¥${checkFee}（演示样例）。检查费和现场报价分别确认。|"></p>
+    <form class="stack" method="post" th:action="@{/resident/repairs/book/{category}(category=${category.name()})}">
+      <label th:unless="${subjects.empty}">服务对象
+        <select name="itemId">
+          <option value="">我本人</option>
+          <option th:each="subject : ${subjects}" th:value="${subject.itemId}"
+                  th:text="|${subject.householdName} · ${subject.name}|"></option>
+        </select>
+      </label>
+      <label>服务地址<input name="address" maxlength="250" required></label>
+      <div class="form-grid">
+        <label>预约开始<input name="startsAt" type="datetime-local" required></label>
+        <label>预约结束<input name="endsAt" type="datetime-local" required></label>
+      </div>
+      <th:block th:if="${water}">
+        <label>桶装水品牌和规格<input name="spec" maxlength="120" placeholder="例如演示品牌 18.9 L" required></label>
+        <label>数量（桶）<input name="quantity" type="number" min="1" max="99" required></label>
+        <label class="check"><input name="exchangeBucket" type="checkbox" value="true">需要换空桶</label>
+      </th:block>
+      <th:block th:unless="${water}">
+        <label>住户堵塞位置<input name="obstruction" maxlength="160" required></label>
+        <label>堵塞现象<textarea name="symptoms" maxlength="1200" required></textarea></label>
+      </th:block>
+      <button type="submit">提交预约</button>
+    </form>
+  </section>
+</main>
+</html>

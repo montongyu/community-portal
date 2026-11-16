@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('合作人员', ~{::main})}">
+<main>
+  <p><a th:href="@{/admin}">返回社区管理后台</a></p>
+  <h1>社区合作人员</h1>
+  <section class="panel">
+    <p th:if="${partners.empty}">本社区暂无合作人员账号。</p>
+    <ul class="record-list" th:unless="${partners.empty}">
+      <li th:each="partner : ${partners}">
+        <a th:href="@{/admin/repair-partners/{id}(id=${partner.id})}" th:text="${partner.displayName}"></a>
+        <span class="status" th:text="${partner.status == null ? '待建档' : partner.status.label}"></span>
+        <p th:if="${partner.organization != null}" th:text="${partner.organization}"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

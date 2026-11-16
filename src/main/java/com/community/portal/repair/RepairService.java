@@ -3,6 +3,7 @@ package com.community.portal.repair;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
+import java.math.BigDecimal;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -21,40 +22,49 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class RepairService {
-  private static final String PARTNERS =
-      """
-      SELECT a.id, a.display_name
-      FROM repair_partner p
-      JOIN portal_account a ON a.id = p.account_id
-      JOIN community_role r ON r.account_id = a.id AND r.community_id = p.community_id
-      WHERE p.community_id = :community AND p.service_category = :category AND p.active
-        AND r.role = 'PARTNER'
-      """;
-
   private final RepairOrderRepository orders;
   private final JdbcClient jdbc;
   private final RepairStorage storage;
+  private final PartnerDirectory directory;
+  private final RepairBookings bookings;
+  private final RepairFees fees;
+  private final RepairFeedback feedback;
 
-  public RepairService(RepairOrderRepository orders, JdbcClient jdbc, RepairStorage storage) {
+  public RepairService(
+      RepairOrderRepository orders,
+      JdbcClient jdbc,
+      RepairStorage storage,
+      PartnerDirectory directory,
+      RepairBookings bookings,
+      RepairFees fees,
+      RepairFeedback feedback) {
     this.orders = orders;
     this.jdbc = jdbc;
     this.storage = storage;
+    this.directory = directory;
+    this.bookings = bookings;
+    this.fees = fees;
+    this.feedback = feedback;
   }
 
   public record Facility(long id, String code, String location, String serviceCategory) {}
 
-  public record Partner(long id, String displayName) {}
-
-  public record Summary(long id, String location, RepairStatus status, OffsetDateTime updatedAt) {}
+  public record Summary(
+      long id,
+      String location,
+      RepairCategory category,
+      RepairStatus status,
+      OffsetDateTime updatedAt) {}
 
   public record Event(
       String actorName,
       Role actorRole,
       RepairStatus toStatus,
+      String actionLabel,
       String note,
       OffsetDateTime occurredAt) {}
 
-  public record Photo(long id, UUID storageKey, String mediaType, String purpose) {}
+  public record Photo(long id, UUID storageKey, String mediaType, String purpose, int roundNo) {}
 
   public record Attachment(Resource resource, String mediaType, String filename) {}
 
@@ -63,16 +73,29 @@ public class RepairService {
       Facility facility,
       List<Event> history,
       List<Photo> photos,
-      List<Partner> partners) {}
+      List<PartnerDirectory.Partner> partners,
+      String coordinator,
+      RepairBookings.Booking booking,
+      List<RepairFees.Quote> quotes,
+      RepairFees.Kind nextQuote,
+      boolean canConfirm,
+      boolean canStart,
+      boolean canSubmitResult,
+      boolean canReview,
+      boolean canReport,
+      boolean canRequestReopen,
+      List<RepairFeedback.Entry> feedback) {}
 
-  public List<Facility> facilities(Actor actor) {
+  public List<Facility> facilities(Actor actor, boolean publicDrainage) {
     actor.requireRole(Role.RESIDENT);
     return jdbc.sql(
             """
         SELECT id, code, location, service_category FROM repair_facility
-        WHERE community_id = :community ORDER BY location
+        WHERE community_id = :community AND (service_category = 'DRAINAGE') = :drainage
+        ORDER BY location
         """)
         .param("community", actor.communityId())
+        .param("drainage", publicDrainage)
         .query(Facility.class)
         .list();
   }
@@ -85,14 +108,20 @@ public class RepairService {
     }
     return jdbc.sql(
             """
-        SELECT r.id, f.location, r.status, r.updated_at
-        FROM repair_order r JOIN repair_facility f ON f.id = r.facility_id
+        SELECT r.id, f.location, r.service_category AS category, r.status, r.updated_at
+        FROM repair_order r LEFT JOIN repair_facility f ON f.id = r.facility_id
+        LEFT JOIN repair_booking b ON b.order_id = r.id
+        LEFT JOIN household h ON h.id = b.household_id
         WHERE r.community_id = :community AND (
-          :role = 'ADMIN' OR (:role = 'RESIDENT' AND r.reporter_account_id = :account)
+          :role = 'ADMIN' OR (:role = 'RESIDENT' AND (
+            (b.household_id IS NULL AND r.reporter_account_id = :account)
+            OR (b.household_id IS NOT NULL AND (%s))
+          ))
           OR (:role = 'PARTNER' AND r.assignee_account_id = :account)
         )
         ORDER BY r.id DESC
-        """)
+        """
+                .formatted(RepairBookings.VIEW))
         .param("community", actor.communityId())
         .param("role", actor.role().name())
         .param("account", actor.accountId())
@@ -108,7 +137,7 @@ public class RepairService {
     List<Event> history =
         jdbc.sql(
                 """
-        SELECT a.display_name AS actor_name, e.actor_role, e.to_status, e.note, e.occurred_at
+        SELECT a.display_name AS actor_name, e.actor_role, e.to_status, e.action_label, e.note, e.occurred_at
         FROM repair_event e JOIN portal_account a ON a.id = e.actor_account_id
         WHERE e.order_id = :order ORDER BY e.id
         """)
@@ -118,17 +147,55 @@ public class RepairService {
     List<Photo> photos =
         jdbc.sql(
                 """
-        SELECT id, storage_key, media_type, purpose FROM repair_photo WHERE order_id = :order
+        SELECT id, storage_key, media_type, purpose, round_no FROM repair_photo WHERE order_id = :order
         ORDER BY id
         """)
             .param("order", id)
             .query(Photo.class)
             .list();
-    List<Partner> partners =
+    List<PartnerDirectory.Partner> partners =
         actor.role() == Role.ADMIN && order.getStatus() == RepairStatus.ACCEPTED
-            ? candidates(order, actor).query(Partner.class).list()
+            ? directory.candidates(order, actor)
             : List.of();
-    return new Detail(order, facility(order.getFacilityId(), actor), history, photos, partners);
+    boolean privateService = order.getCategory().privateService;
+    var booking = privateService ? bookings.find(id) : null;
+    var quotes = fees.history(id);
+    boolean assignedWorker =
+        actor.role() == Role.PARTNER && order.getStatus() == RepairStatus.ASSIGNED;
+    boolean ready = RepairFees.ready(order.getCategory(), quotes);
+    boolean started = booking != null && booking.startedRound() == order.getRoundNo();
+    boolean reporter =
+        actor.role() == Role.RESIDENT && order.getReporterAccountId() == actor.accountId();
+    boolean canReport =
+        actor.role() == Role.RESIDENT
+            && (!privateService || reporter || bookings.allowed(order, actor, true));
+    boolean completed = order.getStatus() == RepairStatus.COMPLETED;
+    var entries =
+        actor.role() == Role.PARTNER ? List.<RepairFeedback.Entry>of() : feedback.history(id);
+    return new Detail(
+        order,
+        privateService ? null : facility(order.getFacilityId(), actor),
+        history,
+        photos,
+        partners,
+        history.stream()
+            .filter(e -> e.actorRole() == Role.ADMIN && e.toStatus() == RepairStatus.ACCEPTED)
+            .reduce((first, second) -> second)
+            .map(Event::actorName)
+            .orElse(null),
+        booking,
+        quotes,
+        assignedWorker ? RepairFees.nextQuote(order.getCategory(), quotes) : null,
+        canConfirm(order, actor),
+        assignedWorker && ready && privateService && !started,
+        assignedWorker && ready && (!privateService || started),
+        reporter && completed,
+        canReport,
+        canReport
+            && completed
+            && entries.stream()
+                .noneMatch(e -> e.kind() == RepairFeedback.Kind.REOPEN && e.respondedAt() == null),
+        entries);
   }
 
   @Transactional
@@ -136,6 +203,7 @@ public class RepairService {
       long facilityId,
       String locationDetails,
       String description,
+      String impactScope,
       MultipartFile photo,
       Actor actor) {
     actor.requireRole(Role.RESIDENT);
@@ -145,17 +213,55 @@ public class RepairService {
     RepairStorage.StoredPhoto stored = storage.save(photo);
     Instant now = Instant.now();
     RepairOrder order =
+        new RepairOrder(
+            actor.communityId(),
+            actor.accountId(),
+            facility.id(),
+            facility.serviceCategory(),
+            location,
+            problem,
+            now);
+    if (order.getCategory() == RepairCategory.DRAINAGE) {
+      order.recordImpact(FormText.required(impactScope, "公共区域影响范围", 250));
+    }
+    orders.save(order);
+    addPhoto(order, stored, "REPORT");
+    event(order, null, actor, "居民提交报修。");
+    return order.getId();
+  }
+
+  public List<RepairBookings.Subject> bookingSubjects(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return bookings.subjects(actor);
+  }
+
+  public BigDecimal demoCheckFee() {
+    return fees.demoCheckFee();
+  }
+
+  @Transactional
+  public long book(RepairCategory category, RepairBookings.Form form, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    String description = bookings.description(form, category);
+    String location =
+        category == RepairCategory.PRIVATE_DRAINAGE
+            ? FormText.required(form.obstruction(), "住户堵塞位置", 160)
+            : "";
+    RepairOrder order =
         orders.save(
             new RepairOrder(
                 actor.communityId(),
                 actor.accountId(),
-                facility.id(),
-                facility.serviceCategory(),
+                null,
+                category.name(),
                 location,
-                problem,
-                now));
-    addPhoto(order.getId(), stored, "REPORT");
-    event(order, null, actor, "居民提交报修。");
+                description,
+                Instant.now()));
+    bookings.save(order.getId(), category, form, actor);
+    if (category == RepairCategory.PRIVATE_DRAINAGE) {
+      fees.addCheckFee(order);
+    }
+    event(order, null, actor, "居民提交" + category.label + "预约。");
     return order.getId();
   }
 
@@ -174,16 +280,8 @@ public class RepairService {
     actor.requireRole(Role.ADMIN);
     RepairOrder order = visibleOrder(id, actor, true);
     RepairStatus previous = order.getStatus();
-    Partner assignee =
-        jdbc.sql(PARTNERS + " AND a.id = :assignee FOR SHARE OF p, r")
-            .param("community", actor.communityId())
-            .param("category", order.getServiceCategory())
-            .param("assignee", assigneeId)
-            .query(Partner.class)
-            .optional()
-            .orElseThrow(
-                () ->
-                    new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择本社区当前可承接该设施类别的合作人员。"));
+    order.requireStatus(RepairStatus.ACCEPTED);
+    var assignee = directory.lockCandidate(order, assigneeId, actor);
     order.assignTo(assignee.id(), Instant.now());
     event(order, previous, actor, "派给 " + assignee.displayName() + "。");
   }
@@ -192,20 +290,109 @@ public class RepairService {
   public void result(long id, String note, MultipartFile photo, Actor actor) {
     actor.requireRole(Role.PARTNER);
     RepairOrder order = visibleOrder(id, actor, true);
+    order.requireStatus(RepairStatus.ASSIGNED);
+    requireFees(order);
+    if (order.getCategory().privateService
+        && bookings.find(id).startedRound() != order.getRoundNo()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "请先确认费用并登记开始履约。");
+    }
     update(order, RepairStatus.AWAITING_INSPECTION, actor, FormText.required(note, "处理结果", 1200));
     if (photo != null && !photo.isEmpty()) {
-      addPhoto(id, storage.save(photo), "RESULT");
+      addPhoto(order, storage.save(photo), "RESULT");
     }
   }
 
   @Transactional
   public void inspect(long id, String note, Actor actor) {
-    actor.requireRole(Role.ADMIN);
-    update(
-        visibleOrder(id, actor, true),
-        RepairStatus.COMPLETED,
+    RepairOrder order = visibleOrder(id, actor, true);
+    requireConfirmation(order, actor);
+    update(order, RepairStatus.COMPLETED, actor, FormText.required(note, "验收说明", 1200));
+  }
+
+  @Transactional
+  public void propose(long id, RepairFees.Kind kind, BigDecimal amount, String note, Actor actor) {
+    actor.requireRole(Role.PARTNER);
+    RepairOrder order = visibleOrder(id, actor, true);
+    order.requireStatus(RepairStatus.ASSIGNED);
+    fees.propose(order, kind, amount, note, actor);
+    activity(order, actor, "提交" + kind.label, "演示报价已登记，等待有权人员确认。");
+  }
+
+  @Transactional
+  public void decideQuote(long id, long quote, RepairFees.Decision decision, Actor actor) {
+    RepairOrder order = visibleOrder(id, actor, true);
+    requireConfirmation(order, actor);
+    order.requireStatus(RepairStatus.ASSIGNED);
+    fees.decide(order, quote, decision, actor);
+    activity(
+        order,
         actor,
-        FormText.required(note, "验收说明", 1200));
+        decision == RepairFees.Decision.APPROVED ? "确认费用" : "拒绝报价",
+        "报价 #" + quote + " · " + decision.label + "（演示）。");
+  }
+
+  @Transactional
+  public void begin(long id, Actor actor) {
+    actor.requireRole(Role.PARTNER);
+    RepairOrder order = visibleOrder(id, actor, true);
+    order.requireStatus(RepairStatus.ASSIGNED);
+    if (!order.getCategory().privateService) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "仅便民预约需要登记开始履约。");
+    }
+    requireFees(order);
+    bookings.begin(order);
+    activity(order, actor, "开始履约", "合作人员登记上门服务。");
+  }
+
+  @Transactional
+  public void report(long id, RepairFeedback.Kind kind, Integer rating, String note, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    RepairOrder order = visibleOrder(id, actor, true);
+    boolean reporter = order.getReporterAccountId() == actor.accountId();
+    if (!reporter
+        && (kind == RepairFeedback.Kind.REVIEW || !bookings.allowed(order, actor, true))) {
+      throw new AccessDeniedException("当前账号无权提交此类反馈。");
+    }
+    if (kind != RepairFeedback.Kind.COMPLAINT) {
+      order.requireStatus(RepairStatus.COMPLETED);
+    }
+    feedback.add(order, kind, rating, note, actor);
+    activity(order, actor, kind.label, "居民提交" + kind.label + "，详情见反馈记录。");
+  }
+
+  @Transactional
+  public void respond(long orderId, long entryId, String note, boolean reopen, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    RepairOrder order = visibleOrder(orderId, actor, true);
+    var kind = feedback.respond(order, entryId, note, actor);
+    if (reopen) {
+      if (kind != RepairFeedback.Kind.REOPEN) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择待复核的重新处理申请。");
+      }
+      RepairStatus previous = order.getStatus();
+      order.reopen(Instant.now());
+      event(order, previous, actor, "社区核查后重新打开工单，等待再次派单。", "重新处理");
+    } else {
+      activity(order, actor, "社区核查", "已记录" + kind.label + "的核查答复。");
+    }
+  }
+
+  private void requireFees(RepairOrder order) {
+    if (!RepairFees.ready(order.getCategory(), fees.history(order.getId()))) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "请等待有权人员确认本工单的必要费用。");
+    }
+  }
+
+  private boolean canConfirm(RepairOrder order, Actor actor) {
+    return order.getCategory().privateService
+        ? actor.role() == Role.RESIDENT && bookings.allowed(order, actor, true)
+        : actor.role() == Role.ADMIN;
+  }
+
+  private void requireConfirmation(RepairOrder order, Actor actor) {
+    if (!canConfirm(order, actor)) {
+      throw new AccessDeniedException("当前账号无权确认本工单的费用或验收。");
+    }
   }
 
   @Transactional(readOnly = true)
@@ -214,7 +401,7 @@ public class RepairService {
     Photo photo =
         jdbc.sql(
                 """
-        SELECT id, storage_key, media_type, purpose FROM repair_photo
+        SELECT id, storage_key, media_type, purpose, round_no FROM repair_photo
         WHERE order_id = :order AND id = :photo
         """)
             .param("order", id)
@@ -235,7 +422,10 @@ public class RepairService {
     boolean visible =
         switch (actor.role()) {
           case ADMIN -> true;
-          case RESIDENT -> order.getReporterAccountId() == actor.accountId();
+          case RESIDENT ->
+              order.getCategory().privateService
+                  ? bookings.allowed(order, actor, false)
+                  : order.getReporterAccountId() == actor.accountId();
           case PARTNER -> Objects.equals(order.getAssigneeAccountId(), actor.accountId());
           default -> false;
         };
@@ -258,12 +448,6 @@ public class RepairService {
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到本社区的设施。"));
   }
 
-  private JdbcClient.StatementSpec candidates(RepairOrder order, Actor actor) {
-    return jdbc.sql(PARTNERS + " ORDER BY a.display_name, a.id")
-        .param("community", actor.communityId())
-        .param("category", order.getServiceCategory());
-  }
-
   private void update(RepairOrder order, RepairStatus status, Actor actor, String note) {
     RepairStatus previous = order.getStatus();
     order.moveTo(status, Instant.now());
@@ -271,11 +455,21 @@ public class RepairService {
   }
 
   private void event(RepairOrder order, RepairStatus previous, Actor actor, String note) {
+    event(order, previous, actor, note, null);
+  }
+
+  private void activity(RepairOrder order, Actor actor, String label, String note) {
+    order.touch(Instant.now());
+    event(order, order.getStatus(), actor, note, label);
+  }
+
+  private void event(
+      RepairOrder order, RepairStatus previous, Actor actor, String note, String label) {
     jdbc.sql(
             """
         INSERT INTO repair_event (order_id, from_status, to_status, actor_account_id, actor_role,
-          note, occurred_at)
-        VALUES (:order, :previous, :next, :actor, :role, :note, :time)
+          note, occurred_at, action_label)
+        VALUES (:order, :previous, :next, :actor, :role, :note, :time, :label)
         """)
         .param("order", order.getId())
         .param("previous", previous == null ? null : previous.name(), Types.VARCHAR)
@@ -283,17 +477,19 @@ public class RepairService {
         .param("actor", actor.accountId())
         .param("role", actor.role().name())
         .param("note", note)
+        .param("label", label, Types.VARCHAR)
         .param("time", order.getUpdatedAt().atOffset(ZoneOffset.UTC))
         .update();
   }
 
-  private void addPhoto(long orderId, RepairStorage.StoredPhoto stored, String purpose) {
+  private void addPhoto(RepairOrder order, RepairStorage.StoredPhoto stored, String purpose) {
     jdbc.sql(
             """
-        INSERT INTO repair_photo (order_id, storage_key, media_type, purpose)
-        VALUES (:order, :key, :mediaType, :purpose)
+        INSERT INTO repair_photo (order_id, storage_key, media_type, purpose, round_no)
+        VALUES (:order, :key, :mediaType, :purpose, :round)
         """)
-        .param("order", orderId)
+        .param("order", order.getId())
+        .param("round", order.getRoundNo())
         .param("key", stored.key())
         .param("mediaType", stored.mediaType())
         .param("purpose", purpose)

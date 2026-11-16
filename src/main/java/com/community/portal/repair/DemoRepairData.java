@@ -26,10 +26,17 @@ public class DemoRepairData implements ApplicationRunner {
   @Override
   @Transactional
   public void run(ApplicationArguments args) {
-    if (jdbc.sql("INSERT INTO demo_seed VALUES ('repair-v1') ON CONFLICT DO NOTHING").update()
+    seed("repair-v1", "demo/repair.sql");
+    seed("convenience-v1", "demo/convenience.sql");
+  }
+
+  private void seed(String marker, String resource) {
+    if (jdbc.sql("INSERT INTO demo_seed VALUES (:code) ON CONFLICT DO NOTHING")
+            .param("code", marker)
+            .update()
         == 1) {
       ResourceDatabasePopulator data =
-          new ResourceDatabasePopulator(new ClassPathResource("demo/repair.sql"));
+          new ResourceDatabasePopulator(new ClassPathResource(resource));
       data.setSqlScriptEncoding("UTF-8");
       data.execute(dataSource);
     }

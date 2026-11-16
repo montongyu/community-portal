@@ -1,4 +1,8 @@
 FROM eclipse-temurin:21-jdk-jammy AS build
+# The Wrapper is pinned to the ZIP checksum and selects tar.gz when unzip is absent.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends unzip \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./

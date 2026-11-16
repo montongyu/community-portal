@@ -4,20 +4,38 @@
 <main th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}">
   <p><a th:href="@{${repairBase}}">返回工单列表</a></p>
   <div class="page-heading">
-    <h1 th:text="|报修 #${order.id} · ${detail.facility.location}|"></h1>
+    <h1 th:text="|工单 #${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
     <span class="status" th:text="${order.status.label}"></span>
+    <span class="secondary" th:text="|第 ${order.roundNo} 轮|"></span>
   </div>
   <section class="panel">
-    <h2>报修信息</h2>
+    <h2>工单信息</h2>
     <dl class="details">
-      <dt>设施编号</dt><dd th:text="${detail.facility.code}"></dd>
+      <dt>服务类别</dt><dd th:text="${order.category.label}"></dd>
+      <th:block th:if="${detail.facility != null}">
+        <dt>设施编号</dt><dd th:text="${detail.facility.code}"></dd>
+        <dt>社区受理人</dt><dd th:text="${detail.coordinator ?: '待受理'}"></dd>
+      </th:block>
+      <th:block th:if="${!order.impactScope.empty}">
+        <dt>公共区域影响范围</dt><dd th:text="${order.impactScope}"></dd>
+      </th:block>
+      <th:block th:if="${detail.booking != null}" th:with="booking=${detail.booking}">
+        <dt>服务地址</dt><dd th:text="${booking.address}"></dd>
+        <dt>预约时段</dt>
+        <dd th:text="|${#temporals.format(booking.startsAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} – ${#temporals.format(booking.endsAt.atZoneSameInstant(@portalZone), 'HH:mm')}|"></dd>
+        <th:block th:if="${booking.waterSpec != null}">
+          <dt>品牌和规格</dt><dd th:text="${booking.waterSpec}"></dd>
+          <dt>数量</dt><dd th:text="|${booking.waterQuantity} 桶|"></dd>
+          <dt>换空桶</dt><dd th:text="${booking.exchangeBucket ? '需要' : '不需要'}"></dd>
+        </th:block>
+      </th:block>
       <th:block th:unless="${order.locationDetails.empty}">
         <dt>具体位置</dt><dd th:text="${order.locationDetails}"></dd>
       </th:block>
       <dt>问题描述</dt><dd th:text="${order.description}"></dd>
     </dl>
     <div th:each="photo : ${detail.photos}"
-         th:with="caption=${photo.purpose == 'REPORT' ? '报修照片' : '处理照片'},
+         th:with="caption=${photo.purpose == 'REPORT' ? '报修照片' : '第 ' + photo.roundNo + ' 轮处理照片'},
                   link=${repairBase + '/' + order.id + '/photos/' + photo.id}">
       <a th:href="@{${link}}" th:text="${caption}"></a>
       <img class="photo" th:src="@{${link}}" th:alt="${caption}" loading="lazy">
@@ -32,7 +50,7 @@
     </form>
   </section>
   <section class="panel" th:if="${actingRole == 'ADMIN' && status == 'ACCEPTED'}">
-    <h2>分派维修人员</h2>
+    <h2>分派合作人员</h2>
     <p th:if="${detail.partners.empty}">本社区暂无可承接该设施类别的合作人员。</p>
     <form class="stack" method="post" th:unless="${detail.partners.empty}"
           th:action="@{/admin/repairs/{id}/assign(id=${order.id})}">
@@ -46,7 +64,14 @@
       <button type="submit">确认派单</button>
     </form>
   </section>
-  <section class="panel" th:if="${actingRole == 'PARTNER' && status == 'ASSIGNED'}">
+  <th:block th:replace="~{repair/fees :: section}"></th:block>
+  <section class="panel" th:if="${detail.canStart}">
+    <h2>开始上门服务</h2>
+    <form method="post" th:action="@{/partner/repairs/{id}/begin(id=${order.id})}">
+      <button type="submit">开始履约</button>
+    </form>
+  </section>
+  <section class="panel" th:if="${detail.canSubmitResult}">
     <h2>提交处理结果</h2>
     <form class="stack" method="post" enctype="multipart/form-data"
           th:action="@{/partner/repairs/{id}/result(id=${order.id})}">
@@ -55,19 +80,20 @@
       <button type="submit">提交结果待验收</button>
     </form>
   </section>
-  <section class="panel" th:if="${actingRole == 'ADMIN' && status == 'AWAITING_INSPECTION'}">
-    <h2>社区验收</h2>
-    <form class="stack" method="post" th:action="@{/admin/repairs/{id}/inspect(id=${order.id})}">
+  <section class="panel" th:if="${detail.canConfirm && status == 'AWAITING_INSPECTION'}">
+    <h2 th:text="${order.category.privateService ? '居民验收' : '社区验收'}"></h2>
+    <form class="stack" method="post" th:action="@{${repairBase + '/' + order.id + '/inspect'}}">
       <label>验收说明<textarea name="note" maxlength="1200" required></textarea></label>
       <button type="submit">验收通过</button>
     </form>
   </section>
 
+  <th:block th:replace="~{repair/feedback :: section}"></th:block>
   <section class="panel">
     <h2>处理时间线</h2>
     <ol class="timeline">
       <li th:each="event : ${detail.history}">
-        <strong th:text="${event.toStatus.label}"></strong>
+        <strong th:text="${event.actionLabel ?: event.toStatus.label}"></strong>
         <p class="secondary"
            th:text="|${event.actorName} · ${event.actorRole.label} · ${#temporals.format(event.occurredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
         <p th:text="${event.note}"></p>
