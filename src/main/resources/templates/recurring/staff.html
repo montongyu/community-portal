@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期安排变更', ~{::main})}">
+<main>
+  <p><a th:href="@{${currentActor.role.path}}">返回工作台</a></p>
+  <h1>待确认的周期安排变更</h1>
+  <section class="panel">
+    <p class="empty-state" th:if="${requests.empty}">暂无待确认的变更。</p>
+    <ul class="record-list">
+      <li th:each="entry : ${requests}">
+        <h2 th:text="${entry.kind.label}"></h2>
+        <p><a th:href="@{${entry.href()}}">查看原业务详情</a></p>
+        <p th:text="|原安排 ${entry.oldDate} · ${entry.oldStart}–${entry.oldEnd}|"></p>
+        <p th:if="${entry.newDate != null}" th:text="|申请改到 ${entry.newDate} · ${entry.newStart}–${entry.newEnd}|"></p>
+        <p th:text="${entry.reason}"></p>
+        <form class="page-actions" method="post" th:action="@{${queue + '/' + entry.id}}">
+          <button type="submit" name="approve" value="true">确认变更</button>
+          <button class="quiet" type="submit" name="approve" value="false">拒绝并保留原安排</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

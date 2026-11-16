@@ -8,6 +8,11 @@
   </div>
   <div class="grid" th:case="'RESIDENT'">
     <section class="panel">
+      <h2>周期计划</h2>
+      <p>每周安排助餐和宠物照护，查看和调整单次任务。</p>
+      <a class="button" th:href="@{/resident/plans}">管理周期计划</a>
+    </section>
+    <section class="panel">
       <h2>家庭日历</h2>
       <p>查看预约、宠物到访和水电账单截止日期。</p>
       <a class="button" th:href="@{/resident/calendar}">打开家庭日历</a>
@@ -79,6 +84,10 @@
   </div>
   <div class="grid" th:case="'RESTAURANT'">
     <section class="panel">
+      <h2>周期订单变更</h2>
+      <a class="button" th:href="@{/staff/restaurant/plan-changes}">处理改约和取消</a>
+    </section>
+    <section class="panel">
       <h2>菜单和供餐</h2>
       <p>维护分配给本账号的餐厅菜单。</p>
       <a class="button" th:href="@{/staff/restaurant/meals}">管理餐厅菜单</a>
@@ -97,6 +106,10 @@
     </section>
   </div>
   <div class="grid" th:case="'CARER'">
+    <section class="panel">
+      <h2>周期到访变更</h2>
+      <a class="button" th:href="@{/staff/carer/plan-changes}">处理改约和取消</a>
+    </section>
     <section class="panel">
       <h2>同社区照护需求</h2>
       <a class="button" th:href="@{/staff/carer/pets}">查看照护需求与任务</a>

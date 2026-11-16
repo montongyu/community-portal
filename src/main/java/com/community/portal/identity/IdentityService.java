@@ -11,6 +11,13 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class IdentityService implements UserDetailsService {
+  private static final String ENABLED_ACCOUNTS =
+      """
+      SELECT r.id AS membership_id, a.id AS account_id, a.display_name,
+        c.id AS community_id, c.name AS community_name, r.role
+      FROM portal_account a JOIN community_role r ON r.account_id = a.id
+      JOIN community c ON c.id = r.community_id WHERE a.account_status = 'ENABLED' AND
+      """;
   private final JdbcClient jdbc;
 
   public IdentityService(JdbcClient jdbc) {
@@ -47,14 +54,7 @@ public class IdentityService implements UserDetailsService {
             instanceof org.springframework.security.authentication.AnonymousAuthenticationToken) {
       return Optional.empty();
     }
-    return jdbc.sql(
-            """
-        SELECT r.id AS membership_id, a.id AS account_id, a.display_name,
-          c.id AS community_id, c.name AS community_name, r.role
-        FROM portal_account a JOIN community_role r ON r.account_id = a.id
-        JOIN community c ON c.id = r.community_id
-        WHERE a.username = :username AND a.account_status = 'ENABLED'
-        """)
+    return jdbc.sql(ENABLED_ACCOUNTS + " a.username = :username")
         .param("username", authentication.getName())
         .query(Actor.class)
         .optional()
@@ -62,5 +62,12 @@ public class IdentityService implements UserDetailsService {
             actor ->
                 authentication.getAuthorities().stream()
                     .anyMatch(authority -> authority.getAuthority().equals(actor.role().name())));
+  }
+
+  public Optional<Actor> activeAccount(long accountId) {
+    return jdbc.sql(ENABLED_ACCOUNTS + " a.id = :account")
+        .param("account", accountId)
+        .query(Actor.class)
+        .optional();
   }
 }

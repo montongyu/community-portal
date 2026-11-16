@@ -2,9 +2,12 @@ package com.community.portal.meal;
 
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
 import java.math.BigDecimal;
 import java.sql.Types;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +69,16 @@ public class MealCheckout {
   public record Review(
       UUID token, long accountId, long communityId, Request request, Preview preview) {}
 
+  public record PlanOption(
+      long restaurantId, String restaurantName, long variantId, String label) {}
+
+  public record PlanSetup(
+      long restaurantId,
+      MealMode mode,
+      Map<Long, Integer> quantities,
+      String contactName,
+      String contactPhone) {}
+
   private final JdbcClient jdbc;
   private final MealAccess access;
   private final MealCatalog catalog;
@@ -107,6 +120,161 @@ public class MealCheckout {
     if (!current.equals(review.preview())) {
       throw conflict("菜单或就餐人信息刚有变更，请重新选择并核对。");
     }
+    return save(current, review.token(), actor);
+  }
+
+  public List<PlanOption> planOptions(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return jdbc.sql(
+            """
+            SELECT r.id AS restaurant_id, r.name AS restaurant_name, v.id AS variant_id,
+                   concat(r.name, ' · ', d.name, ' · ', v.portion, ' · ', v.texture) AS label
+            FROM meal_restaurant r JOIN meal_dish d ON d.restaurant_id = r.id
+            JOIN meal_variant v ON v.dish_id = d.id
+            WHERE r.community_id = :community AND v.enabled
+            ORDER BY r.name, d.name, v.id
+            """)
+        .param("community", actor.communityId())
+        .query(PlanOption.class)
+        .list();
+  }
+
+  public void validatePlan(PlanSetup setup, Actor actor) {
+    if (setup.restaurantId() == 0) {
+      throw MealCatalog.invalid("请选择餐厅。");
+    }
+    access.restaurant(setup.restaurantId(), actor);
+    FormText.required(setup.contactName(), "联系人", 80);
+    FormText.required(setup.contactPhone(), "联系方式", 80);
+    if (setup.mode() == null
+        || setup.quantities().isEmpty()
+        || setup.quantities().size() > 20
+        || setup.quantities().values().stream().anyMatch(qty -> qty < 1 || qty > 99)) {
+      throw MealCatalog.invalid("请选择就餐方式和 1 至 20 种规格，每种 1 至 99 份。");
+    }
+    setup.quantities().keySet().forEach(id -> catalog.option(setup.restaurantId(), 0, id, false));
+  }
+
+  @Transactional
+  public long reserveOccurrence(
+      long item,
+      LocalDate date,
+      LocalTime start,
+      LocalTime end,
+      PlanSetup setup,
+      UUID token,
+      Actor actor) {
+    var diner = access.requireDiner(item, Action.CREATE_SERVICE, actor, true);
+    long slot = occurrenceSlot(setup.restaurantId(), date, start, end);
+    var request =
+        new Request(
+            new Form(
+                item,
+                slot,
+                setup.mode(),
+                setup.contactName(),
+                setup.contactPhone(),
+                diner.address()),
+            setup.quantities());
+    return save(validate(setup.restaurantId(), request, diner, actor, true), token, actor);
+  }
+
+  @Transactional
+  public boolean changeOccurrence(
+      long id,
+      boolean reschedule,
+      LocalDate date,
+      LocalTime start,
+      LocalTime end,
+      String reason,
+      Actor resident,
+      Actor approver) {
+    var order =
+        orders.occurrenceOrder(id, reschedule ? Action.RESCHEDULE : Action.CANCEL, resident);
+    if (!catalog.bookable(
+            new MealCatalog.Slot(0, order.serviceDate(), order.startTime(), order.endTime(), true))
+        || (order.status() != MealStatus.RESERVED && order.status() != MealStatus.ACCEPTED)) {
+      throw conflict("已开始或已结束的订单不能在周期计划中变更。");
+    }
+    if (approver == null && order.status() == MealStatus.ACCEPTED) {
+      return false;
+    }
+    if (approver != null) {
+      approver.requireRole(Role.RESTAURANT);
+      access.restaurant(order.restaurantId(), approver);
+    }
+    Actor operator = approver == null ? resident : approver;
+    MealStatus status = order.status();
+    if (reschedule) {
+      var diner = access.requireDiner(order.dinerId(), Action.RESCHEDULE, resident, true);
+      long slot = occurrenceSlot(order.restaurantId(), date, start, end);
+      Map<Long, Integer> quantities =
+          jdbc
+              .sql(
+                  """
+          SELECT variant_id, quantity FROM meal_order_line WHERE order_id = :order
+          """)
+              .param("order", id)
+              .query((rs, row) -> Map.entry(rs.getLong(1), rs.getInt(2)))
+              .list()
+              .stream()
+              .collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+      var request =
+          new Request(
+              new Form(
+                  order.dinerId(),
+                  slot,
+                  order.mode(),
+                  order.contactName(),
+                  order.contactPhone(),
+                  diner.address()),
+              quantities);
+      validate(order.restaurantId(), request, diner, resident, true);
+      jdbc.sql(
+              """
+          UPDATE meal_order SET slot_id = :slot, service_date = :day, start_time = :start,
+            end_time = :end, updated_at = CURRENT_TIMESTAMP WHERE id = :id
+          """)
+          .param("slot", slot)
+          .param("day", date)
+          .param("start", start)
+          .param("end", end)
+          .param("id", id)
+          .update();
+    } else {
+      status = MealStatus.CANCELLED;
+      jdbc.sql(
+              """
+          UPDATE meal_order SET status = 'CANCELLED', updated_at = CURRENT_TIMESTAMP WHERE id = :id
+          """)
+          .param("id", id)
+          .update();
+    }
+    String message = (reschedule ? "周期安排改约：" : "周期安排取消：") + reason;
+    if (message.length() > 250) {
+      message = message.substring(0, 250);
+    }
+    orders.event(id, status, operator, message);
+    return true;
+  }
+
+  private long occurrenceSlot(long restaurant, LocalDate date, LocalTime start, LocalTime end) {
+    return jdbc.sql(
+            """
+        SELECT id FROM meal_slot
+        WHERE restaurant_id = :restaurant AND service_date = :date
+          AND start_time = :start AND end_time = :end
+        """)
+        .param("restaurant", restaurant)
+        .param("date", date)
+        .param("start", start)
+        .param("end", end)
+        .query(Long.class)
+        .optional()
+        .orElseThrow(() -> conflict("餐厅当天没有与计划时段匹配的开放预约。"));
+  }
+
+  private long save(Preview current, UUID token, Actor actor) {
     var saved =
         jdbc.sql(
                 """
@@ -124,7 +292,7 @@ public class MealCheckout {
             .param("household", current.householdId())
             .param("diner", current.dinerId())
             .param("creator", actor.accountId())
-            .param("request", review.token())
+            .param("request", token)
             .param("mode", current.mode().name())
             .param("restaurantName", current.restaurant().name())
             .param("restaurantAddress", current.restaurant().address())
@@ -140,7 +308,7 @@ public class MealCheckout {
             .query(Long.class)
             .optional();
     if (saved.isEmpty()) {
-      return existing(review, actor);
+      return existing(token, actor);
     }
     long id = saved.get();
     for (Line line : current.lines()) {
@@ -165,13 +333,17 @@ public class MealCheckout {
   }
 
   private Long existing(Review review, Actor actor) {
+    return existing(review.token(), actor);
+  }
+
+  private Long existing(UUID token, Actor actor) {
     return jdbc.sql(
             """
         SELECT id FROM meal_order WHERE created_by = :account AND request_key = :token
           AND community_id = :community
         """)
         .param("account", actor.accountId())
-        .param("token", review.token())
+        .param("token", token)
         .param("community", actor.communityId())
         .query(Long.class)
         .optional()

@@ -41,7 +41,10 @@
       <button type="submit">确认验收</button>
     </form>
   </section>
-  <details class="panel" th:if="${owner && !closed}">
+  <p class="notice" th:if="${owner && !closed && detail.recurring}">
+    如需调整本次照护，请打开<a th:href="@{/resident/plans}">周期计划</a>。
+  </p>
+  <details class="panel" th:if="${owner && !closed && !detail.recurring}">
     <summary>终止本次照护</summary>
     <form class="stack" method="post" th:action="@{${route + '/terminate'}}">
       <label>终止原因<textarea name="note" required maxlength="300"></textarea></label>

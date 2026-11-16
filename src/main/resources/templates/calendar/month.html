@@ -5,6 +5,7 @@
   <div class="calendar-heading">
     <h1>家庭日历</h1>
     <nav class="calendar-navigation" aria-label="切换日历月份">
+      <a th:href="@{/resident/plans}">周期计划</a>
       <a class="button quiet" th:if="${previous != null}" th:href="@{/resident/calendar(month=${previous})}">上一月</a>
       <a class="button quiet" th:href="@{/resident/calendar}">本月</a>
       <a class="button quiet" th:if="${next != null}" th:href="@{/resident/calendar(month=${next})}">下一月</a>

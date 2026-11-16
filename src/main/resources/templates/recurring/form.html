@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期计划设置', ~{::main})}">
+<main th:with="editing=${plan != null}, isMeal=${business.name() == 'MEAL'}">
+  <p><a th:href="@{/resident/plans}">返回周期计划</a></p>
+  <h1 th:text="|${editing ? '修改后续' : '新建'}${business.label}计划|"></h1>
+  <p class="notice" th:if="${!editing && targets.empty}">暂无同时授权查看和创建的对象。请先查看<a th:href="@{/resident/households}">家庭档案与授权</a>。</p>
+  <section class="panel" th:if="${editing || !targets.empty}">
+    <form class="stack" method="post" th:action="${editing} ? @{/resident/plans/{id}/preview(id=${plan.id})} : @{/resident/plans}">
+      <input type="hidden" name="business" th:value="${business.name()}">
+      <p th:if="${editing}" th:text="|对象 · ${plan.name}|"></p>
+      <label th:unless="${editing}">家庭对象
+        <select name="itemId" required>
+          <option value="">请选择对象</option>
+          <option th:each="target : ${targets}" th:value="${target.id}" th:text="|${target.householdName} · ${target.name}|"></option>
+        </select>
+      </label>
+      <div class="form-grid">
+        <label th:if="${editing}">从哪天生效<input type="date" name="effectiveOn" th:min="${today}" th:value="${today}" required></label>
+        <label>计划开始日期<input type="date" name="startsOn" th:value="${editing ? version.startsOn : today}" required></label>
+        <label>计划结束日期<input type="date" name="endsOn" th:value="${editing ? version.endsOn : null}" required></label>
+        <label>服务开始<input type="time" name="startTime" th:value="${editing ? version.startTime : null}" required></label>
+        <label>服务结束<input type="time" name="endTime" th:value="${editing ? version.endTime : null}" required></label>
+      </div>
+      <fieldset><legend>每周重复</legend>
+        <label class="check" th:each="day, index : ${weekdays}">
+          <input type="checkbox" name="weekdays" th:value="${day.name()}"
+                 th:checked="${editing && version.repeats(day)}">
+          <span th:text="${weekdayLabels[index.index]}"></span>
+        </label>
+      </fieldset>
+      <th:block th:if="${isMeal}">
+        <div class="form-grid">
+          <label>餐厅
+            <select name="restaurantId" required>
+              <option value="">请选择餐厅</option>
+              <option th:each="entry : ${restaurants}" th:value="${entry.key}" th:text="${entry.value}"
+                      th:selected="${meal != null && meal.restaurantId == entry.key}"></option>
+            </select>
+          </label>
+          <label>就餐方式<select name="mode">
+            <option th:each="mode : ${modes}" th:value="${mode.name()}" th:text="${mode.label}"
+                    th:selected="${meal != null && meal.mode == mode}"></option>
+          </select></label>
+          <label>联系人<input name="contactName" maxlength="80" th:value="${meal?.contactName}" required></label>
+          <label>联系方式<input name="contactPhone" maxlength="80" th:value="${meal?.contactPhone}" required></label>
+        </div>
+        <p class="secondary">配送使用就餐人当前档案地址。生成订单时会核对当日开放时段、库存状态及饮食档案。</p>
+        <fieldset><legend>菜品规格和份数</legend>
+          <div class="form-grid">
+            <label th:each="option : ${options}"><span th:text="${option.label}"></span>
+              <input type="number" min="0" max="99" th:name="|qty-${option.variantId}|"
+                     th:value="${meal == null ? 0 : meal.quantities.getOrDefault(option.variantId, 0)}">
+            </label>
+          </div>
+        </fieldset>
+      </th:block>
+      <th:block th:unless="${isMeal}">
+        <div class="form-grid">
+          <label>宠物类型<select name="petType">
+            <option th:each="kind : ${petKinds}" th:value="${kind.name()}" th:text="${kind.label}"
+                    th:selected="${pet != null && pet.petType == kind}"></option>
+          </select></label>
+          <label>预计分钟<input type="number" name="durationMinutes" min="15" max="180" th:value="${pet == null ? 30 : pet.durationMinutes}" required></label>
+          <label>模拟报酬（元）<input type="number" name="fee" min="0" max="99999999.99" step="0.01" th:value="${pet?.fee}" required></label>
+          <label>计费方式<select name="feeBasis">
+            <option th:each="basis : ${feeBases}" th:value="${basis.name()}" th:text="${basis.label}"
+                    th:selected="${pet != null && pet.feeBasis == basis}"></option>
+          </select></label>
+        </div>
+        <fieldset><legend>照护清单</legend>
+          <label class="check" th:each="item : ${items}">
+            <input type="checkbox" name="items" th:value="${item.name()}" th:checked="${pet != null && pet.items.contains(item)}">
+            <span th:text="${item.label}"></span>
+          </label>
+        </fieldset>
+        <label>照护卡<textarea name="careCard" maxlength="1200" th:text="${pet?.careCard}" required></textarea></label>
+        <th:block th:unless="${hidePrivate == true}">
+          <label>精确地址<input name="address" maxlength="250" th:value="${pet?.address}" required></label>
+          <label>联系方式<input name="contact" maxlength="100" th:value="${pet?.contact}" required></label>
+          <label>交接说明<textarea name="handover" maxlength="500" th:text="${pet?.handover}" required></textarea></label>
+        </th:block>
+      </th:block>
+      <button type="submit" th:text="${editing ? '预览影响' : '保存计划'}"></button>
+    </form>
+  </section>
+</main>
+</html>

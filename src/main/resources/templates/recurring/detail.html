@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期计划详情', ~{::main})}">
+<main th:with="plan=${detail.plan}, current=${detail.versions[0]}">
+  <p><a th:href="@{/resident/plans}">返回周期计划</a> · <a th:href="@{/resident/calendar}">家庭日历</a></p>
+  <h1 th:text="|计划 #${plan.id} · ${plan.kind.label} · ${plan.name}|"></h1>
+  <section class="panel">
+    <h2>计划规则</h2>
+    <p th:text="|最新规则从 ${current.effectiveOn} 生效，安排至 ${current.endsOn}，服务时段 ${current.startTime}–${current.endTime}。|"></p>
+    <p class="secondary" th:text="|当前生成窗口 ${today} 至 ${until}。|"></p>
+    <details th:if="${detail.versions.size() > 1}">
+      <summary>历史计划规则</summary>
+      <ul class="record-list">
+        <li th:each="version, index : ${detail.versions}" th:unless="${index.first}"
+            th:text="|自 ${version.effectiveOn} 生效 · ${version.startsOn} 至 ${version.endsOn} · ${version.startTime}–${version.endTime}|"></li>
+      </ul>
+    </details>
+    <div class="page-actions">
+      <form th:if="${detail.canCreate}" th:action="@{/resident/plans/{id}/generate(id=${plan.id})}" method="post">
+        <button type="submit">生成近期安排</button>
+      </form>
+      <a class="button quiet" th:if="${detail.canReschedule}" th:href="@{/resident/plans/{id}/edit(id=${plan.id})}">修改后续计划</a>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>每次安排</h2>
+    <p class="empty-state" th:if="${detail.days.empty}">当前窗口内没有需要生成的日期。</p>
+    <ul class="record-list">
+      <li th:each="day : ${detail.days}" th:id="|occurrence-${day.date}|" th:with="o=${day.occurrence},
+          changeable=${(o == null || !o.closed()) && day.pending == null && !day.schedule.day.isBefore(today)}">
+        <h3 th:text="|原定 ${day.date}|"></h3>
+        <span class="status" th:text="${o == null ? '待生成' : o.state.label}"></span>
+        <span class="status" th:if="${day.pending != null}">待业务确认</span>
+        <p th:text="|服务时段 ${day.schedule.day} · ${day.schedule.start}–${day.schedule.end}|"></p>
+        <p th:if="${o?.href() != null}">
+          <a th:href="@{${o.href()}}" th:text="${o.mealOrderId != null ? '助餐订单 #' + o.mealOrderId : '宠物任务 #' + o.petTaskId}"></a>
+          <span th:text="${o.businessState()}"></span>
+        </p>
+        <p th:if="${o?.agreedStart != null}"
+           th:text="|双方约定到访 ${#temporals.format(o.agreedStart.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}–${#temporals.format(o.agreedEnd.atZoneSameInstant(@portalZone), 'HH:mm')}|"></p>
+        <p th:if="${o?.failure != null}" class="notice" th:text="${o.failure}"></p>
+        <p th:if="${!day.eligible && o != null && !o.linked() && !o.closed()}">这个日期已从后续规则移除。</p>
+        <p th:if="${day.pending != null}" th:text="|${day.pending.kind.label}待对方确认，当前安排按原时段保留。|"></p>
+        <form th:if="${detail.canCreate && day.eligible && o != null && o.state.name() == 'FAILED'
+                  && !day.schedule.day.isBefore(today) && !day.schedule.day.isAfter(until)}"
+              method="post" th:action="@{/resident/plans/{id}/generate(id=${plan.id})}">
+          <input type="hidden" name="date" th:value="${day.date}">
+          <button class="quiet" type="submit">重试这一天</button>
+        </form>
+        <details th:if="${changeable && detail.canCancel}">
+          <summary>暂停或取消本次</summary>
+          <form class="stack" method="post" th:action="@{/resident/plans/{id}/days/{date}/change(id=${plan.id},date=${day.date})}">
+            <p th:text="|只调整原定 ${day.date} 的安排。已接单或双方已确认时，须对方确认。|"></p>
+            <label>原因<input name="reason" maxlength="250" required></label>
+            <div class="page-actions">
+              <button class="quiet" name="kind" value="PAUSE" type="submit">暂停本次</button>
+              <button class="quiet" name="kind" value="CANCEL" type="submit">取消本次</button>
+            </div>
+          </form>
+        </details>
+        <details th:if="${changeable && detail.canReschedule}">
+          <summary>改约本次</summary>
+          <form class="stack" method="post" th:action="@{/resident/plans/{id}/days/{date}/change(id=${plan.id},date=${day.date})}">
+            <p th:text="|只改原定 ${day.date} 的安排，保留此原定日期及关联记录。|"></p>
+            <input type="hidden" name="kind" value="RESCHEDULE">
+            <div class="form-grid">
+              <label>新服务日期<input type="date" name="serviceDate" th:min="${today}" th:value="${day.schedule.day}" required></label>
+              <label>新开始<input type="time" name="startTime" th:value="${day.schedule.start}" required></label>
+              <label>新结束<input type="time" name="endTime" th:value="${day.schedule.end}" required></label>
+            </div>
+            <label>改约原因<input name="reason" maxlength="250" required></label>
+            <button class="quiet" type="submit">提交这一次的改约</button>
+          </form>
+        </details>
+      </li>
+    </ul>
+  </section>
+  <section class="panel" th:unless="${detail.history.empty}">
+    <h2>单次变更记录</h2>
+    <ul class="record-list">
+      <li th:each="entry : ${detail.history}">
+        <strong th:text="|${entry.originalDate} · ${entry.kind.label} · ${entry.decision.label}|"></strong>
+        <p th:text="|原 ${entry.oldDate} ${entry.oldStart}–${entry.oldEnd}|"></p>
+        <p th:if="${entry.newDate != null}" th:text="|申请 ${entry.newDate} ${entry.newStart}–${entry.newEnd}|"></p>
+        <p th:text="${entry.reason}"></p>
+        <p class="secondary" th:text="|${entry.requesterName} · ${#temporals.format(entry.requestedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+        <p class="secondary" th:if="${entry.decidedAt != null}"
+           th:text="|${entry.deciderName} 处理于 ${#temporals.format(entry.decidedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

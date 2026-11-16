@@ -12,7 +12,8 @@ public enum MealStatus {
   PICKED_UP("配送员已取餐", Role.COURIER),
   IN_TRANSIT("配送中", Role.COURIER),
   DELIVERED("已送达", Role.COURIER),
-  CONFIRMED("用户确认", Role.RESIDENT);
+  CONFIRMED("用户确认", Role.RESIDENT),
+  CANCELLED("已取消预约", Role.RESIDENT);
 
   public final String label;
   final Role operator;
@@ -36,7 +37,7 @@ public enum MealStatus {
       case PICKED_UP -> IN_TRANSIT;
       case IN_TRANSIT -> DELIVERED;
       case DELIVERED -> CONFIRMED;
-      case DINED, CONFIRMED -> null;
+      case DINED, CONFIRMED, CANCELLED -> null;
     };
   }
 }

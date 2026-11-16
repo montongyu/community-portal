@@ -35,7 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class PetCare implements CalendarSource {
+public class PetCare implements CalendarSource {
   private static final String PETS =
       """
       SELECT i.id, i.household_id, i.name, i.notes FROM household_item i
@@ -191,7 +191,8 @@ class PetCare implements CalendarSource {
       List<KeyRecord> keys,
       List<Event> history,
       String receipt,
-      boolean hasPhoto) {}
+      boolean hasPhoto,
+      boolean recurring) {}
 
   public record Attachment(Resource resource, String mediaType) {}
 
@@ -330,29 +331,13 @@ class PetCare implements CalendarSource {
             .query(Pet.class)
             .optional()
             .orElseThrow(() -> new AccessDeniedException("无权为该宠物发布照护需求。"));
+    validatePlan(form);
     if (form.date() == null
-        || form.start() == null
-        || form.end() == null
-        || form.petType() == null
-        || form.feeBasis() == null
-        || form.items() == null
-        || form.items().isEmpty()) {
-      throw bad("请选择宠物类型、服务时段、照护清单和计费方式。");
+        || !zoned(form.date().atTime(form.start())).isAfter(OffsetDateTime.now(zone))) {
+      throw bad("请选择未来的照护日期和时段。");
     }
     OffsetDateTime start = zoned(form.date().atTime(form.start()));
     OffsetDateTime end = zoned(form.date().atTime(form.end()));
-    if (!start.isAfter(OffsetDateTime.now(zone))
-        || form.durationMinutes() < 15
-        || form.durationMinutes() > 180
-        || start.plusMinutes(form.durationMinutes()).isAfter(end)) {
-      throw bad("请选择未来时段，预计 15 至 180 分钟且在时段内完成。");
-    }
-    if (form.fee() == null
-        || form.fee().signum() < 0
-        || form.fee().stripTrailingZeros().scale() > 2
-        || form.fee().compareTo(new BigDecimal("99999999.99")) > 0) {
-      throw bad("请输入有效的模拟报酬，最多两位小数。");
-    }
     long id =
         jdbc.sql(
                 """
@@ -369,15 +354,15 @@ class PetCare implements CalendarSource {
             .param("name", pet.name())
             .param("kind", form.petType().name())
             .param("notes", pet.notes())
-            .param("card", FormText.required(form.careCard(), "照护卡", 1200))
+            .param("card", form.careCard().strip())
             .param("start", start)
             .param("end", end)
             .param("duration", form.durationMinutes())
             .param("fee", form.fee())
             .param("basis", form.feeBasis().name())
-            .param("address", FormText.required(form.address(), "照护地址", 250))
-            .param("contact", FormText.required(form.contact(), "联系方式", 100))
-            .param("handover", FormText.required(form.handover(), "交接说明", 500))
+            .param("address", form.address().strip())
+            .param("contact", form.contact().strip())
+            .param("handover", form.handover().strip())
             .query(Long.class)
             .single();
     for (Item item : form.items().stream().distinct().toList()) {
@@ -388,6 +373,33 @@ class PetCare implements CalendarSource {
     }
     event(id, actor, "发布单次宠物照护需求。");
     return id;
+  }
+
+  public void validatePlan(PublishForm form) {
+    if (form.start() == null
+        || form.end() == null
+        || form.petType() == null
+        || form.feeBasis() == null
+        || form.items() == null
+        || form.items().isEmpty()) {
+      throw bad("请选择宠物类型、服务时段、照护清单和计费方式。");
+    }
+    if (form.durationMinutes() < 15
+        || form.durationMinutes() > 180
+        || java.time.Duration.between(form.start(), form.end()).toMinutes()
+            < form.durationMinutes()) {
+      throw bad("请选择未来时段，预计 15 至 180 分钟且在时段内完成。");
+    }
+    if (form.fee() == null
+        || form.fee().signum() < 0
+        || form.fee().stripTrailingZeros().scale() > 2
+        || form.fee().compareTo(new BigDecimal("99999999.99")) > 0) {
+      throw bad("请输入有效的模拟报酬，最多两位小数。");
+    }
+    FormText.required(form.careCard(), "照护卡", 1200);
+    FormText.required(form.address(), "照护地址", 250);
+    FormText.required(form.contact(), "联系方式", 100);
+    FormText.required(form.handover(), "交接说明", 500);
   }
 
   @Transactional(readOnly = true)
@@ -430,7 +442,8 @@ class PetCare implements CalendarSource {
         participant ? keys(id) : List.of(),
         participant ? history(id) : List.of(),
         participant ? task.receiptNote() : null,
-        participant && task.photoKey() != null);
+        participant && task.photoKey() != null,
+        resident && recurring(id));
   }
 
   @Transactional
@@ -604,12 +617,17 @@ class PetCare implements CalendarSource {
   }
 
   private void checkAppointment(Task task, Application app, Actor actor) {
-    dossier.requireQualified(app.carerId(), actor.communityId(), task.petType());
-    if (!app.startsAt().isAfter(OffsetDateTime.now(zone))) {
+    checkAppointment(task, app.carerId(), app.startsAt(), app.endsAt(), actor);
+  }
+
+  private void checkAppointment(
+      Task task, long carer, OffsetDateTime start, OffsetDateTime end, Actor actor) {
+    dossier.requireQualified(carer, actor.communityId(), task.petType());
+    if (!start.isAfter(OffsetDateTime.now(zone))) {
       throw conflict("所选到访时段已开始，请重新安排需求。");
     }
     jdbc.sql("SELECT id FROM portal_account WHERE id = :carer FOR NO KEY UPDATE")
-        .param("carer", app.carerId())
+        .param("carer", carer)
         .query(Long.class)
         .single();
     jdbc.sql("SELECT id FROM household_item WHERE id = :pet FOR NO KEY UPDATE")
@@ -624,10 +642,10 @@ class PetCare implements CalendarSource {
             AND a.starts_at < :end AND a.ends_at > :start)
         """)
         .param("id", task.id())
-        .param("carer", app.carerId())
+        .param("carer", carer)
         .param("pet", task.petId())
-        .param("end", app.endsAt())
-        .param("start", app.startsAt())
+        .param("end", end)
+        .param("start", start)
         .query(Boolean.class)
         .single()) {
       throw conflict("宠物或照护者已有重叠的照护安排。");
@@ -739,11 +757,96 @@ class PetCare implements CalendarSource {
   public void terminate(long id, String note, Actor actor) {
     Task task = task(id, actor, true);
     ownerAction(task, actor);
+    if (recurring(id)) {
+      throw conflict("请在周期计划中取消本次安排；已确认的安排须由照护者确认变更。");
+    }
     if (task.state().closed()) {
       throw conflict("该任务已结束。");
     }
     state(id, State.TERMINATED);
     event(id, actor, "任务终止：" + FormText.required(note, "终止原因", 300));
+  }
+
+  private boolean recurring(long id) {
+    return jdbc.sql("SELECT EXISTS (SELECT 1 FROM recurring_occurrence WHERE pet_task_id = :id)")
+        .param("id", id)
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Transactional
+  public boolean changeOccurrence(
+      long id,
+      boolean reschedule,
+      LocalDate date,
+      LocalTime startTime,
+      LocalTime endTime,
+      String reason,
+      Actor resident,
+      Actor approver) {
+    Task task = task(id, resident, true);
+    if (!allowed(task, reschedule ? Action.RESCHEDULE : Action.CANCEL, resident)) {
+      throw new AccessDeniedException("当前账号无权变更本次宠物照护。");
+    }
+    if (task.state() != State.OPEN
+        && task.state() != State.SELECTED
+        && task.state() != State.CONFIRMED) {
+      throw conflict("已到访或已结束的照护不能在周期计划中变更。");
+    }
+    boolean confirmed = task.state() == State.CONFIRMED;
+    if (confirmed && !agreement(id).startsAt().isAfter(OffsetDateTime.now(zone))) {
+      throw conflict("约定的到访时间已开始。");
+    }
+    if (confirmed && approver == null) {
+      return false;
+    }
+    Actor operator = approver == null ? resident : approver;
+    if (approver != null) {
+      selected(task, approver);
+    }
+    if (!reschedule) {
+      state(id, State.TERMINATED);
+      event(id, operator, "周期照护取消：" + reason);
+      return true;
+    }
+    if (!confirmed
+        && jdbc.sql("SELECT EXISTS (SELECT 1 FROM pet_application WHERE task_id = :id)")
+            .param("id", id)
+            .query(Boolean.class)
+            .single()) {
+      throw conflict("本次已有候选申请。请先完成双方确认再申请改约，或取消本次需求。");
+    }
+    var start = zoned(date.atTime(startTime));
+    var end = zoned(date.atTime(endTime));
+    var visitEnd = start.plusMinutes(task.durationMinutes());
+    if (!start.isAfter(OffsetDateTime.now(zone)) || visitEnd.isAfter(end)) {
+      throw bad("新到访窗口须在未来，且容纳原照护时长。");
+    }
+    if (confirmed) {
+      var app = application(task, task.selectedId());
+      checkAppointment(task, app.carerId(), start, visitEnd, resident);
+      jdbc.sql(
+              """
+          UPDATE pet_agreement SET starts_at = :start, ends_at = :end, version = version + 1
+          WHERE task_id = :id
+          """)
+          .param("id", id)
+          .param("start", start)
+          .param("end", visitEnd)
+          .update();
+      jdbc.sql("UPDATE pet_application SET starts_at = :start, ends_at = :end WHERE id = :id")
+          .param("id", app.id())
+          .param("start", start)
+          .param("end", visitEnd)
+          .update();
+    }
+    jdbc.sql("UPDATE pet_task SET window_start = :start, window_end = :end WHERE id = :id")
+        .param("id", id)
+        .param("start", start)
+        .param("end", end)
+        .update();
+    event(id, operator, "周期照护改约：" + reason);
+    return true;
   }
 
   @Transactional(readOnly = true)

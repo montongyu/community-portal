@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('核对后续变更', ~{::main})}">
+<main>
+  <p><a th:href="@{/resident/plans/{id}/edit(id=${draft.planId})}">返回编辑</a></p>
+  <h1>核对后续变更</h1>
+  <section class="panel">
+    <p th:text="|自 ${draft.version.effectiveOn} 起按新的规则安排尚未生成的日期，计划结束日为 ${draft.version.endsOn}。|"></p>
+    <p>单次改约、暂停、取消和已生成的订单或任务继续保留。需要调整已有业务时，请在计划详情操作对应日期。</p>
+    <h2>近期日期和已有关联记录</h2>
+    <p class="secondary" th:if="${draft.impact.empty}">当前窗口没有受影响的日期，保存后在后续窗口按新规则计算。</p>
+    <ul class="record-list">
+      <li th:each="row : ${draft.impact}">
+        <strong th:text="${row.date}"></strong>
+        <span th:if="${row.retained != null}" th:text="|保留 · ${row.retained}|"></span>
+        <a th:if="${row.href != null}" th:href="@{${row.href}}">查看已有关联记录</a>
+        <th:block th:unless="${row.retained != null}">
+          <span th:text="${row.current == null ? '原无安排' : '原 ' + row.current.start + '–' + row.current.end}"></span>
+          <span th:text="${row.proposed == null ? ' → 不再生成' : ' → ' + row.proposed.start + '–' + row.proposed.end}"></span>
+        </th:block>
+      </li>
+    </ul>
+    <form method="post" th:action="@{/resident/plans/{id}/revise(id=${draft.planId})}">
+      <input type="hidden" name="token" th:value="${draft.token}">
+      <button type="submit">确认修改后续计划</button>
+    </form>
+  </section>
+</main>
+</html>

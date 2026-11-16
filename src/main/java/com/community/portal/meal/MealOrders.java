@@ -170,7 +170,7 @@ public class MealOrders implements CalendarSource {
                    o.service_date, o.start_time, o.end_time
             FROM meal_order o JOIN household h ON h.id = o.household_id
             JOIN household_item i ON i.household_id = h.id AND i.id = o.diner_id
-            WHERE o.community_id = :community AND i.kind = 'MEMBER'
+            WHERE o.community_id = :community AND i.kind = 'MEMBER' AND o.status <> 'CANCELLED'
               AND o.service_date >= :start AND o.service_date < :end AND
             """
                 + RESIDENT_SCOPE)
@@ -329,6 +329,11 @@ public class MealOrders implements CalendarSource {
       default -> throw new AccessDeniedException("当前角色无权访问助餐订单。");
     }
     return order;
+  }
+
+  Order occurrenceOrder(long id, Action action, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return authorized(id, actor, action, true);
   }
 
   private boolean canConfirm(Order order, Actor actor) {
