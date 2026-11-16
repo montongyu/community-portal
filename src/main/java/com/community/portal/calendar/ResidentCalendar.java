@@ -1,0 +1,77 @@
+package com.community.portal.calendar;
+
+import com.community.portal.calendar.CalendarEntry.Category;
+import com.community.portal.calendar.CalendarEntry.Subject;
+import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.List;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+class ResidentCalendar {
+  private final List<CalendarSource> sources;
+
+  ResidentCalendar(List<CalendarSource> sources) {
+    this.sources = sources;
+  }
+
+  public record Filters(Category category, String subject, String status) {
+    boolean matches(CalendarEntry entry) {
+      return (category == null || category == entry.category())
+          && (subject == null || subject.equals(entry.subject().key()))
+          && (status == null || status.equals(entry.status()));
+    }
+  }
+
+  public record Day(LocalDate date, boolean inMonth, List<CalendarEntry> entries) {}
+
+  public record MonthView(
+      List<Day> days,
+      List<Category> categories,
+      List<Subject> subjects,
+      List<String> statuses,
+      int count) {}
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public MonthView load(CalendarMonth month, Filters filters, Actor resident) {
+    resident.requireRole(Role.RESIDENT);
+    var visible =
+        sources.stream()
+            .flatMap(source -> source.calendarEntries(month, resident).stream())
+            .sorted(
+                Comparator.comparing(CalendarEntry::startsAt)
+                    .thenComparing(CalendarEntry::category)
+                    .thenComparingLong(CalendarEntry::id))
+            .toList();
+    var filtered = visible.stream().filter(filters::matches).toList();
+    var byDay = filtered.stream().collect(Collectors.groupingBy(entry -> entry.dayIn(month)));
+    var subjects = new TreeMap<String, Subject>();
+    visible.forEach(entry -> subjects.putIfAbsent(entry.subject().key(), entry.subject()));
+    var first = month.firstDay();
+    var last = month.month().atEndOfMonth();
+    var gridStart = first.minusDays(first.getDayOfWeek().getValue() - 1L);
+    var gridEnd = last.plusDays(8L - last.getDayOfWeek().getValue());
+    var days =
+        gridStart
+            .datesUntil(gridEnd)
+            .map(
+                date ->
+                    new Day(
+                        date,
+                        !date.isBefore(first) && !date.isAfter(last),
+                        byDay.getOrDefault(date, List.of())))
+            .toList();
+    return new MonthView(
+        days,
+        visible.stream().map(CalendarEntry::category).distinct().sorted().toList(),
+        subjects.values().stream().sorted(Comparator.comparing(Subject::label)).toList(),
+        visible.stream().map(CalendarEntry::status).distinct().sorted().toList(),
+        filtered.size());
+  }
+}

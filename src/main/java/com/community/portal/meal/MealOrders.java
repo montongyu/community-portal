@@ -1,5 +1,8 @@
 package com.community.portal.meal;
 
+import com.community.portal.calendar.CalendarEntry;
+import com.community.portal.calendar.CalendarMonth;
+import com.community.portal.calendar.CalendarSource;
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
@@ -15,7 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-public class MealOrders {
+public class MealOrders implements CalendarSource {
   private static final String ORDER =
       """
       SELECT o.id, o.restaurant_id, o.diner_id, o.restaurant_name, o.restaurant_address,
@@ -29,6 +32,10 @@ public class MealOrders {
       SELECT a.id, a.display_name FROM community_role r JOIN portal_account a ON a.id = r.account_id
       WHERE r.community_id = :community AND r.role = 'COURIER' AND a.account_status = 'ENABLED'
       """;
+  private static final String RESIDENT_SCOPE =
+      "h.community_id = :community AND (h.owner_account_id = :account OR "
+          + MealAccess.GRANT.formatted("o.diner_id")
+          + ")";
 
   public record Order(
       long id,
@@ -99,8 +106,7 @@ public class MealOrders {
   public List<Summary> list(Actor actor) {
     String scope =
         switch (actor.role()) {
-          case RESIDENT ->
-              "(h.owner_account_id = :account OR " + MealAccess.GRANT.formatted("o.diner_id") + ")";
+          case RESIDENT -> RESIDENT_SCOPE;
           case RESTAURANT ->
               """
           EXISTS (SELECT 1 FROM meal_restaurant_staff s
@@ -123,6 +129,61 @@ public class MealOrders {
       query.param("action", Action.VIEW_RECORD.name());
     }
     return query.query(Summary.class).list();
+  }
+
+  private record CalendarRow(
+      long id,
+      long dinerId,
+      String dinerName,
+      MealMode mode,
+      MealStatus status,
+      LocalDate serviceDate,
+      LocalTime startTime,
+      LocalTime endTime) {
+    CalendarEntry entry() {
+      String next =
+          switch (status) {
+            case RESERVED -> "等待餐厅接单";
+            case READY -> mode == MealMode.DINE_IN ? "按预约时段到店" : "等待配送员取餐";
+            case DELIVERED -> "待用户确认收餐";
+            default -> "";
+          };
+      return new CalendarEntry(
+          CalendarEntry.Category.MEAL,
+          id,
+          mode.label,
+          new CalendarEntry.Subject("member-" + dinerId, dinerName),
+          status.labelFor(mode),
+          next,
+          serviceDate.atTime(startTime),
+          serviceDate.atTime(endTime));
+    }
+  }
+
+  @Override
+  public List<CalendarEntry> calendarEntries(CalendarMonth month, Actor resident) {
+    resident.requireRole(Role.RESIDENT);
+    return jdbc
+        .sql(
+            """
+            SELECT o.id, o.diner_id, i.name AS diner_name, o.mode, o.status,
+                   o.service_date, o.start_time, o.end_time
+            FROM meal_order o JOIN household h ON h.id = o.household_id
+            JOIN household_item i ON i.household_id = h.id AND i.id = o.diner_id
+            WHERE o.community_id = :community AND i.kind = 'MEMBER'
+              AND o.service_date >= :start AND o.service_date < :end AND
+            """
+                + RESIDENT_SCOPE)
+        .param("community", resident.communityId())
+        .param("account", resident.accountId())
+        .param("action", Action.VIEW_RECORD.name())
+        .param("start", month.firstDay())
+        .param("end", month.nextMonthFirstDay())
+        .query(CalendarRow.class)
+        .list()
+        .stream()
+        .map(CalendarRow::entry)
+        .toList();
   }
 
   @Transactional(readOnly = true)

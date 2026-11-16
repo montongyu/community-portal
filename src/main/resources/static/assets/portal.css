@@ -105,3 +105,31 @@ details[open] summary { margin-bottom: 12px; }
   .form-grid { grid-template-columns: 1fr; }
   .identity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.calendar-heading, .calendar-navigation { display: flex; align-items: baseline; flex-wrap: wrap; gap: 10px; }
+.calendar-heading { justify-content: space-between; margin-bottom: 12px; }
+.calendar-heading h1, .calendar-heading h2 { margin: 0; }
+.calendar-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; border: 1px solid #cbdad2; border-radius: 12px; overflow: hidden; background: #cbdad2; margin-bottom: 24px; }
+.calendar-weekday { text-align: center; background: #e9f2ed; color: #234f40; padding: 7px; font-weight: 600; }
+.calendar-day { min-height: 90px; min-width: 0; padding: 7px; background: #fff; }
+.calendar-day.outside { background: #f2f5f2; }
+.calendar-day-number { margin: 0 0 5px; font-size: .92rem; line-height: 1.5; }
+.calendar-day-number time { display: inline-block; padding-inline: 5px; }
+.calendar-day-number time[aria-current="date"] { color: #fff; background: #195b49; border-radius: 6px; }
+.calendar-date-prefix { position: absolute; clip-path: inset(50%); white-space: nowrap; }
+.calendar-items { list-style: none; display: grid; gap: 6px; margin: 0; padding: 0; }
+.calendar-item { display: grid; gap: 2px; padding: 6px 7px; background: #f0f6f3; border-left: 3px solid #4a816a; border-radius: 6px; line-height: 1.35; font-size: .83rem; text-decoration: none; color: #18493b; overflow-wrap: anywhere; }
+.calendar-item:hover strong, .calendar-item:focus-visible strong { text-decoration: underline; }
+.calendar-item:focus-visible { outline: 2px solid #195b49; outline-offset: 0; }
+.calendar-item.calendar-pet { background: #f6f2ea; border-left-color: #8d682c; }
+.calendar-item.calendar-repair { background: #edf3f8; border-left-color: #50728f; }
+.calendar-item.calendar-bill { background: #f5f0f7; border-left-color: #795986; }
+.calendar-time { font-variant-numeric: tabular-nums; }
+.calendar-state { font-weight: 600; }
+@media (max-width: 780px) {
+  .calendar-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .calendar-grid { grid-template-columns: minmax(0, 1fr); }
+  .calendar-weekday, .calendar-day.outside, .calendar-day.no-entries { display: none; }
+  .calendar-day { min-height: 0; }
+  .calendar-date-prefix { position: static; clip-path: none; }
+}

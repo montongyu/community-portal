@@ -10,6 +10,9 @@ import com.community.portal.bill.BillTypes.Issue;
 import com.community.portal.bill.BillTypes.NewBill;
 import com.community.portal.bill.BillTypes.Status;
 import com.community.portal.bill.BillTypes.Summary;
+import com.community.portal.calendar.CalendarEntry;
+import com.community.portal.calendar.CalendarMonth;
+import com.community.portal.calendar.CalendarSource;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
@@ -34,7 +37,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class UtilityBills {
+class UtilityBills implements CalendarSource {
   private static final BigDecimal AMOUNT_LIMIT = new BigDecimal("10000000000");
   private final JdbcClient jdbc;
   private final BillQueries queries;
@@ -46,6 +49,12 @@ class UtilityBills {
     this.queries = queries;
     this.photos = photos;
     this.zone = zone;
+  }
+
+  @Override
+  public List<CalendarEntry> calendarEntries(CalendarMonth month, Actor resident) {
+    resident.requireRole(Role.RESIDENT);
+    return queries.calendarEntries(month, resident);
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

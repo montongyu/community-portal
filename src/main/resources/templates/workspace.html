@@ -8,6 +8,11 @@
   </div>
   <div class="grid" th:case="'RESIDENT'">
     <section class="panel">
+      <h2>家庭日历</h2>
+      <p>查看预约、宠物到访和水电账单截止日期。</p>
+      <a class="button" th:href="@{/resident/calendar}">打开家庭日历</a>
+    </section>
+    <section class="panel">
       <h2>水电账单</h2>
       <p>按户号查询账单、提交缴费反馈和查看核对进度。</p>
       <a class="button" th:href="@{/resident/bills}">查看水电账单</a>

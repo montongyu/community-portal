@@ -6,11 +6,15 @@ import com.community.portal.bill.BillTypes.Issue;
 import com.community.portal.bill.BillTypes.Receipt;
 import com.community.portal.bill.BillTypes.Summary;
 import com.community.portal.bill.BillTypes.Version;
+import com.community.portal.calendar.CalendarEntry;
+import com.community.portal.calendar.CalendarMonth;
 import com.community.portal.household.FamilyPermission.Action;
+import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.household.HouseholdService.Utility;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import java.sql.Types;
+import java.time.LocalDate;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,18 +40,17 @@ class BillQueries {
       )
       """;
 
-  private static final String CURRENT_BILL =
+  private static final String STATUS =
       """
-      SELECT b.id, u.kind, u.account_number, u.address, b.period_start, b.period_end,
-             v.version_no, v.due_date, v.amount_due, v.sample,
-             CASE
-               WHEN p.decision IS NOT NULL THEN p.decision
-               WHEN p.id IS NOT NULL THEN 'PENDING'
-               WHEN v.needs_recheck THEN 'RECHECK'
-               ELSE 'WAITING'
-             END AS status,
-             p.id AS latest_feedback,
-             COALESCE(p.reviewed_at, p.submitted_at, v.recorded_at) AS updated_at
+      CASE
+        WHEN p.decision IS NOT NULL THEN p.decision
+        WHEN p.id IS NOT NULL THEN 'PENDING'
+        WHEN v.needs_recheck THEN 'RECHECK'
+        ELSE 'WAITING'
+      END AS status
+      """;
+  private static final String CURRENT_VERSION =
+      """
       FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
       JOIN LATERAL (
         SELECT * FROM utility_bill_version WHERE bill_id = b.id
@@ -59,6 +62,15 @@ class BillQueries {
       ) p ON true
       WHERE
       """;
+  private static final String CURRENT_BILL =
+      """
+      SELECT b.id, u.kind, u.account_number, u.address, b.period_start, b.period_end,
+             v.version_no, v.due_date, v.amount_due, v.sample, %s,
+             p.id AS latest_feedback,
+             COALESCE(p.reviewed_at, p.submitted_at, v.recorded_at) AS updated_at
+      """
+              .formatted(STATUS)
+          + CURRENT_VERSION;
 
   private final JdbcClient jdbc;
 
@@ -120,6 +132,52 @@ class BillQueries {
         .query(Summary.class)
         .optional()
         .orElseThrow(BillQueries::notFound);
+  }
+
+  private record DueDate(
+      long id,
+      long utilityId,
+      UtilityKind kind,
+      String accountNumber,
+      LocalDate dueDate,
+      BillTypes.Status status) {
+    CalendarEntry entry() {
+      String next =
+          switch (status) {
+            case WAITING -> "缴费后可在账单详情提交反馈";
+            case PENDING -> "等待社区核对";
+            case RETURNED -> "等待补充缴费反馈";
+            case RECHECK -> "按更正版本补充反馈";
+            case CONFIRMED -> "";
+          };
+      return new CalendarEntry(
+          CalendarEntry.Category.BILL,
+          id,
+          kind.label + "截止",
+          new CalendarEntry.Subject("utility-" + utilityId, accountNumber),
+          status.label,
+          next,
+          dueDate.atStartOfDay(),
+          null);
+    }
+  }
+
+  List<CalendarEntry> calendarEntries(CalendarMonth month, Actor resident) {
+    return scoped(
+            "SELECT b.id, u.id AS utility_id, u.kind, u.account_number, v.due_date, "
+                + STATUS
+                + CURRENT_VERSION
+                + ACCOUNT_SCOPE
+                + " AND v.due_date >= :start AND v.due_date < :end",
+            resident,
+            Action.VIEW_BILL)
+        .param("start", month.firstDay())
+        .param("end", month.nextMonthFirstDay())
+        .query(DueDate.class)
+        .list()
+        .stream()
+        .map(DueDate::entry)
+        .toList();
   }
 
   void lock(long id, Actor actor) {

@@ -1,5 +1,8 @@
 package com.community.portal.pet;
 
+import com.community.portal.calendar.CalendarEntry;
+import com.community.portal.calendar.CalendarMonth;
+import com.community.portal.calendar.CalendarSource;
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
@@ -32,7 +35,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class PetCare {
+class PetCare implements CalendarSource {
   private static final String PETS =
       """
       SELECT i.id, i.household_id, i.name, i.notes FROM household_item i
@@ -51,6 +54,20 @@ class PetCare {
           '、' ORDER BY i.item) FROM pet_task_item i WHERE i.task_id = t.id) AS services
       FROM pet_task t JOIN community c ON c.id = t.community_id
       WHERE t.community_id = :community
+      """;
+  private static final String RESIDENT_SCOPE =
+      """
+      EXISTS (
+        SELECT 1 FROM household h
+        JOIN household_item i ON i.household_id = h.id AND i.id = t.pet_id AND i.kind = 'PET'
+        WHERE h.id = t.household_id AND h.community_id = t.community_id
+          AND (h.owner_account_id = :account OR EXISTS (
+            SELECT 1 FROM family_grant g WHERE g.household_id = h.id AND g.item_id = t.pet_id
+              AND g.area = 'PET_CARE' AND g.grantee_account_id = :account AND g.revoked_at IS NULL
+              AND (g.action IN ('VIEW_RECORD', 'CONFIRM') OR
+                (g.action = 'CREATE_SERVICE' AND t.publisher_id = :account))
+          ))
+      )
       """;
   private static final String APPLICATIONS =
       """
@@ -212,9 +229,12 @@ class PetCare {
   }
 
   private boolean ownerRead(Task task, Actor actor) {
-    return allowed(task, Action.VIEW_RECORD, actor)
-        || (task.publisherId() == actor.accountId() && allowed(task, Action.CREATE_SERVICE, actor))
-        || allowed(task, Action.CONFIRM, actor);
+    return jdbc.sql("SELECT 1 FROM pet_task t WHERE t.id = :id AND " + RESIDENT_SCOPE)
+        .param("id", task.id())
+        .param("account", actor.accountId())
+        .query(Integer.class)
+        .optional()
+        .isPresent();
   }
 
   private void ownerAction(Task task, Actor actor) {
@@ -239,23 +259,63 @@ class PetCare {
           .list();
     }
     actor.requireRole(Role.RESIDENT);
-    return jdbc.sql(
-            TASKS
-                + """
-        AND EXISTS (
-          SELECT 1 FROM household h
-          WHERE h.id = t.household_id AND (h.owner_account_id = :account OR EXISTS (
-            SELECT 1 FROM family_grant g WHERE g.household_id = h.id AND g.item_id = t.pet_id
-              AND g.area = 'PET_CARE' AND g.grantee_account_id = :account AND g.revoked_at IS NULL
-              AND (g.action IN ('VIEW_RECORD', 'CONFIRM') OR
-                (g.action = 'CREATE_SERVICE' AND t.publisher_id = :account))
-          ))
-        ) ORDER BY t.id DESC
-        """)
+    return jdbc.sql(TASKS + " AND " + RESIDENT_SCOPE + " ORDER BY t.id DESC")
         .param("community", actor.communityId())
         .param("account", actor.accountId())
         .query(Summary.class)
         .list();
+  }
+
+  private record CalendarVisit(
+      long id,
+      long petId,
+      String petName,
+      State state,
+      OffsetDateTime startsAt,
+      OffsetDateTime endsAt) {
+    CalendarEntry entry(ZoneId zone) {
+      String next =
+          switch (state) {
+            case CONFIRMED -> "等待照护者到访";
+            case LEFT -> "查看照护回执";
+            default -> "";
+          };
+      return new CalendarEntry(
+          CalendarEntry.Category.PET,
+          id,
+          "宠物到访照护",
+          new CalendarEntry.Subject("pet-" + petId, petName),
+          state.label,
+          next,
+          startsAt.atZoneSameInstant(zone).toLocalDateTime(),
+          endsAt.atZoneSameInstant(zone).toLocalDateTime());
+    }
+  }
+
+  @Override
+  public List<CalendarEntry> calendarEntries(CalendarMonth month, Actor resident) {
+    resident.requireRole(Role.RESIDENT);
+    return jdbc
+        .sql(
+            """
+            SELECT t.id, t.pet_id, i.name AS pet_name, t.state, a.starts_at, a.ends_at
+            FROM pet_task t JOIN pet_agreement a ON a.task_id = t.id AND a.application_id = t.selected_id
+            JOIN household_item i ON i.id = t.pet_id
+            WHERE t.community_id = :community AND t.owner_confirmed_at IS NOT NULL
+              AND t.carer_confirmed_at IS NOT NULL
+              AND t.state IN ('CONFIRMED', 'ARRIVED', 'LEFT', 'VERIFIED')
+              AND a.starts_at < :end AND a.ends_at > :start AND
+            """
+                + RESIDENT_SCOPE)
+        .param("community", resident.communityId())
+        .param("account", resident.accountId())
+        .param("start", month.startsAt())
+        .param("end", month.endsAt())
+        .query(CalendarVisit.class)
+        .list()
+        .stream()
+        .map(row -> row.entry(month.zone()))
+        .toList();
   }
 
   @Transactional

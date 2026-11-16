@@ -25,12 +25,22 @@ class RepairBookings {
           AND g.revoked_at IS NULL AND %s
       )
       """;
-  static final String VIEW =
+  private static final String VIEW =
       AUTHORIZED.formatted(
           """
       (g.action IN ('VIEW_RECORD', 'CONFIRM')
         OR (g.action = 'CREATE_SERVICE' AND r.reporter_account_id = :account))
       """);
+  static final String RESIDENT_VIEW =
+      """
+      (
+        ((r.service_category NOT IN ('WATER_DELIVERY', 'PRIVATE_DRAINAGE') OR b.household_id IS NULL)
+          AND r.reporter_account_id = :account)
+        OR (r.service_category IN ('WATER_DELIVERY', 'PRIVATE_DRAINAGE')
+          AND b.household_id IS NOT NULL AND (%s))
+      )
+      """
+          .formatted(VIEW);
   private static final String CONFIRM = AUTHORIZED.formatted("g.action = 'CONFIRM'");
   private static final String SUBJECTS =
       """
@@ -137,17 +147,22 @@ class RepairBookings {
   }
 
   boolean allowed(RepairOrder order, Actor actor, boolean confirm) {
+    String scope =
+        confirm
+            ? """
+          ((b.household_id IS NULL AND r.reporter_account_id = :account)
+            OR (b.household_id IS NOT NULL AND (%s)))
+          """
+                .formatted(CONFIRM)
+            : RESIDENT_VIEW;
     return jdbc.sql(
             """
         SELECT 1 FROM repair_order r
         JOIN repair_booking b ON b.order_id = r.id
         LEFT JOIN household h ON h.id = b.household_id
-        WHERE r.id = :order AND (
-          (b.household_id IS NULL AND r.reporter_account_id = :account)
-          OR (b.household_id IS NOT NULL AND (%s))
-        )
+        WHERE r.id = :order AND
         """
-                .formatted(confirm ? CONFIRM : VIEW))
+                + scope)
         .param("order", order.getId())
         .param("account", actor.accountId())
         .query(Integer.class)

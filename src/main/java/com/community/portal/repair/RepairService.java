@@ -1,5 +1,8 @@
 package com.community.portal.repair;
 
+import com.community.portal.calendar.CalendarEntry;
+import com.community.portal.calendar.CalendarMonth;
+import com.community.portal.calendar.CalendarSource;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
@@ -8,6 +11,7 @@ import java.math.BigDecimal;
 import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
@@ -22,7 +26,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-public class RepairService {
+public class RepairService implements CalendarSource {
   private final RepairOrderRepository orders;
   private final JdbcClient jdbc;
   private final ImageStorage storage;
@@ -114,20 +118,82 @@ public class RepairService {
         LEFT JOIN repair_booking b ON b.order_id = r.id
         LEFT JOIN household h ON h.id = b.household_id
         WHERE r.community_id = :community AND (
-          :role = 'ADMIN' OR (:role = 'RESIDENT' AND (
-            (b.household_id IS NULL AND r.reporter_account_id = :account)
-            OR (b.household_id IS NOT NULL AND (%s))
-          ))
+          :role = 'ADMIN' OR (:role = 'RESIDENT' AND %s)
           OR (:role = 'PARTNER' AND r.assignee_account_id = :account)
         )
         ORDER BY r.id DESC
         """
-                .formatted(RepairBookings.VIEW))
+                .formatted(RepairBookings.RESIDENT_VIEW))
         .param("community", actor.communityId())
         .param("role", actor.role().name())
         .param("account", actor.accountId())
         .query(Summary.class)
         .list();
+  }
+
+  private record CalendarBooking(
+      long id,
+      Long itemId,
+      String itemName,
+      Long facilityId,
+      String facilityName,
+      RepairCategory category,
+      RepairStatus status,
+      OffsetDateTime startsAt,
+      OffsetDateTime endsAt,
+      boolean pendingQuote) {
+    CalendarEntry entry(ZoneId zone) {
+      var subject =
+          !category.privateService
+              ? new CalendarEntry.Subject("facility-" + facilityId, facilityName)
+              : itemId == null
+                  ? new CalendarEntry.Subject("self", "我本人")
+                  : new CalendarEntry.Subject("member-" + itemId, itemName);
+      String next =
+          switch (status) {
+            case SUBMITTED -> "等待社区受理";
+            case ASSIGNED -> pendingQuote ? (category.privateService ? "待居民确认费用" : "待社区确认费用") : "";
+            case AWAITING_INSPECTION -> category.privateService ? "待居民验收" : "待社区验收";
+            default -> "";
+          };
+      return new CalendarEntry(
+          CalendarEntry.Category.REPAIR,
+          id,
+          category.label,
+          subject,
+          status.label,
+          next,
+          startsAt.atZoneSameInstant(zone).toLocalDateTime(),
+          endsAt.atZoneSameInstant(zone).toLocalDateTime());
+    }
+  }
+
+  @Override
+  public List<CalendarEntry> calendarEntries(CalendarMonth month, Actor resident) {
+    resident.requireRole(Role.RESIDENT);
+    return jdbc
+        .sql(
+            """
+            SELECT r.id, b.item_id, i.name AS item_name, f.id AS facility_id, f.location AS facility_name,
+                   r.service_category AS category, r.status, b.starts_at, b.ends_at,
+                   EXISTS (SELECT 1 FROM repair_quote q WHERE q.order_id = r.id
+                     AND q.round_no = r.round_no AND q.decision IS NULL) AS pending_quote
+            FROM repair_order r JOIN repair_booking b ON b.order_id = r.id
+            LEFT JOIN repair_facility f ON f.id = r.facility_id AND f.community_id = r.community_id
+            LEFT JOIN household h ON h.id = b.household_id AND h.community_id = r.community_id
+            LEFT JOIN household_item i ON i.household_id = h.id AND i.id = b.item_id
+            WHERE r.community_id = :community AND b.starts_at < :end AND b.ends_at > :start AND
+            """
+                + RepairBookings.RESIDENT_VIEW)
+        .param("community", resident.communityId())
+        .param("account", resident.accountId())
+        .param("start", month.startsAt())
+        .param("end", month.endsAt())
+        .query(CalendarBooking.class)
+        .list()
+        .stream()
+        .map(row -> row.entry(month.zone()))
+        .toList();
   }
 
   @Transactional(
@@ -159,7 +225,7 @@ public class RepairService {
             ? directory.candidates(order, actor)
             : List.of();
     boolean privateService = order.getCategory().privateService;
-    var booking = privateService ? bookings.find(id) : null;
+    var booking = bookings.find(id);
     var quotes = fees.history(id);
     boolean assignedWorker =
         actor.role() == Role.PARTNER && order.getStatus() == RepairStatus.ASSIGNED;

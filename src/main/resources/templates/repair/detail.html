@@ -20,9 +20,12 @@
         <dt>公共区域影响范围</dt><dd th:text="${order.impactScope}"></dd>
       </th:block>
       <th:block th:if="${detail.booking != null}" th:with="booking=${detail.booking}">
-        <dt>服务地址</dt><dd th:text="${booking.address}"></dd>
+        <th:block th:if="${order.category.privateService}">
+          <dt>服务地址</dt><dd th:text="${booking.address}"></dd>
+        </th:block>
         <dt>预约时段</dt>
-        <dd th:text="|${#temporals.format(booking.startsAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} – ${#temporals.format(booking.endsAt.atZoneSameInstant(@portalZone), 'HH:mm')}|"></dd>
+        <dd th:with="start=${booking.startsAt.atZoneSameInstant(@portalZone)}, end=${booking.endsAt.atZoneSameInstant(@portalZone)}"
+            th:text="|${#temporals.format(start, 'yyyy-MM-dd HH:mm')} – ${#temporals.format(end, start.toLocalDate().equals(end.toLocalDate()) ? 'HH:mm' : 'yyyy-MM-dd HH:mm')}|"></dd>
         <th:block th:if="${booking.waterSpec != null}">
           <dt>品牌和规格</dt><dd th:text="${booking.waterSpec}"></dd>
           <dt>数量</dt><dd th:text="|${booking.waterQuantity} 桶|"></dd>
