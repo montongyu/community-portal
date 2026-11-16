@@ -3,9 +3,14 @@ package com.community.portal.identity;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -14,14 +19,31 @@ import org.springframework.security.web.access.intercept.RequestAuthorizationCon
 @Configuration
 public class SecurityConfig {
   @Bean
-  SecurityFilterChain webSecurity(HttpSecurity http, IdentityService identities) throws Exception {
+  SecurityFilterChain webSecurity(
+      HttpSecurity http, IdentityService identities, PasswordEncoder encoder) throws Exception {
+    var provider =
+        new DaoAuthenticationProvider(identities) {
+          @Override
+          protected void additionalAuthenticationChecks(
+              UserDetails user, UsernamePasswordAuthenticationToken request) {
+            super.additionalAuthenticationChecks(user, request);
+            if (!(request.getDetails() instanceof String selected)
+                || user.getAuthorities().stream()
+                    .noneMatch(authority -> authority.getAuthority().equals(selected))) {
+              throw new BadCredentialsException("Login details did not match");
+            }
+          }
+        };
+    provider.setPasswordEncoder(encoder);
     return http.authorizeHttpRequests(
             rules ->
                 rules
                     .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.FORWARD)
                     .permitAll()
-                    .requestMatchers("/login", "/health", "/assets/**")
+                    .requestMatchers("/login", "/register", "/health", "/assets/**")
                     .permitAll()
+                    .requestMatchers("/roles", "/roles/**")
+                    .denyAll()
                     .requestMatchers("/resident", "/resident/**")
                     .access(role(identities, Role.RESIDENT))
                     .requestMatchers("/admin", "/admin/**")
@@ -36,7 +58,13 @@ public class SecurityConfig {
                     .access(role(identities, Role.CARER))
                     .anyRequest()
                     .authenticated())
-        .formLogin(login -> login.loginPage("/login").defaultSuccessUrl("/", true))
+        .authenticationManager(new ProviderManager(provider))
+        .formLogin(
+            login ->
+                login
+                    .loginPage("/login")
+                    .defaultSuccessUrl("/", true)
+                    .authenticationDetailsSource(request -> request.getParameter("identity")))
         .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
         .exceptionHandling(errors -> errors.accessDeniedPage("/access-denied"))
         .build();
@@ -52,7 +80,7 @@ public class SecurityConfig {
     return (authentication, context) ->
         new AuthorizationDecision(
             identities
-                .active(authentication.get(), context.getRequest().getSession(false))
+                .active(authentication.get())
                 .filter(actor -> actor.role() == expected)
                 .isPresent());
   }

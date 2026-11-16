@@ -27,7 +27,7 @@ public class MealOrders {
   private static final String COURIERS =
       """
       SELECT a.id, a.display_name FROM community_role r JOIN portal_account a ON a.id = r.account_id
-      WHERE r.community_id = :community AND r.role = 'COURIER'
+      WHERE r.community_id = :community AND r.role = 'COURIER' AND a.account_status = 'ENABLED'
       """;
 
   public record Order(

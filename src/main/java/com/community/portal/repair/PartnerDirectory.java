@@ -71,7 +71,7 @@ public class PartnerDirectory {
       JOIN community_role r ON r.account_id = a.id AND r.community_id = p.community_id
       LEFT JOIN repair_booking b ON b.order_id = :order
       WHERE p.community_id = :community AND p.service_category = :category AND p.active
-        AND r.role = 'PARTNER' AND pr.status = 'ACTIVE'
+        AND r.role = 'PARTNER' AND a.account_status = 'ENABLED' AND pr.status = 'ACTIVE'
         AND (b.order_id IS NULL OR (
           (pr.available_from IS NULL OR (
             CAST(timezone(:zone, b.starts_at) AS time) >= pr.available_from

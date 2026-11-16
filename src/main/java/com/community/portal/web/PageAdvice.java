@@ -2,7 +2,6 @@ package com.community.portal.web;
 
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.IdentityService;
-import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -21,8 +20,8 @@ public class PageAdvice {
   }
 
   @ModelAttribute("currentActor")
-  Actor currentActor(Authentication authentication, HttpServletRequest request) {
-    return identities.active(authentication, request.getSession(false)).orElse(null);
+  Actor currentActor(Authentication authentication) {
+    return identities.active(authentication).orElse(null);
   }
 
   @ExceptionHandler(ResponseStatusException.class)

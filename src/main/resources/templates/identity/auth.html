@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="frame(title, content)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="|${title} · 社区一站式服务平台|">社区一站式服务平台</title>
+  <link rel="stylesheet" th:href="@{/assets/portal.css}">
+  <script defer th:src="@{/assets/identity.js}"></script>
+</head>
+<body class="auth-body">
+  <div class="auth-shell">
+    <aside class="auth-hero">
+      <p class="brand"><span class="brand-mark" aria-hidden="true">邻</span> 课程演示平台</p>
+      <h1>社区一站式<br>服务平台</h1>
+      <p>办理社区服务，跟进预约和工单。</p>
+      <div class="community-scene" aria-hidden="true">
+        <span class="scene-moon"></span><span class="scene-hill"></span>
+        <span class="scene-house scene-house-left"></span>
+        <span class="scene-house scene-house-right"></span>
+        <span class="scene-tree"></span>
+      </div>
+    </aside>
+    <th:block th:replace="${content}"></th:block>
+  </div>
+</body>
+</html>

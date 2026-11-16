@@ -9,10 +9,10 @@
 <body>
   <header class="site-header">
     <div class="wrap header-inner">
-      <a class="brand" th:href="@{/}">社区一站式服务平台</a>
+      <a class="brand" th:href="@{/}"><span class="brand-mark" aria-hidden="true">邻</span> 社区一站式服务平台</a>
       <nav th:if="${currentActor != null}" aria-label="账号">
+        <span class="identity-badge" th:text="${currentActor.role.identityName}"></span>
         <span th:text="|${currentActor.communityName} · ${currentActor.displayName}|"></span>
-        <a th:href="@{/roles}">切换身份</a>
         <form method="post" th:action="@{/logout}">
           <button class="quiet" type="submit">退出登录</button>
         </form>

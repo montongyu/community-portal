@@ -7,7 +7,7 @@ FROM (VALUES
   ('viewer', 'qinghe', 'RESIDENT'), ('outsider', 'qingchuan', 'RESIDENT'),
   ('admin', 'qinghe', 'ADMIN'), ('worker', 'qinghe', 'PARTNER'),
   ('unassigned', 'qinghe', 'PARTNER'), ('multi', 'qinghe', 'RESIDENT'),
-  ('multi', 'qinghe', 'PARTNER'), ('restaurant', 'qinghe', 'RESTAURANT'),
+  ('restaurant', 'qinghe', 'RESTAURANT'),
   ('courier', 'qinghe', 'COURIER'), ('carer', 'qinghe', 'CARER')
 ) AS seed(username, community_code, role)
 JOIN portal_account a ON a.username = seed.username

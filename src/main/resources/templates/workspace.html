@@ -25,6 +25,11 @@
   </div>
   <div class="grid" th:case="'ADMIN'">
     <section class="panel">
+      <h2>账号审核</h2>
+      <p>审核本社区工作人员的注册申请，管理管理员邀请。</p>
+      <a class="button" th:href="@{/admin/registrations}">管理注册申请</a>
+    </section>
+    <section class="panel">
       <h2>社区服务工单</h2>
       <p>受理报修、派给合作人员、验收处理结果。</p>
       <a class="button" th:href="@{/admin/repairs}">查看工单</a>
