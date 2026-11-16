@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('核验与照护资格审核', ~{::main})}">
+<main>
+  <p><a th:href="@{/admin}">返回社区管理后台</a></p>
+  <h1>核验与照护资格审核</h1>
+  <section class="panel">
+    <h2>登记居民核验</h2>
+    <p class="secondary">课程演示填写虚拟住户名册或登记编号。正式核验方式待定。</p>
+    <form method="post" class="stack" th:action="@{/admin/pet-qualifications/verify-resident}">
+      <label>居民账号<input name="username" required></label>
+      <label>核验依据<textarea name="evidence" maxlength="350" required></textarea></label>
+      <button type="submit">登记核验</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>宠物照护者接单资格</h2>
+    <p class="empty-state" th:if="${audits.empty}">本社区暂无资格申请。</p>
+    <ul class="record-list">
+      <li th:each="entry : ${audits}" th:with="q=${entry.qualification}">
+        <h3 th:text="|${q.displayName} · ${q.username}|"></h3>
+        <p><span th:text="${q.petType.label}"></span>
+          <span class="status" th:text="${q.status == 'PENDING' ? '待审核' : q.status == 'APPROVED' ? '已通过' : '未通过'}"></span>
+        </p>
+        <p th:text="${q.experience}"></p>
+        <form method="post" class="stack" th:if="${q.status == 'PENDING'}" th:action="@{/admin/pet-qualifications/{id}(id=${q.accountId})}">
+          <label>资格审核依据<textarea name="note" maxlength="350" required></textarea></label>
+          <div><button name="decision" value="APPROVED">批准接单资格</button>
+            <button class="quiet" name="decision" value="REJECTED">拒绝接单资格</button></div>
+        </form>
+        <p th:each="review : ${entry.reviews}" th:text="|${review.label} · ${review.reviewer} · ${#temporals.format(review.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')} · ${review.note}|"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

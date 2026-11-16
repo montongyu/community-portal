@@ -1,0 +1,876 @@
+package com.community.portal.pet;
+
+import com.community.portal.household.FamilyPermission.Action;
+import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
+import com.community.portal.pet.PetTypes.FeeBasis;
+import com.community.portal.pet.PetTypes.Item;
+import com.community.portal.pet.PetTypes.KeyStep;
+import com.community.portal.pet.PetTypes.Kind;
+import com.community.portal.pet.PetTypes.Meeting;
+import com.community.portal.pet.PetTypes.State;
+import com.community.portal.web.FormText;
+import com.community.portal.web.ImageStorage;
+import java.math.BigDecimal;
+import java.sql.Types;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.springframework.core.io.Resource;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+class PetCare {
+  private static final String PETS =
+      """
+      SELECT i.id, i.household_id, i.name, i.notes FROM household_item i
+      JOIN household h ON h.id = i.household_id
+      WHERE i.kind = 'PET' AND h.community_id = :community AND (h.owner_account_id = :actor OR EXISTS (
+        SELECT 1 FROM family_grant g WHERE g.household_id = h.id AND g.item_id = i.id
+          AND g.grantee_account_id = :actor AND g.area = 'PET_CARE' AND g.action = :action
+          AND g.revoked_at IS NULL
+      ))
+      """;
+  private static final String TASKS =
+      """
+      SELECT t.id, c.name AS community_name, t.pet_type, t.window_start, t.window_end,
+        t.duration_minutes, t.fee, t.fee_basis, t.state,
+        (SELECT string_agg(CASE i.item WHEN 'FEED' THEN '添粮' WHEN 'WATER' THEN '换水' ELSE '清洁' END,
+          '、' ORDER BY i.item) FROM pet_task_item i WHERE i.task_id = t.id) AS services
+      FROM pet_task t JOIN community c ON c.id = t.community_id
+      WHERE t.community_id = :community
+      """;
+  private static final String APPLICATIONS =
+      """
+      SELECT p.id, p.carer_id, a.display_name, p.starts_at, p.ends_at, p.note, q.experience,
+        p.meeting_kind, p.meeting_start, p.meeting_end, p.meeting_note, p.trial_allowed, p.owner_met, p.carer_met
+      FROM pet_application p JOIN portal_account a ON a.id = p.carer_id
+      JOIN pet_qualification q ON q.account_id = p.carer_id WHERE p.task_id = :id
+      """;
+
+  public record Pet(long id, long householdId, String name, String notes) {}
+
+  public record PublishForm(
+      long petId,
+      Kind petType,
+      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+      @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime start,
+      @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime end,
+      int durationMinutes,
+      List<Item> items,
+      BigDecimal fee,
+      FeeBasis feeBasis,
+      String careCard,
+      String address,
+      String contact,
+      String handover) {}
+
+  public record MeetingForm(
+      Meeting kind,
+      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
+      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
+      String note,
+      Boolean trialAllowed) {}
+
+  public record Summary(
+      long id,
+      String communityName,
+      Kind petType,
+      OffsetDateTime windowStart,
+      OffsetDateTime windowEnd,
+      int durationMinutes,
+      BigDecimal fee,
+      FeeBasis feeBasis,
+      State state,
+      String services) {}
+
+  record Task(
+      long id,
+      long petId,
+      long publisherId,
+      String petName,
+      Kind petType,
+      String petNotes,
+      String careCard,
+      OffsetDateTime windowStart,
+      OffsetDateTime windowEnd,
+      int durationMinutes,
+      BigDecimal fee,
+      FeeBasis feeBasis,
+      String privateAddress,
+      String privateContact,
+      String privateHandover,
+      State state,
+      Long selectedId,
+      OffsetDateTime ownerConfirmedAt,
+      OffsetDateTime carerConfirmedAt,
+      String receiptNote,
+      UUID photoKey,
+      String photoType) {}
+
+  public record Application(
+      long id,
+      long carerId,
+      String displayName,
+      OffsetDateTime startsAt,
+      OffsetDateTime endsAt,
+      String note,
+      String experience,
+      Meeting meetingKind,
+      OffsetDateTime meetingStart,
+      OffsetDateTime meetingEnd,
+      String meetingNote,
+      boolean trialAllowed,
+      boolean ownerMet,
+      boolean carerMet) {}
+
+  public record Entry(Application application, List<Message> messages) {}
+
+  public record Message(String name, String note, OffsetDateTime sentAt) {}
+
+  public record Event(String actorName, String note, OffsetDateTime occurredAt) {}
+
+  public record Checklist(Item item, OffsetDateTime doneAt) {}
+
+  public record Agreement(
+      int version,
+      OffsetDateTime startsAt,
+      OffsetDateTime endsAt,
+      String careSnapshot,
+      String checklistSnapshot,
+      BigDecimal fee,
+      FeeBasis feeBasis) {}
+
+  public record KeyRecord(KeyStep step, String side, String name, OffsetDateTime occurredAt) {}
+
+  public record AccessInfo(String address, String contact, String handover, String title) {}
+
+  public record Detail(
+      Summary task,
+      String petName,
+      String petNotes,
+      List<Entry> entries,
+      boolean canManage,
+      boolean canApply,
+      boolean selectedCarer,
+      Long selectedId,
+      boolean ownerConfirmed,
+      boolean carerConfirmed,
+      AccessInfo access,
+      Agreement agreement,
+      List<Checklist> checklist,
+      List<KeyRecord> keys,
+      List<Event> history,
+      String receipt,
+      boolean hasPhoto) {}
+
+  public record Attachment(Resource resource, String mediaType) {}
+
+  private final JdbcClient jdbc;
+  private final PetDossier dossier;
+  private final ImageStorage images;
+  private final ZoneId zone;
+
+  PetCare(JdbcClient jdbc, PetDossier dossier, ImageStorage images, ZoneId zone) {
+    this.jdbc = jdbc;
+    this.dossier = dossier;
+    this.images = images;
+    this.zone = zone;
+  }
+
+  List<Pet> pets(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return petAccess(PETS + " ORDER BY i.id", Action.CREATE_SERVICE, actor).query(Pet.class).list();
+  }
+
+  private JdbcClient.StatementSpec petAccess(String sql, Action action, Actor actor) {
+    return jdbc.sql(sql)
+        .param("community", actor.communityId())
+        .param("actor", actor.accountId())
+        .param("action", action.name());
+  }
+
+  private boolean allowed(Task task, Action action, Actor actor) {
+    return actor.role() == Role.RESIDENT
+        && petAccess(PETS + " AND i.id = :pet", action, actor)
+            .param("pet", task.petId())
+            .query(Pet.class)
+            .optional()
+            .isPresent();
+  }
+
+  private boolean ownerRead(Task task, Actor actor) {
+    return allowed(task, Action.VIEW_RECORD, actor)
+        || (task.publisherId() == actor.accountId() && allowed(task, Action.CREATE_SERVICE, actor))
+        || allowed(task, Action.CONFIRM, actor);
+  }
+
+  private void ownerAction(Task task, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    if (!allowed(task, Action.CONFIRM, actor)) {
+      throw new AccessDeniedException("当前账号没有该宠物的确认权限。");
+    }
+  }
+
+  List<Summary> list(Actor actor) {
+    if (actor.role() == Role.CARER) {
+      return jdbc.sql(
+              TASKS
+                  + """
+          AND (t.state = 'OPEN' OR EXISTS (
+            SELECT 1 FROM pet_application p WHERE p.task_id = t.id AND p.carer_id = :account))
+          ORDER BY t.id DESC
+          """)
+          .param("community", actor.communityId())
+          .param("account", actor.accountId())
+          .query(Summary.class)
+          .list();
+    }
+    actor.requireRole(Role.RESIDENT);
+    return jdbc.sql(
+            TASKS
+                + """
+        AND EXISTS (
+          SELECT 1 FROM household h
+          WHERE h.id = t.household_id AND (h.owner_account_id = :account OR EXISTS (
+            SELECT 1 FROM family_grant g WHERE g.household_id = h.id AND g.item_id = t.pet_id
+              AND g.area = 'PET_CARE' AND g.grantee_account_id = :account AND g.revoked_at IS NULL
+              AND (g.action IN ('VIEW_RECORD', 'CONFIRM') OR
+                (g.action = 'CREATE_SERVICE' AND t.publisher_id = :account))
+          ))
+        ) ORDER BY t.id DESC
+        """)
+        .param("community", actor.communityId())
+        .param("account", actor.accountId())
+        .query(Summary.class)
+        .list();
+  }
+
+  @Transactional
+  public long publish(PublishForm form, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    if (!dossier.verifiedResident(actor)) {
+      throw new AccessDeniedException("请先由社区核验住户资料。");
+    }
+    Pet pet =
+        petAccess(PETS + " AND i.id = :pet", Action.CREATE_SERVICE, actor)
+            .param("pet", form.petId())
+            .query(Pet.class)
+            .optional()
+            .orElseThrow(() -> new AccessDeniedException("无权为该宠物发布照护需求。"));
+    if (form.date() == null
+        || form.start() == null
+        || form.end() == null
+        || form.petType() == null
+        || form.feeBasis() == null
+        || form.items() == null
+        || form.items().isEmpty()) {
+      throw bad("请选择宠物类型、服务时段、照护清单和计费方式。");
+    }
+    OffsetDateTime start = zoned(form.date().atTime(form.start()));
+    OffsetDateTime end = zoned(form.date().atTime(form.end()));
+    if (!start.isAfter(OffsetDateTime.now(zone))
+        || form.durationMinutes() < 15
+        || form.durationMinutes() > 180
+        || start.plusMinutes(form.durationMinutes()).isAfter(end)) {
+      throw bad("请选择未来时段，预计 15 至 180 分钟且在时段内完成。");
+    }
+    if (form.fee() == null
+        || form.fee().signum() < 0
+        || form.fee().stripTrailingZeros().scale() > 2
+        || form.fee().compareTo(new BigDecimal("99999999.99")) > 0) {
+      throw bad("请输入有效的模拟报酬，最多两位小数。");
+    }
+    long id =
+        jdbc.sql(
+                """
+        INSERT INTO pet_task (community_id, household_id, pet_id, publisher_id, pet_name, pet_type,
+          pet_notes, care_card, window_start, window_end, duration_minutes, fee, fee_basis,
+          private_address, private_contact, private_handover)
+        VALUES (:community, :family, :pet, :publisher, :name, :kind, :notes, :card, :start, :end,
+          :duration, :fee, :basis, :address, :contact, :handover) RETURNING id
+        """)
+            .param("community", actor.communityId())
+            .param("family", pet.householdId())
+            .param("pet", pet.id())
+            .param("publisher", actor.accountId())
+            .param("name", pet.name())
+            .param("kind", form.petType().name())
+            .param("notes", pet.notes())
+            .param("card", FormText.required(form.careCard(), "照护卡", 1200))
+            .param("start", start)
+            .param("end", end)
+            .param("duration", form.durationMinutes())
+            .param("fee", form.fee())
+            .param("basis", form.feeBasis().name())
+            .param("address", FormText.required(form.address(), "照护地址", 250))
+            .param("contact", FormText.required(form.contact(), "联系方式", 100))
+            .param("handover", FormText.required(form.handover(), "交接说明", 500))
+            .query(Long.class)
+            .single();
+    for (Item item : form.items().stream().distinct().toList()) {
+      jdbc.sql("INSERT INTO pet_task_item (task_id, item) VALUES (:id, :item)")
+          .param("id", id)
+          .param("item", item.name())
+          .update();
+    }
+    event(id, actor, "发布单次宠物照护需求。");
+    return id;
+  }
+
+  @Transactional(readOnly = true)
+  public Detail detail(long id, Actor actor) {
+    Task task = task(id, actor, false);
+    boolean resident = actor.role() == Role.RESIDENT;
+    List<Application> visible = visibleApplications(task, actor);
+    Application own = resident || visible.isEmpty() ? null : visible.getFirst();
+    boolean selected = own != null && Objects.equals(task.selectedId(), own.id());
+    boolean participant = resident || selected;
+    boolean managing = resident && allowed(task, Action.CONFIRM, actor);
+    var qualification =
+        resident ? null : dossier.qualification(actor.accountId(), actor.communityId());
+    var summary =
+        jdbc.sql(TASKS + " AND t.id = :id")
+            .param("community", actor.communityId())
+            .param("id", id)
+            .query(Summary.class)
+            .single();
+    return new Detail(
+        summary,
+        participant ? task.petName() : null,
+        participant ? task.petNotes() : null,
+        visible.stream()
+            .map(application -> new Entry(application, messages(application.id())))
+            .toList(),
+        managing,
+        !resident
+            && task.state() == State.OPEN
+            && own == null
+            && qualification != null
+            && qualification.approvedFor(task.petType()),
+        selected,
+        participant ? task.selectedId() : null,
+        participant && task.ownerConfirmedAt() != null,
+        participant && task.carerConfirmedAt() != null,
+        accessInfo(task, managing, selected, own),
+        participant ? agreement(id) : null,
+        participant ? checklist(id) : List.of(),
+        participant ? keys(id) : List.of(),
+        participant ? history(id) : List.of(),
+        participant ? task.receiptNote() : null,
+        participant && task.photoKey() != null);
+  }
+
+  @Transactional
+  public void apply(long id, LocalTime startTime, String note, Actor actor) {
+    actor.requireRole(Role.CARER);
+    Task task = task(id, actor, true);
+    requireState(task, State.OPEN);
+    dossier.requireQualified(actor.accountId(), actor.communityId(), task.petType());
+    OffsetDateTime start =
+        zoned(task.windowStart().atZoneSameInstant(zone).toLocalDate().atTime(startTime));
+    OffsetDateTime end = start.plusMinutes(task.durationMinutes());
+    if (start.isBefore(task.windowStart())
+        || end.isAfter(task.windowEnd())
+        || !start.isAfter(OffsetDateTime.now(zone))) {
+      throw bad("申请时段必须在需求允许的到访范围内。");
+    }
+    if (jdbc.sql(
+                """
+        INSERT INTO pet_application (task_id, carer_id, starts_at, ends_at, note)
+        VALUES (:id, :actor, :start, :end, :note) ON CONFLICT (task_id, carer_id) DO NOTHING
+        """)
+            .param("id", id)
+            .param("actor", actor.accountId())
+            .param("start", start)
+            .param("end", end)
+            .param("note", FormText.required(note, "申请说明", 500))
+            .update()
+        != 1) {
+      throw conflict("你已经对此需求提交申请。");
+    }
+    event(id, actor, "提交照护申请。");
+  }
+
+  @Transactional
+  public void message(long id, long candidate, String note, Actor actor) {
+    Task task = task(id, actor, true);
+    Application application = application(task, candidate);
+    ownThread(task, application, actor);
+    if (task.state().closed()) {
+      throw conflict("照护已结束，沟通记录可继续查看。");
+    }
+    jdbc.sql(
+            """
+        INSERT INTO pet_message (application_id, account_id, note) VALUES (:app, :actor, :note)
+        """)
+        .param("app", candidate)
+        .param("actor", actor.accountId())
+        .param("note", FormText.required(note, "沟通内容", 600))
+        .update();
+  }
+
+  @Transactional
+  public void planMeeting(long id, long candidate, MeetingForm form, Actor actor) {
+    Task task = task(id, actor, true);
+    ownerAction(task, actor);
+    requireState(task, State.OPEN);
+    Application application = application(task, candidate);
+    if (form.kind() == null
+        || form.start() == null
+        || form.end() == null
+        || !form.start().isBefore(form.end())
+        || zoned(form.end()).isAfter(application.startsAt())) {
+      throw bad("请填写首次见面或试照护的有效时段，结束须早于正式到访。");
+    }
+    boolean grant = Boolean.TRUE.equals(form.trialAllowed());
+    if (grant && (form.kind() != Meeting.TRIAL || form.start().plusHours(2).isBefore(form.end()))) {
+      throw bad("限时访问仅用于试照护，演示版最多两小时。");
+    }
+    if (application.ownerMet() || application.carerMet()) {
+      throw conflict("见面已被一方登记，请先完成本次确认。");
+    }
+    jdbc.sql(
+            """
+        UPDATE pet_application SET meeting_kind = :kind, meeting_start = :start, meeting_end = :end,
+          meeting_note = :note, trial_allowed = :grant WHERE id = :id
+        """)
+        .param("id", candidate)
+        .param("kind", form.kind().name())
+        .param("start", zoned(form.start()))
+        .param("end", zoned(form.end()))
+        .param("grant", grant)
+        .param("note", FormText.required(form.note(), "见面说明", 350))
+        .update();
+    event(id, actor, grant ? "安排试照护并授予当次限时访问。" : "安排" + form.kind().label + "。");
+  }
+
+  @Transactional
+  public void meetingDone(long id, long candidate, Actor actor) {
+    Task task = task(id, actor, true);
+    requireState(task, State.OPEN);
+    Application app = application(task, candidate);
+    ownThread(task, app, actor);
+    if (app.meetingKind() == null || OffsetDateTime.now(zone).isBefore(app.meetingStart())) {
+      throw conflict("请在已安排的见面或试照护开始后登记。");
+    }
+    boolean resident = actor.role() == Role.RESIDENT;
+    String column = resident ? "owner_met" : "carer_met";
+    if (jdbc.sql(
+                "UPDATE pet_application SET " + column + " = true WHERE id = :id AND NOT " + column)
+            .param("id", candidate)
+            .update()
+        != 1) {
+      throw conflict("本方已登记，无需重复提交。");
+    }
+    event(id, actor, "登记已完成" + app.meetingKind().label + "。");
+  }
+
+  @Transactional
+  public void select(long id, long candidate, Actor actor) {
+    Task task = task(id, actor, true);
+    ownerAction(task, actor);
+    requireState(task, State.OPEN);
+    Application app = application(task, candidate);
+    if (!(app.ownerMet() && app.carerMet())) {
+      throw conflict("双方登记首次见面或试照护后才能选定。");
+    }
+    checkAppointment(task, app, actor);
+    String items =
+        String.join("、", checklist(id).stream().map(entry -> entry.item().label).toList());
+    jdbc.sql(
+            """
+        INSERT INTO pet_agreement (task_id, application_id, carer_id, starts_at, ends_at,
+          care_snapshot, checklist_snapshot, fee, fee_basis)
+        VALUES (:id, :app, :carer, :start, :end, :card, :items, :fee, :basis)
+        """)
+        .param("id", id)
+        .param("app", app.id())
+        .param("carer", app.carerId())
+        .param("start", app.startsAt())
+        .param("end", app.endsAt())
+        .param("card", task.careCard())
+        .param("items", items)
+        .param("fee", task.fee())
+        .param("basis", task.feeBasis().name())
+        .update();
+    jdbc.sql("UPDATE pet_task SET selected_id = :app, state = 'SELECTED' WHERE id = :id")
+        .param("id", id)
+        .param("app", candidate)
+        .update();
+    event(id, actor, "选定照护者，照护卡第 1 版等待双方确认。");
+  }
+
+  @Transactional
+  public void confirm(long id, Actor actor) {
+    Task task = task(id, actor, true);
+    boolean resident = actor.role() == Role.RESIDENT;
+    if (resident) {
+      ownerAction(task, actor);
+    } else {
+      selected(task, actor);
+    }
+    requireState(task, State.SELECTED);
+    checkAppointment(task, application(task, task.selectedId()), actor);
+    String column = resident ? "owner_confirmed_at" : "carer_confirmed_at";
+    if (jdbc.sql(
+                "UPDATE pet_task SET "
+                    + column
+                    + " = CURRENT_TIMESTAMP WHERE id = :id AND "
+                    + column
+                    + " IS NULL")
+            .param("id", id)
+            .update()
+        != 1) {
+      throw conflict("本方已经确认。");
+    }
+    event(id, actor, resident ? "主人确认照护约定。" : "照护者确认照护约定。");
+    if ((resident ? task.carerConfirmedAt() : task.ownerConfirmedAt()) != null) {
+      state(id, State.CONFIRMED);
+      event(id, actor, "双方已确认，开放当次正式履约所需信息。");
+    }
+  }
+
+  private void checkAppointment(Task task, Application app, Actor actor) {
+    dossier.requireQualified(app.carerId(), actor.communityId(), task.petType());
+    if (!app.startsAt().isAfter(OffsetDateTime.now(zone))) {
+      throw conflict("所选到访时段已开始，请重新安排需求。");
+    }
+    jdbc.sql("SELECT id FROM portal_account WHERE id = :carer FOR NO KEY UPDATE")
+        .param("carer", app.carerId())
+        .query(Long.class)
+        .single();
+    jdbc.sql("SELECT id FROM household_item WHERE id = :pet FOR NO KEY UPDATE")
+        .param("pet", task.petId())
+        .query(Long.class)
+        .single();
+    if (jdbc.sql(
+            """
+        SELECT EXISTS (SELECT 1 FROM pet_agreement a JOIN pet_task t ON t.id = a.task_id
+          WHERE a.task_id <> :id AND t.state IN ('SELECTED','CONFIRMED','ARRIVED','LEFT')
+            AND (a.carer_id = :carer OR t.pet_id = :pet)
+            AND a.starts_at < :end AND a.ends_at > :start)
+        """)
+        .param("id", task.id())
+        .param("carer", app.carerId())
+        .param("pet", task.petId())
+        .param("end", app.endsAt())
+        .param("start", app.startsAt())
+        .query(Boolean.class)
+        .single()) {
+      throw conflict("宠物或照护者已有重叠的照护安排。");
+    }
+  }
+
+  @Transactional
+  public void arrive(long id, Actor actor) {
+    Task task = task(id, actor, true);
+    selected(task, actor);
+    requireState(task, State.CONFIRMED);
+    state(id, State.ARRIVED);
+    event(id, actor, "照护者登记到达。");
+  }
+
+  @Transactional
+  public void complete(long id, Item item, Actor actor) {
+    Task task = task(id, actor, true);
+    selected(task, actor);
+    requireState(task, State.ARRIVED);
+    if (jdbc.sql(
+                """
+        UPDATE pet_task_item SET done_at = CURRENT_TIMESTAMP
+        WHERE task_id = :id AND item = :item AND done_at IS NULL
+        """)
+            .param("id", id)
+            .param("item", item.name())
+            .update()
+        != 1) {
+      throw conflict("清单事项不存在或已完成。");
+    }
+    event(id, actor, "完成" + item.label + "。");
+  }
+
+  @Transactional
+  public void leave(
+      long id, boolean doors, boolean petSafe, String note, MultipartFile photo, Actor actor) {
+    Task task = task(id, actor, true);
+    selected(task, actor);
+    requireState(task, State.ARRIVED);
+    if (!doors || !petSafe || checklist(id).stream().anyMatch(item -> item.doneAt() == null)) {
+      throw conflict("请完成所有清单，并确认门窗、门锁及宠物安全。");
+    }
+    String receipt = FormText.optional(note, "回执备注", 1000);
+    var saved = photo != null && !photo.isEmpty() ? images.save(photo) : null;
+    if (receipt.isEmpty() && saved == null) {
+      throw bad("请填写回执备注或上传照护照片。");
+    }
+    jdbc.sql(
+            """
+        UPDATE pet_task SET state = 'LEFT', receipt_note = :receipt, photo_key = :photo, photo_type = :type
+        WHERE id = :id
+        """)
+        .param("id", id)
+        .param("receipt", receipt)
+        .param("photo", saved == null ? null : saved.key(), Types.OTHER)
+        .param("type", saved == null ? null : saved.mediaType(), Types.VARCHAR)
+        .update();
+    event(id, actor, "离开检查通过，已提交照护回执。");
+  }
+
+  @Transactional
+  public void key(long id, KeyStep step, Actor actor) {
+    Task task = task(id, actor, true);
+    boolean resident = actor.role() == Role.RESIDENT;
+    if (resident) {
+      ownerAction(task, actor);
+    } else {
+      selected(task, actor);
+    }
+    if (!task.state().liveVisit() || (step == KeyStep.RECEIVE && task.state() == State.LEFT)) {
+      throw conflict("当前状态无法登记钥匙交接。");
+    }
+    if (step == KeyStep.RETURN
+        && keys(id).stream().filter(k -> k.step() == KeyStep.RECEIVE).count() != 2) {
+      throw conflict("双方确认领取后方可登记归还。");
+    }
+    if (jdbc.sql(
+                """
+        INSERT INTO pet_key_event (task_id, step, side, actor_id) VALUES (:id, :step, :side, :actor)
+        ON CONFLICT (task_id, step, side) DO NOTHING
+        """)
+            .param("id", id)
+            .param("step", step.name())
+            .param("side", resident ? "OWNER" : "CARER")
+            .param("actor", actor.accountId())
+            .update()
+        != 1) {
+      throw conflict("本方已登记此钥匙动作。");
+    }
+    event(id, actor, "确认实体钥匙" + step.label + "。");
+  }
+
+  @Transactional
+  public void verify(long id, String note, Actor actor) {
+    Task task = task(id, actor, true);
+    ownerAction(task, actor);
+    requireState(task, State.LEFT);
+    List<KeyRecord> records = keys(id);
+    if (!records.isEmpty()
+        && records.stream().filter(k -> k.step() == KeyStep.RETURN).count() != 2) {
+      throw conflict("双方确认实体钥匙归还后可验收。");
+    }
+    state(id, State.VERIFIED);
+    event(id, actor, "主人验收（模拟结算）：" + FormText.required(note, "验收说明", 300));
+  }
+
+  @Transactional
+  public void terminate(long id, String note, Actor actor) {
+    Task task = task(id, actor, true);
+    ownerAction(task, actor);
+    if (task.state().closed()) {
+      throw conflict("该任务已结束。");
+    }
+    state(id, State.TERMINATED);
+    event(id, actor, "任务终止：" + FormText.required(note, "终止原因", 300));
+  }
+
+  @Transactional(readOnly = true)
+  public Attachment photo(long id, Actor actor) {
+    Task task = task(id, actor, false);
+    if (actor.role() == Role.RESIDENT) {
+      if (!ownerRead(task, actor)) {
+        throw missing();
+      }
+    } else {
+      selected(task, actor);
+    }
+    if (task.photoKey() == null) {
+      throw missing();
+    }
+    return new Attachment(images.read(task.photoKey()), task.photoType());
+  }
+
+  private void ownThread(Task task, Application app, Actor actor) {
+    if (actor.role() == Role.RESIDENT) {
+      ownerAction(task, actor);
+    } else {
+      actor.requireRole(Role.CARER);
+      if (app.carerId() != actor.accountId()) {
+        throw missing();
+      }
+    }
+  }
+
+  private void selected(Task task, Actor actor) {
+    actor.requireRole(Role.CARER);
+    if (task.selectedId() == null
+        || application(task, task.selectedId()).carerId() != actor.accountId()) {
+      throw missing();
+    }
+  }
+
+  private void requireState(Task task, State expected) {
+    if (task.state() != expected) {
+      throw conflict("照护状态已变化，请刷新后重试。");
+    }
+  }
+
+  private void state(long id, State next) {
+    jdbc.sql("UPDATE pet_task SET state = :state WHERE id = :id")
+        .param("state", next.name())
+        .param("id", id)
+        .update();
+  }
+
+  private List<Application> visibleApplications(Task task, Actor actor) {
+    if (actor.role() == Role.RESIDENT && ownerRead(task, actor)) {
+      return jdbc.sql(APPLICATIONS + " ORDER BY p.id")
+          .param("id", task.id())
+          .query(Application.class)
+          .list();
+    }
+    if (actor.role() == Role.CARER) {
+      List<Application> own =
+          jdbc.sql(APPLICATIONS + " AND p.carer_id = :actor")
+              .param("id", task.id())
+              .param("actor", actor.accountId())
+              .query(Application.class)
+              .list();
+      if (task.state() == State.OPEN || !own.isEmpty()) {
+        return own;
+      }
+    }
+    throw missing();
+  }
+
+  private AccessInfo accessInfo(Task task, boolean resident, boolean selected, Application own) {
+    if ((!task.state().closed() && resident) || (selected && task.state().liveVisit())) {
+      return new AccessInfo(
+          task.privateAddress(), task.privateContact(), task.privateHandover(), "入户与交接");
+    }
+    OffsetDateTime now = OffsetDateTime.now(zone);
+    if (own != null
+        && task.state() == State.OPEN
+        && own.trialAllowed()
+        && !now.isBefore(own.meetingStart())
+        && now.isBefore(own.meetingEnd())
+        && !(own.ownerMet() && own.carerMet())) {
+      return new AccessInfo(task.privateAddress(), task.privateContact(), null, "试照护限时授权");
+    }
+    return null;
+  }
+
+  private Task task(long id, Actor actor, boolean lock) {
+    return jdbc.sql(
+            """
+        SELECT id, pet_id, publisher_id, pet_name, pet_type, pet_notes, care_card, window_start, window_end,
+          duration_minutes, fee, fee_basis, private_address, private_contact, private_handover, state,
+          selected_id, owner_confirmed_at, carer_confirmed_at, receipt_note, photo_key, photo_type
+        FROM pet_task WHERE id = :id AND community_id = :community
+        """
+                + (lock ? " FOR UPDATE" : ""))
+        .param("id", id)
+        .param("community", actor.communityId())
+        .query(Task.class)
+        .optional()
+        .orElseThrow(this::missing);
+  }
+
+  private Application application(Task task, long id) {
+    return jdbc.sql(APPLICATIONS + " AND p.id = :application")
+        .param("id", task.id())
+        .param("application", id)
+        .query(Application.class)
+        .optional()
+        .orElseThrow(this::missing);
+  }
+
+  private List<Message> messages(long application) {
+    return jdbc.sql(
+            """
+        SELECT a.display_name AS name, m.note, m.sent_at FROM pet_message m
+        JOIN portal_account a ON a.id = m.account_id WHERE m.application_id = :id ORDER BY m.id
+        """)
+        .param("id", application)
+        .query(Message.class)
+        .list();
+  }
+
+  private Agreement agreement(long id) {
+    return jdbc.sql(
+            """
+        SELECT version, starts_at, ends_at, care_snapshot, checklist_snapshot, fee, fee_basis
+        FROM pet_agreement WHERE task_id = :id
+        """)
+        .param("id", id)
+        .query(Agreement.class)
+        .optional()
+        .orElse(null);
+  }
+
+  private List<Checklist> checklist(long id) {
+    return jdbc.sql("SELECT item, done_at FROM pet_task_item WHERE task_id = :id ORDER BY item")
+        .param("id", id)
+        .query(Checklist.class)
+        .list();
+  }
+
+  private List<KeyRecord> keys(long id) {
+    return jdbc.sql(
+            """
+        SELECT k.step, k.side, a.display_name AS name, k.occurred_at FROM pet_key_event k
+        JOIN portal_account a ON a.id = k.actor_id WHERE k.task_id = :id ORDER BY k.occurred_at
+        """)
+        .param("id", id)
+        .query(KeyRecord.class)
+        .list();
+  }
+
+  private List<Event> history(long id) {
+    return jdbc.sql(
+            "SELECT actor_name, note, occurred_at FROM pet_event WHERE task_id = :id ORDER BY id")
+        .param("id", id)
+        .query(Event.class)
+        .list();
+  }
+
+  private void event(long id, Actor actor, String note) {
+    jdbc.sql(
+            """
+        INSERT INTO pet_event (task_id, actor_id, actor_name, note) VALUES (:id, :actor, :name, :note)
+        """)
+        .param("id", id)
+        .param("actor", actor.accountId())
+        .param("name", actor.displayName())
+        .param("note", note)
+        .update();
+  }
+
+  private OffsetDateTime zoned(LocalDateTime value) {
+    return value.atZone(zone).toOffsetDateTime();
+  }
+
+  private ResponseStatusException missing() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到可访问的照护记录。");
+  }
+
+  static ResponseStatusException conflict(String text) {
+    return new ResponseStatusException(HttpStatus.CONFLICT, text);
+  }
+
+  private ResponseStatusException bad(String text) {
+    return new ResponseStatusException(HttpStatus.BAD_REQUEST, text);
+  }
+}

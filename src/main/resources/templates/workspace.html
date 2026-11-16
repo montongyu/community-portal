@@ -8,6 +8,11 @@
   </div>
   <div class="grid" th:case="'RESIDENT'">
     <section class="panel">
+      <h2>宠物短期照护</h2>
+      <p>为家庭宠物发布照护需求，跟进申请和回执。</p>
+      <a class="button" th:href="@{/resident/pets}">进入宠物照护</a>
+    </section>
+    <section class="panel">
       <h2>社区助餐</h2>
       <p>查看供餐菜单，预约到店或送餐到家。</p>
       <a class="button" th:href="@{/resident/meals}">进入社区助餐</a>
@@ -24,6 +29,11 @@
     </section>
   </div>
   <div class="grid" th:case="'ADMIN'">
+    <section class="panel">
+      <h2>宠物照护审核</h2>
+      <p>登记住户核验依据，审核照护者的接单资格。</p>
+      <a class="button" th:href="@{/admin/pet-qualifications}">审核照护资格</a>
+    </section>
     <section class="panel">
       <h2>账号审核</h2>
       <p>审核本社区工作人员的注册申请，管理管理员邀请。</p>
@@ -71,6 +81,15 @@
       <a class="button" th:href="@{/staff/courier/meals/orders}">查看配送订单</a>
     </section>
   </div>
-  <p class="notice" th:case="*">此身份入口已启用，对应业务将在后续迭代接入。</p>
+  <div class="grid" th:case="'CARER'">
+    <section class="panel">
+      <h2>同社区照护需求</h2>
+      <a class="button" th:href="@{/staff/carer/pets}">查看照护需求与任务</a>
+    </section>
+    <section class="panel">
+      <h2>宠物接单资格</h2>
+      <a class="button" th:href="@{/staff/carer/qualification}">查看或提交接单资格</a>
+    </section>
+  </div>
 </main>
 </html>
