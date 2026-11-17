@@ -91,6 +91,17 @@
     </details>
   </section>
 
+  <section class="panel" th:if="${reminderDemo && bill.sample}">
+    <h2>到期提醒演示</h2>
+    <p th:text="|扫描节点为相对截止日 ${reminderNodes} 天，使用 ${@portalZone.id}。|"></p>
+    <p class="secondary">仅扫描这张样例账单，符合条件的收件人会收到站内消息。</p>
+    <p th:if="${reminderResult}" class="notice" role="status" th:text="${reminderResult}"></p>
+    <form class="stack" method="post" th:action="@{/admin/bills/{id}/reminder-demo(id=${bill.id})}">
+      <label>演示扫描日期<input type="date" name="day" th:value="${today}" required></label>
+      <button type="submit" class="quiet">生成演示提醒</button>
+    </form>
+  </section>
+
   <section class="panel">
     <h2>账单时间线</h2>
     <th:block th:each="entry : ${detail.history}">

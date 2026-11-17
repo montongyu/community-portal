@@ -312,6 +312,18 @@ public class HouseholdService {
   @Transactional
   public void revoke(long householdId, long grantId, Actor actor) {
     requireOwner(householdId, actor);
+    // An in-flight bill delivery holds a shared lock on the same utility account.
+    jdbc.sql(
+            """
+            SELECT u.id FROM utility_account u JOIN family_grant g ON g.utility_account_id = u.id
+            WHERE g.household_id = :household AND g.id = :id
+              AND g.action = 'RECEIVE_BILL' AND g.revoked_at IS NULL
+            FOR NO KEY UPDATE OF u
+            """)
+        .param("household", householdId)
+        .param("id", grantId)
+        .query(Long.class)
+        .optional();
     if (jdbc.sql(
                 """
         UPDATE family_grant SET revoked_at = CURRENT_TIMESTAMP, revoked_by = :owner

@@ -1,0 +1,157 @@
+package com.community.portal.bill;
+
+import com.community.portal.bill.BillTypes.Status;
+import com.community.portal.household.FamilyPermission.UtilityKind;
+import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import org.springframework.web.server.ResponseStatusException;
+
+@Repository
+public class ResidentInbox {
+  private static final String BILL_LINK =
+      """
+      JOIN portal_message m ON m.bill_id = b.id
+      JOIN portal_account a ON a.id = m.recipient_id AND a.account_status = 'ENABLED'
+      JOIN community_role r ON r.account_id = a.id AND r.role = 'RESIDENT'
+        AND r.community_id = u.community_id
+      """;
+  private static final String INBOX_SCOPE =
+      "m.recipient_id = :actor AND u.community_id = :community AND "
+          + BillQueries.residentScope(":actor", "'RECEIVE_BILL'");
+  private static final String SELECT_MESSAGE =
+      """
+      SELECT m.id, m.kind AS type, m.bill_id, m.bill_version, m.reminder_offset,
+             m.scheduled_for, m.generated_at, m.delivered_at, m.read_at, m.invalidated_at,
+             u.kind, u.account_number, b.period_start, b.period_end, v.due_date, v.amount_due,
+             v.sample, %s, (m.invalidated_at IS NULL AND %s) AS can_view_bill
+      """
+              .formatted(BillQueries.STATUS, BillQueries.residentScope(":actor", "'VIEW_BILL'"))
+          + BillQueries.JOIN_CURRENT_VERSION
+          + BILL_LINK
+          + " WHERE "
+          + INBOX_SCOPE;
+
+  public enum Filter {
+    ALL("全部"),
+    UNREAD("未读"),
+    READ("已读");
+
+    public final String label;
+
+    Filter(String label) {
+      this.label = label;
+    }
+  }
+
+  public record Message(
+      long id,
+      String type,
+      long billId,
+      int billVersion,
+      int reminderOffset,
+      LocalDate scheduledFor,
+      OffsetDateTime generatedAt,
+      OffsetDateTime deliveredAt,
+      OffsetDateTime readAt,
+      OffsetDateTime invalidatedAt,
+      UtilityKind kind,
+      String accountNumber,
+      LocalDate periodStart,
+      LocalDate periodEnd,
+      LocalDate dueDate,
+      BigDecimal amountDue,
+      boolean sample,
+      Status status,
+      boolean canViewBill) {
+
+    public boolean expired() {
+      return invalidatedAt != null;
+    }
+
+    public boolean unread() {
+      return !expired() && readAt == null;
+    }
+
+    public String title() {
+      return expired() ? "水电账单到期提醒（已失效）" : kind.label + "账单到期提醒";
+    }
+
+    public boolean overdue(LocalDate today) {
+      return !expired() && status != Status.CONFIRMED && dueDate.isBefore(today);
+    }
+  }
+
+  private final JdbcClient jdbc;
+
+  ResidentInbox(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  public long unreadCount(Actor actor) {
+    return scoped(
+            "SELECT COUNT(*) FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id "
+                + BILL_LINK
+                + " WHERE "
+                + INBOX_SCOPE
+                + " AND m.invalidated_at IS NULL AND m.read_at IS NULL",
+            actor)
+        .query(Long.class)
+        .single();
+  }
+
+  List<Message> list(Filter filter, Actor actor) {
+    String condition =
+        switch (filter) {
+          case ALL -> "";
+          case UNREAD -> " AND m.invalidated_at IS NULL AND m.read_at IS NULL";
+          case READ -> " AND m.read_at IS NOT NULL";
+        };
+    return scoped(SELECT_MESSAGE + condition + " ORDER BY m.delivered_at DESC, m.id DESC", actor)
+        .query(Message.class)
+        .list();
+  }
+
+  Message detail(long id, Actor actor) {
+    return scoped(SELECT_MESSAGE + " AND m.id = :id", actor)
+        .param("id", id)
+        .query(Message.class)
+        .optional()
+        .orElseThrow(ResidentInbox::notFound);
+  }
+
+  void markRead(long id, Actor actor) {
+    int changed =
+        scoped(
+                """
+                UPDATE portal_message m SET read_at = COALESCE(m.read_at, clock_timestamp())
+                FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
+                JOIN community_role r ON r.community_id = u.community_id AND r.role = 'RESIDENT'
+                JOIN portal_account a ON a.id = r.account_id AND a.account_status = 'ENABLED'
+                WHERE m.id = :id AND m.bill_id = b.id AND a.id = m.recipient_id
+                  AND m.invalidated_at IS NULL AND
+                """
+                    + INBOX_SCOPE,
+                actor)
+            .param("id", id)
+            .update();
+    if (changed != 1) {
+      throw notFound();
+    }
+  }
+
+  private JdbcClient.StatementSpec scoped(String sql, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return jdbc.sql(sql).param("actor", actor.accountId()).param("community", actor.communityId());
+  }
+
+  private static ResponseStatusException notFound() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到可操作的站内消息。");
+  }
+}

@@ -1,5 +1,7 @@
 package com.community.portal.web;
 
+import com.community.portal.bill.ResidentInbox;
+import com.community.portal.identity.Actor;
 import com.community.portal.identity.IdentityService;
 import com.community.portal.identity.Role;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -21,16 +24,19 @@ public class PageController {
   private final IdentityService identities;
   private final JdbcClient jdbc;
   private final ApplicationAvailability availability;
+  private final ResidentInbox inbox;
   private final boolean demo;
 
   public PageController(
       IdentityService identities,
       JdbcClient jdbc,
       ApplicationAvailability availability,
+      ResidentInbox inbox,
       @Value("${app.demo.enabled:false}") boolean demo) {
     this.identities = identities;
     this.jdbc = jdbc;
     this.availability = availability;
+    this.inbox = inbox;
     this.demo = demo;
   }
 
@@ -65,7 +71,8 @@ public class PageController {
   }
 
   @GetMapping("/resident")
-  String resident() {
+  String resident(@ModelAttribute("currentActor") Actor actor, Model model) {
+    model.addAttribute("unreadMessages", inbox.unreadCount(actor));
     return "resident/workspace";
   }
 

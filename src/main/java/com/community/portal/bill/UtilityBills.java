@@ -126,6 +126,14 @@ class UtilityBills implements CalendarSource {
         FormText.required(form.reason(), "更正原因", 400),
         bill.status() != Status.WAITING,
         actor);
+    jdbc.sql(
+            """
+            UPDATE portal_message SET invalidated_at = clock_timestamp()
+            WHERE bill_id = :id AND bill_version <= :version AND invalidated_at IS NULL
+            """)
+        .param("id", id)
+        .param("version", bill.versionNo())
+        .update();
   }
 
   @Transactional

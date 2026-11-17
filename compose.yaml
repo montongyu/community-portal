@@ -24,6 +24,8 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-community-demo-local}
       APP_UPLOAD_DIR: /app/uploads
       APP_RECURRING_WINDOW_DAYS: ${RECURRING_WINDOW_DAYS:-14}
+      APP_BILL_REMINDERS_OFFSETS: "${BILL_REMINDER_OFFSETS:--3,0,1}"
+      APP_BILL_REMINDERS_CRON: "${BILL_REMINDER_CRON:-0 * * * * *}"
       TZ: Asia/Singapore
     depends_on:
       db:

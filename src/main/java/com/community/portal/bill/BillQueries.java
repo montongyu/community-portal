@@ -24,23 +24,27 @@ import org.springframework.web.server.ResponseStatusException;
 @Repository
 class BillQueries {
   private static final String ACCOUNT_SCOPE =
-      """
-      u.community_id = :community AND (
-        :admin OR EXISTS (
+      "u.community_id = :community AND (:admin OR " + residentScope(":actor", ":permission") + ")";
+
+  // Calls supply only fixed SQL aliases, parameters or literals. The utility account is aliased u.
+  static String residentScope(String account, String permission) {
+    return """
+        EXISTS (
           SELECT 1
           FROM household_utility hu JOIN household h ON h.id = hu.household_id
           WHERE hu.utility_account_id = u.id AND h.community_id = u.community_id
-            AND (h.owner_account_id = :actor OR EXISTS (
+            AND (h.owner_account_id = %1$s OR EXISTS (
               SELECT 1 FROM family_grant g
               WHERE g.household_id = h.id AND g.utility_account_id = u.id
-                AND g.grantee_account_id = :actor AND g.area = 'UTILITY'
-                AND g.action = :permission AND g.revoked_at IS NULL
+                AND g.grantee_account_id = %1$s AND g.area = 'UTILITY'
+                AND g.action = %2$s AND g.revoked_at IS NULL
             ))
         )
-      )
-      """;
+      """
+        .formatted(account, permission);
+  }
 
-  private static final String STATUS =
+  static final String STATUS =
       """
       CASE
         WHEN p.decision IS NOT NULL THEN p.decision
@@ -49,7 +53,7 @@ class BillQueries {
         ELSE 'WAITING'
       END AS status
       """;
-  private static final String CURRENT_VERSION =
+  static final String JOIN_CURRENT_VERSION =
       """
       FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
       JOIN LATERAL (
@@ -60,7 +64,6 @@ class BillQueries {
         SELECT * FROM utility_payment_feedback WHERE bill_id = b.id AND version_no = v.version_no
         ORDER BY id DESC LIMIT 1
       ) p ON true
-      WHERE
       """;
   private static final String CURRENT_BILL =
       """
@@ -70,7 +73,8 @@ class BillQueries {
              COALESCE(p.reviewed_at, p.submitted_at, v.recorded_at) AS updated_at
       """
               .formatted(STATUS)
-          + CURRENT_VERSION;
+          + JOIN_CURRENT_VERSION
+          + " WHERE ";
 
   private final JdbcClient jdbc;
 
@@ -166,7 +170,8 @@ class BillQueries {
     return scoped(
             "SELECT b.id, u.id AS utility_id, u.kind, u.account_number, v.due_date, "
                 + STATUS
-                + CURRENT_VERSION
+                + JOIN_CURRENT_VERSION
+                + " WHERE "
                 + ACCOUNT_SCOPE
                 + " AND v.due_date >= :start AND v.due_date < :end",
             resident,

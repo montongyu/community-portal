@@ -6,7 +6,12 @@
     <p class="eyebrow" th:text="${currentActor.communityName}"></p>
     <h1>居民工作台</h1>
     <p>预约社区服务，查看家庭日程和办理进度。</p>
-    <a class="button" th:href="@{/resident/calendar}">打开家庭日历</a>
+    <div class="action-row">
+      <a class="button" th:href="@{/resident/calendar}">打开家庭日历</a>
+      <a class="button quiet" th:href="@{/resident/messages}">
+        站内消息 <span class="status" th:text="|${unreadMessages} 条未读|">0 条未读</span>
+      </a>
+    </div>
   </section>
   <h2 class="section-heading">社区服务</h2>
   <div class="workspace-services">
