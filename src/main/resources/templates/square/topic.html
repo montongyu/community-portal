@@ -1,12 +1,15 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: screen('话题详情', ~{::main}, ~{::aside})}">
-<main>
-  <p><a class="button quiet back-link" th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a></p>
+<main class="square-thread">
+  <div class="square-toolbar thread-toolbar">
+    <a class="button quiet back-link" th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a>
+    <span class="preview-badge">界面预览</span>
+  </div>
   <section id="original" class="panel topic-card" data-preview-scope>
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date},${topic.pinned ? '置顶' : null})}"></div>
     <h1 th:text="${topic.title}"></h1>
-    <p><span class="preview-badge">界面预览</span> <span class="secondary">审核状态 · 样例已公开</span></p>
+    <p class="topic-review secondary">审核状态 · 样例已公开</p>
     <p class="square-body" th:text="${topic.body}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions">
@@ -31,6 +34,8 @@
   </section>
 </main>
 <aside class="portal-rail square-rail" aria-label="话题侧栏">
+  <section th:replace="~{square/fragments :: profile}"></section>
+  <section th:replace="~{square/fragments :: ranking}"></section>
   <section class="panel">
     <h2>话题时间线</h2>
     <nav class="timeline-links" aria-label="跳到话题位置">
@@ -47,5 +52,6 @@
       </li>
     </ul>
   </section>
+  <th:block th:replace="~{square/fragments :: extras}"></th:block>
 </aside>
 </html>

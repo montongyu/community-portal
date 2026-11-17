@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="frame(title, content)"
       th:replace="~{layout :: screen(${title}, ${content}, ~{})}"></html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="screen(title, content, rail)"
-      th:with="resident=${currentActor?.role?.name() == 'RESIDENT'}, squareHome=${portalPath == '/resident/square'}">
+      th:with="resident=${currentActor?.role?.name() == 'RESIDENT'}, squareHome=${portalPath == '/resident/square'}, squarePage=${portalPath != null && #strings.startsWith(portalPath, '/resident/square')}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,9 +12,9 @@
 </head>
 <body>
   <a class="skip-link" href="#portal-content">跳到主要内容</a>
-  <header class="site-header portal-header">
+  <header class="site-header portal-header" th:classappend="${resident ? 'resident-header' : ''}">
     <div class="portal-wrap header-inner">
-      <a class="brand" th:href="@{/}"><span class="brand-mark" aria-hidden="true">邻</span><span>社区一站式服务平台</span></a>
+      <a class="brand" th:href="@{/}">社区一站式服务平台</a>
       <form th:if="${squareHome}" role="search" class="portal-search" method="get" th:action="@{/resident/square}">
         <label class="sr-only" for="header-search">搜索话题</label>
         <span th:replace="~{portal-nav :: icon('search')}"></span>
@@ -22,14 +22,19 @@
         <input type="hidden" name="sort" th:value="${sort}">
         <input type="hidden" name="category" th:value="${category}">
         <input type="hidden" name="tag" th:value="${tag}">
-        <button class="button quiet" type="submit">搜索</button>
+        <button class="quiet search-submit" type="submit" aria-label="搜索"><svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></button>
       </form>
       <p class="header-context" th:unless="${squareHome}" th:text="${title}"></p>
-      <a class="button account-link" th:if="${resident}" th:href="@{/resident/profile}"
-         th:aria-current="${portalPath == '/resident/profile' ? 'page' : null}">
-        <span class="account-avatar" aria-hidden="true" th:text="${#strings.substring(currentActor.displayName,0,1)}">邻</span>
-        <span><strong th:text="${currentActor.displayName}"></strong><small>个人信息</small></span>
-      </a>
+      <div class="resident-header-actions" th:if="${resident}">
+        <a class="button quiet header-compose" th:if="${squarePage}" th:href="@{/resident/square/new}" aria-label="发帖预览" title="发帖预览">
+          <svg th:replace="~{portal-nav :: icon('plus')}"></svg>
+        </a>
+        <a class="button account-link" th:href="@{/resident/profile}"
+           th:aria-label="|${currentActor.displayName} · 个人信息|" th:title="|${currentActor.displayName} · 个人信息|"
+           th:aria-current="${portalPath == '/resident/profile' ? 'page' : null}">
+          <span class="account-avatar" aria-hidden="true" th:text="${#strings.substring(currentActor.displayName,0,1)}">邻</span>
+        </a>
+      </div>
       <nav th:if="${currentActor != null && !resident}" aria-label="账号">
         <span class="identity-badge" th:text="${currentActor.role.identityName}"></span>
         <span th:text="|${currentActor.communityName} · ${currentActor.displayName}|"></span>

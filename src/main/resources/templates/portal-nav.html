@@ -1,6 +1,9 @@
 <th:block xmlns:th="http://www.thymeleaf.org">
   <details th:fragment="resident" class="resident-menu" open>
-    <summary class="button quiet">居民导航</summary>
+    <summary class="button quiet">
+      <svg th:replace="~{portal-nav :: icon('menu')}"></svg>
+      居民导航
+    </summary>
     <nav aria-label="居民导航">
       <th:block th:replace="~{portal-nav :: item('工作台','/resident','home')}"></th:block>
       <th:block th:replace="~{portal-nav :: item('邻里广场','/resident/square','chat')}"></th:block>

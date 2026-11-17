@@ -20,10 +20,15 @@
     <a class="topic-tag" th:each="item : ${topic.tags}" th:href="@{/resident/square(tag=${item})}" th:text="|#${item}|"></a>
   </div>
   <article th:fragment="reply(item)" class="topic-reply" th:id="${item.id}">
-    <div th:replace="~{square/fragments :: byline(${item.author},${item.date},${item.best ? '最佳答案 · 样例' : null})}"></div>
-    <p th:text="${item.body}"></p>
-    <div class="topic-actions">
-      <button type="button" class="quiet" data-preview-action="回复功能待排期，本次未提交回复。">回复</button>
+    <span class="sample-avatar" aria-hidden="true" th:data-tone="${item.author.tone}" th:text="${item.author.initial}"></span>
+    <div class="reply-content">
+      <div class="reply-byline">
+        <strong th:text="${item.author.name}"></strong>
+        <time th:datetime="${item.date}" th:text="${item.date}"></time>
+        <span class="answer-badge" th:if="${item.best}">最佳答案 · 样例</span>
+      </div>
+      <p th:text="${item.body}"></p>
+      <button type="button" class="quiet reply-button" data-preview-action="回复功能待排期，本次未提交回复。">回复</button>
     </div>
     <div class="reply-nesting" th:if="${!item.children.empty}">
       <th:block th:each="child : ${item.children}">
@@ -31,7 +36,43 @@
       </th:block>
     </div>
   </article>
+  <section th:fragment="profile" class="panel resident-card square-profile" aria-label="个人信息">
+    <div class="resident-cover" aria-hidden="true"></div>
+    <div class="resident-card-body">
+      <a class="button account-link" th:href="@{/resident/profile}" th:aria-label="|${currentActor.displayName} · 个人信息|">
+        <span class="account-avatar" aria-hidden="true" th:text="${#strings.substring(currentActor.displayName,0,1)}"></span>
+      </a>
+      <h2><a th:href="@{/resident/profile}" th:text="${currentActor.displayName}"></a></h2>
+      <p th:text="${currentActor.communityName}"></p>
+      <span class="identity-badge" th:text="${currentActor.role.identityName}"></span>
+    </div>
+  </section>
+  <section th:fragment="ranking" class="panel">
+    <h2>邻里排行榜 <span class="preview-badge">样例</span></h2>
+    <ol class="ranking-podium">
+      <li th:each="entry, rank : ${rankings}" th:if="${rank.index < 3}" th:classappend="|rank-${rank.count}|">
+        <span class="ranking-emblem">
+          <span class="sample-avatar" aria-hidden="true" th:data-tone="${entry.person.tone}" th:text="${entry.person.initial}"></span>
+          <span class="rank-number" th:text="${rank.count}"></span>
+        </span>
+        <strong th:text="${entry.person.name}"></strong>
+        <span class="secondary" th:text="|${entry.points} 分|"></span>
+      </li>
+    </ol>
+    <ol class="ranking-list" start="4" th:if="${rankings.size() > 3}">
+      <li th:each="entry, rank : ${rankings}" th:if="${rank.index >= 3}">
+        <span class="sample-avatar" aria-hidden="true" th:data-tone="${entry.person.tone}" th:text="${entry.person.initial}"></span>
+        <strong th:text="${entry.person.name}"></strong>
+        <span class="secondary" th:text="|${entry.points} 分|"></span>
+      </li>
+    </ol>
+  </section>
   <aside th:fragment="rail" class="portal-rail square-rail" aria-label="广场样例信息">
+    <section th:replace="~{square/fragments :: profile}"></section>
+    <section th:replace="~{square/fragments :: ranking}"></section>
+    <th:block th:replace="~{square/fragments :: extras}"></th:block>
+  </aside>
+  <th:block th:fragment="extras">
     <section class="panel">
       <h2>社区统计 <span class="preview-badge">样例</span></h2>
       <dl class="square-stats">
@@ -58,15 +99,5 @@
         </li>
       </ul>
     </section>
-    <section class="panel">
-      <h2>邻里排行榜 <span class="preview-badge">样例</span></h2>
-      <ol class="ranking-list">
-        <li th:each="entry : ${rankings}">
-          <span class="sample-avatar" aria-hidden="true" th:data-tone="${entry.person.tone}" th:text="${entry.person.initial}"></span>
-          <strong th:text="${entry.person.name}"></strong>
-          <span class="secondary" th:text="|${entry.points} 分|"></span>
-        </li>
-      </ol>
-    </section>
-  </aside>
+  </th:block>
 </th:block>

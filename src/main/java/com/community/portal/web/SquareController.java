@@ -190,6 +190,7 @@ class SquareController {
       @RequestParam(required = false) String tag,
       Model model) {
     Topic selected = find(slug);
+    rail(model);
     model.addAttribute("topic", selected);
     model.addAttribute("sort", sort);
     model.addAttribute("q", q);

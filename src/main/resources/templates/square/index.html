@@ -1,40 +1,47 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: screen('邻里广场', ~{::main}, ~{square/fragments :: rail})}">
-<main>
-  <div th:replace="~{square/fragments :: intro('邻里广场')}"></div>
-  <section class="panel">
-    <div class="square-actions">
-      <nav th:replace="~{square/fragments :: sections}"></nav>
-      <a class="button" th:href="@{/resident/square/new}"><svg th:replace="~{portal-nav :: icon('plus')}"></svg> 发帖预览</a>
-    </div>
-    <form class="square-filters" method="get" th:action="@{/resident/square}">
-      <input type="hidden" name="q" th:value="${q}">
-      <input type="hidden" name="sort" th:value="${sort}">
-      <label>分类
-        <select name="category">
-          <option value="">全部分类</option>
-          <option th:each="item : ${categories}" th:value="${item}" th:text="${item}" th:selected="${item == category}"></option>
-        </select>
-      </label>
-      <label>标签
-        <select name="tag">
-          <option value="">全部标签</option>
-          <option th:each="item : ${tags}" th:value="${item}" th:text="${item}" th:selected="${item == tag}"></option>
-        </select>
-      </label>
-      <button class="quiet" type="submit">筛选话题</button>
-      <a class="button quiet" th:if="${!q.empty || !category.empty || !tag.empty}" th:href="@{/resident/square(sort=${sort})}">清除筛选</a>
-    </form>
-  </section>
-  <div class="square-actions feed-heading">
-    <p class="secondary" th:text="|${topics.size()} 个样例话题|"></p>
+<main class="square-feed">
+  <h1 class="sr-only">邻里广场</h1>
+  <div class="square-toolbar">
+    <nav th:replace="~{square/fragments :: sections}"></nav>
     <nav class="square-tabs" aria-label="话题排序">
       <a class="button" th:href="@{/resident/square(sort='latest',q=${q},category=${category},tag=${tag})}" th:aria-current="${sort == 'latest' ? 'page' : null}">最新</a>
       <a class="button" th:href="@{/resident/square(sort='popular',q=${q},category=${category},tag=${tag})}" th:aria-current="${sort == 'popular' ? 'page' : null}">热门</a>
       <a class="button" th:href="@{/resident/square(sort='related',q=${q},category=${category},tag=${tag})}" th:aria-current="${sort == 'related' ? 'page' : null}">相关</a>
     </nav>
+    <details class="square-filter-menu">
+      <summary class="button quiet">分类与标签</summary>
+      <form class="panel square-filters" method="get" th:action="@{/resident/square}">
+        <input type="hidden" name="q" th:value="${q}">
+        <input type="hidden" name="sort" th:value="${sort}">
+        <label>分类
+          <select name="category">
+            <option value="">全部分类</option>
+            <option th:each="item : ${categories}" th:value="${item}" th:text="${item}" th:selected="${item == category}"></option>
+          </select>
+        </label>
+        <label>标签
+          <select name="tag">
+            <option value="">全部标签</option>
+            <option th:each="item : ${tags}" th:value="${item}" th:text="${item}" th:selected="${item == tag}"></option>
+          </select>
+        </label>
+        <div class="action-row">
+          <button class="quiet" type="submit">筛选话题</button>
+          <a class="button quiet" th:if="${!q.empty || !category.empty || !tag.empty}" th:href="@{/resident/square(sort=${sort})}">清除筛选</a>
+        </div>
+      </form>
+    </details>
+    <span class="preview-badge">界面预览</span>
   </div>
+  <p class="filter-summary secondary" th:if="${!q.empty || !category.empty || !tag.empty}">
+    <span th:if="${!q.empty}" th:text="|搜索：${q}|"></span>
+    <span th:if="${!category.empty}" th:text="|分类：${category}|"></span>
+    <span th:if="${!tag.empty}" th:text="|标签：${tag}|"></span>
+    <span th:text="|${topics.size()} 个样例话题|"></span>
+  </p>
+  <span class="sr-only" th:unless="${!q.empty || !category.empty || !tag.empty}" th:text="|${topics.size()} 个样例话题|"></span>
   <p class="panel empty-state" th:if="${topics.empty}">没有符合条件的样例话题。</p>
   <article class="panel topic-card" th:each="topic : ${topics}">
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date},${topic.pinned ? '置顶' : null})}"></div>
