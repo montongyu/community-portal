@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐订单详情', ~{::main})}">
 <main th:with="order=${detail.order}, path=${mealBase + '/orders/' + order.id}">
-  <p><a th:href="@{${mealBase + '/orders'}}">返回订单列表</a></p>
+  <p><a class="button quiet back-link" th:href="@{${mealBase + '/orders'}}">返回订单列表</a></p>
   <h1 th:text="|助餐 #${order.id} · ${order.mode.label}|"></h1>
   <p><span class="status" th:text="${order.status.labelFor(order.mode)}"></span></p>
   <section class="panel">

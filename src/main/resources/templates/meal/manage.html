@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('维护助餐菜单', ~{::main})}">
 <main th:with="menuPath=${mealBase + '/menu/' + restaurant.id}">
-  <p><a th:href="@{/staff/restaurant/meals}">返回我的餐厅</a></p>
+  <p><a class="button quiet back-link" th:href="@{/staff/restaurant/meals}">返回我的餐厅</a></p>
   <h1 th:text="|维护菜单 · ${restaurant.name}|"></h1>
   <p class="secondary">食材证明审核人、更新周期和适用人群说明依据待定。演示请使用虚拟图片和证明。</p>
   <section class="panel">

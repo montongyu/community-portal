@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('提交公共报修', ~{::main})}">
 <main>
-  <p><a th:href="@{/resident/repairs}">返回我的报修</a></p>
+  <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回我的报修</a></p>
   <h1 th:text="${publicDrainage ? '提交公共排水疏通' : '提交公共报修'}">提交公共报修</h1>
   <p class="notice" th:if="${facilities.empty}">本社区暂无可选设施，请联系社区管理员。</p>
   <section class="panel" th:unless="${facilities.empty}">

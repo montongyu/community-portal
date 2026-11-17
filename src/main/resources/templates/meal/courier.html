@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('配送任务', ~{::main})}">
 <main>
-  <p><a th:href="@{/staff/courier/meals/orders}">返回配送订单</a></p>
+  <p><a class="button quiet back-link" th:href="@{/staff/courier/meals/orders}">返回配送订单</a></p>
   <h1 th:text="|配送 #${order.id}|"></h1>
   <p><span class="status" th:text="${order.status.label}"></span></p>
   <section class="panel">

@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('便民预约', ~{::main})}">
 <main th:with="water=${category.name() == 'WATER_DELIVERY'}">
-  <p><a th:href="@{/resident/repairs}">返回工单列表</a></p>
+  <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回工单列表</a></p>
   <h1 th:text="|预约${category.label}|"></h1>
   <section class="panel">
     <p class="notice" th:if="${water}">派单后会展示本次送水总价，确认后方可履约。金额为演示样例。</p>

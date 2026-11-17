@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期计划设置', ~{::main})}">
 <main th:with="editing=${plan != null}, isMeal=${business.name() == 'MEAL'}">
-  <p><a th:href="@{/resident/plans}">返回周期计划</a></p>
+  <p><a class="button quiet back-link" th:href="@{/resident/plans}">返回周期计划</a></p>
   <h1 th:text="|${editing ? '修改后续' : '新建'}${business.label}计划|"></h1>
   <p class="notice" th:if="${!editing && targets.empty}">暂无同时授权查看和创建的对象。请先查看<a th:href="@{/resident/households}">家庭档案与授权</a>。</p>
   <section class="panel" th:if="${editing || !targets.empty}">

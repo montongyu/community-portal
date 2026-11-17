@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单', ~{::main})}">
 <main th:with="admin=${currentActor.role.name() == 'ADMIN'}">
-  <p><a th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
+  <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1>水电账单</h1>
   <p class="secondary">水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。</p>
   <p class="page-actions" th:if="${admin}">

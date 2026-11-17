@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('助餐订单', ~{::main})}">
 <main>
-  <p><a th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
+  <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1 th:text="${currentActor.role.name() == 'COURIER' ? '我的配送订单' : '助餐订单'}"></h1>
   <p class="notice" th:if="${reservationNumber != null}" th:text="|预约 #${reservationNumber} 已提交。|"></p>
   <div class="page-actions" th:if="${currentActor.role.name() != 'COURIER'}">

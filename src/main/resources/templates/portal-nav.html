@@ -1,0 +1,23 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <details th:fragment="resident" class="resident-menu" open>
+    <summary class="button quiet">居民导航</summary>
+    <nav aria-label="居民导航">
+      <th:block th:replace="~{portal-nav :: item('工作台','/resident','home')}"></th:block>
+      <th:block th:replace="~{portal-nav :: item('邻里广场','/resident/square','chat')}"></th:block>
+      <p class="nav-group">社区服务</p>
+      <th:block th:replace="~{portal-nav :: item('社区助餐','/resident/meals','meal')}"></th:block>
+      <th:block th:replace="~{portal-nav :: item('宠物照护','/resident/pets','pet')}"></th:block>
+      <th:block th:replace="~{portal-nav :: item('报修与便民','/resident/repairs','repair')}"></th:block>
+      <th:block th:replace="~{portal-nav :: item('水电账单','/resident/bills','bill')}"></th:block>
+      <th:block th:replace="~{portal-nav :: item('家庭日历','/resident/calendar','calendar')}"></th:block>
+      <th:block th:replace="~{portal-nav :: item('周期计划','/resident/plans','repeat')}"></th:block>
+    </nav>
+  </details>
+  <a th:fragment="item(label,path,symbol)" class="button resident-nav-link" th:href="@{${path}}"
+     th:aria-current="${portalPath == path || (path != '/resident' && #strings.startsWith(portalPath,path + '/')) ? 'page' : null}">
+    <svg th:replace="~{portal-nav :: icon(${symbol})}"></svg><span th:text="${label}"></span>
+  </a>
+  <svg th:fragment="icon(name)" class="line-icon" aria-hidden="true" viewBox="0 0 24 24">
+    <use th:href="@{/assets/portal-icons.svg} + |#${name}|"></use>
+  </svg>
+</th:block>

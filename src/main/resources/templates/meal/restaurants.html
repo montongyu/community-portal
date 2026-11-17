@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('社区助餐', ~{::main})}">
 <main>
-  <p><a th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
+  <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1 th:text="${currentActor.role.name() == 'RESTAURANT' ? '我的餐厅' : '社区助餐'}"></h1>
   <div class="page-actions"><a class="button quiet" th:href="@{${mealBase + '/orders'}}">查看助餐订单</a></div>
   <p class="notice" th:if="${restaurants.empty}">暂无可访问的餐厅。</p>

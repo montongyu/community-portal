@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: screen('话题详情', ~{::main}, ~{::aside})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a></p>
+  <section id="original" class="panel topic-card" data-preview-scope>
+    <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date},${topic.pinned ? '置顶' : null})}"></div>
+    <h1 th:text="${topic.title}"></h1>
+    <p><span class="preview-badge">界面预览</span> <span class="secondary">审核状态 · 样例已公开</span></p>
+    <p class="square-body" th:text="${topic.body}"></p>
+    <div th:replace="~{square/fragments :: tags(${topic})}"></div>
+    <div class="topic-actions">
+      <button type="button" class="quiet" data-preview-action="投票功能待排期，本次未计票。">
+        <svg th:replace="~{portal-nav :: icon('heart')}"></svg><span th:text="|投票 · ${topic.votes}|"></span>
+      </button>
+      <a class="button quiet" href="#replies"><svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span></a>
+      <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑预览</a>
+    </div>
+    <p class="notice preview-message" role="status"></p>
+  </section>
+  <section class="panel" id="replies" data-preview-scope>
+    <div class="square-actions">
+      <h2>回复 <span th:text="${topic.replyCount()}"></span></h2>
+      <div class="topic-actions"><button type="button" class="quiet" data-preview-action="回复功能待排期，本次未提交回复。">写回复</button></div>
+    </div>
+    <p class="notice preview-message" role="status"></p>
+    <p class="secondary" th:if="${topic.replies.empty}">这个样例暂时没有回复。</p>
+    <th:block th:each="item : ${topic.replies}">
+      <th:block th:replace="~{square/fragments :: reply(${item})}"></th:block>
+    </th:block>
+  </section>
+</main>
+<aside class="portal-rail square-rail" aria-label="话题侧栏">
+  <section class="panel">
+    <h2>话题时间线</h2>
+    <nav class="timeline-links" aria-label="跳到话题位置">
+      <a href="#original" th:text="|${topic.date} · 话题发布|"></a>
+      <a th:each="item : ${topic.replies}" th:href="|#${item.id}|" th:text="|${item.date} · ${item.author.name}回复|"></a>
+    </nav>
+  </section>
+  <section class="panel">
+    <h2>相关话题</h2>
+    <ul class="record-list">
+      <li th:each="item : ${related}">
+        <a th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
+        <p class="secondary" th:text="${item.category}"></p>
+      </li>
+    </ul>
+  </section>
+</aside>
+</html>

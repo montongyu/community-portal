@@ -59,16 +59,20 @@ public class PageController {
         .orElse("redirect:/login");
   }
 
-  @GetMapping({
-    "/resident",
-    "/admin",
-    "/partner",
-    "/staff/restaurant",
-    "/staff/courier",
-    "/staff/carer"
-  })
+  @GetMapping({"/admin", "/partner", "/staff/restaurant", "/staff/courier", "/staff/carer"})
   String workspace() {
     return "workspace";
+  }
+
+  @GetMapping("/resident")
+  String resident() {
+    return "resident/workspace";
+  }
+
+  @GetMapping("/resident/profile")
+  String profile(Authentication authentication, Model model) {
+    model.addAttribute("username", authentication.getName());
+    return "resident/profile";
   }
 
   @RequestMapping("/access-denied")

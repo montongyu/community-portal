@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期计划详情', ~{::main})}">
 <main th:with="plan=${detail.plan}, current=${detail.versions[0]}">
-  <p><a th:href="@{/resident/plans}">返回周期计划</a> · <a th:href="@{/resident/calendar}">家庭日历</a></p>
+  <p><a class="button quiet back-link" th:href="@{/resident/plans}">返回周期计划</a> · <a th:href="@{/resident/calendar}">家庭日历</a></p>
   <h1 th:text="|计划 #${plan.id} · ${plan.kind.label} · ${plan.name}|"></h1>
   <section class="panel">
     <h2>计划规则</h2>

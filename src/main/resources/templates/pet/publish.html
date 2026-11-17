@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('发布照护需求', ~{::main})}">
 <main>
-  <p><a th:href="@{/resident/pets}">返回照护需求</a></p>
+  <p><a class="button quiet back-link" th:href="@{/resident/pets}">返回照护需求</a></p>
   <h1>发布单次照护需求</h1>
   <p class="notice" th:unless="${verified}">请社区管理员根据住户资料完成核验。正式核验方式待定。</p>
   <p class="notice" th:if="${pets.empty}">暂无可代办的宠物，请先在<a th:href="@{/resident/households}">家庭档案</a>添加宠物或获得代办权限。</p>

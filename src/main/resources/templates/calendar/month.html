@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('家庭日历', ~{::main})}">
 <main>
-  <p><a th:href="@{/resident}">居民服务区</a></p>
+  <p><a class="button quiet back-link" th:href="@{/resident}">居民服务区</a></p>
   <div class="calendar-heading">
     <h1>家庭日历</h1>
     <nav class="calendar-navigation" aria-label="切换日历月份">

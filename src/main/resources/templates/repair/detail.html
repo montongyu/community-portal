@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('报修工单详情', ~{::main})}">
 <main th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}">
-  <p><a th:href="@{${repairBase}}">返回工单列表</a></p>
+  <p><a class="button quiet back-link" th:href="@{${repairBase}}">返回工单列表</a></p>
   <div class="page-heading">
     <h1 th:text="|工单 #${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
     <span class="status" th:text="${order.status.label}"></span>

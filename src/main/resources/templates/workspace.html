@@ -6,43 +6,6 @@
     <h1 th:text="${currentActor.role.label}"></h1>
     <p class="secondary" th:text="${currentActor.communityName}"></p>
   </div>
-  <div class="grid" th:case="'RESIDENT'">
-    <section class="panel">
-      <h2>周期计划</h2>
-      <p>每周安排助餐和宠物照护，查看和调整单次任务。</p>
-      <a class="button" th:href="@{/resident/plans}">管理周期计划</a>
-    </section>
-    <section class="panel">
-      <h2>家庭日历</h2>
-      <p>查看预约、宠物到访和水电账单截止日期。</p>
-      <a class="button" th:href="@{/resident/calendar}">打开家庭日历</a>
-    </section>
-    <section class="panel">
-      <h2>水电账单</h2>
-      <p>按户号查询账单、提交缴费反馈和查看核对进度。</p>
-      <a class="button" th:href="@{/resident/bills}">查看水电账单</a>
-    </section>
-    <section class="panel">
-      <h2>宠物短期照护</h2>
-      <p>为家庭宠物发布照护需求，跟进申请和回执。</p>
-      <a class="button" th:href="@{/resident/pets}">进入宠物照护</a>
-    </section>
-    <section class="panel">
-      <h2>社区助餐</h2>
-      <p>查看供餐菜单，预约到店或送餐到家。</p>
-      <a class="button" th:href="@{/resident/meals}">进入社区助餐</a>
-    </section>
-    <section class="panel">
-      <h2>报修与便民服务</h2>
-      <p>提交公共报修、预约送水或住户疏通，并查看工单进度。</p>
-      <a class="button" th:href="@{/resident/repairs}">进入报修与便民</a>
-    </section>
-    <section class="panel">
-      <h2>家庭档案与授权</h2>
-      <p>查看家庭成员、宠物、联系人和已关联户号。</p>
-      <a class="button" th:href="@{/resident/households}">进入家庭档案</a>
-    </section>
-  </div>
   <div class="grid" th:case="'ADMIN'">
     <section class="panel">
       <h2>水电账单</h2>

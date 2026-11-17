@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: screen(${section}, ~{::main}, ~{square/fragments :: rail})}">
+<main>
+  <div th:replace="~{square/fragments :: intro(${section})}"></div>
+  <section class="panel"><nav th:replace="~{square/fragments :: sections}"></nav></section>
+  <section class="panel" th:each="item : ${samples}" data-preview-scope>
+    <h2 th:text="${item.title}"></h2>
+    <span class="preview-badge" th:text="${item.status}"></span>
+    <p th:text="${item.description}"></p>
+    <button class="quiet" type="button" th:if="${section == '群组'}"
+            data-preview-action="群组功能待排期，本次未申请加入。">预览加入</button>
+    <button class="quiet" type="button" th:unless="${section == '群组'}"
+            data-preview-action="愿望清单功能待排期，本次未记录支持。">预览支持</button>
+    <p class="notice preview-message" role="status"></p>
+  </section>
+</main>
+</html>

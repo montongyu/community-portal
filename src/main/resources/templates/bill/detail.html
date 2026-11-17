@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单详情', ~{::main})}">
 <main th:with="bill=${detail.bill}, latest=${detail.history[0].version}, admin=${currentActor.role.name() == 'ADMIN'}">
-  <p><a th:href="@{${billBase}}">返回水电账单</a></p>
+  <p><a class="button quiet back-link" th:href="@{${billBase}}">返回水电账单</a></p>
   <h1 th:text="|账单 #${bill.id} · ${bill.kind.label}|"></h1>
   <section class="panel">
     <h2>当前账单</h2>

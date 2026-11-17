@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期安排变更', ~{::main})}">
 <main>
-  <p><a th:href="@{${currentActor.role.path}}">返回工作台</a></p>
+  <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <h1>待确认的周期安排变更</h1>
   <section class="panel">
     <p class="empty-state" th:if="${requests.empty}">暂无待确认的变更。</p>

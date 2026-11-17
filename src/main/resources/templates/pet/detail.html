@@ -3,7 +3,7 @@
 <main th:with="task=${detail.task}, route=${petBase + '/' + task.id}, owner=${detail.canManage},
   carer=${detail.selectedCarer}, state=${task.state.name()}, open=${state == 'OPEN'},
   live=${state == 'CONFIRMED' || state == 'ARRIVED' || state == 'LEFT'}, closed=${state == 'VERIFIED' || state == 'TERMINATED'}">
-  <p><a th:href="@{${petBase}}">返回宠物照护</a></p>
+  <p><a class="button quiet back-link" th:href="@{${petBase}}">返回宠物照护</a></p>
   <h1 th:text="|照护 #${task.id} · ${task.petType.label}|"></h1>
   <p><span class="status" th:text="${task.state.label}"></span></p>
   <section class="panel">

@@ -1,0 +1,72 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <div th:fragment="intro(title)" class="page-title">
+    <span class="preview-badge">界面预览</span>
+    <h1 th:text="${title}"></h1>
+    <p class="secondary">以下为虚拟社区内容，可浏览样例及预览操作。</p>
+  </div>
+  <nav th:fragment="sections" class="square-tabs square-sections" aria-label="广场导航">
+    <a class="button" th:href="@{/resident/square}" th:aria-current="${portalPath == '/resident/square' ? 'page' : null}">话题</a>
+    <a class="button" th:href="@{/resident/square/mine}" th:aria-current="${portalPath == '/resident/square/mine' ? 'page' : null}">我的社区</a>
+    <a class="button" th:href="@{/resident/square/groups}" th:aria-current="${portalPath == '/resident/square/groups' ? 'page' : null}">群组</a>
+    <a class="button" th:href="@{/resident/square/wishlist}" th:aria-current="${portalPath == '/resident/square/wishlist' ? 'page' : null}">愿望清单</a>
+  </nav>
+  <div th:fragment="byline(person,date,marker)" class="topic-meta">
+    <span class="sample-avatar" aria-hidden="true" th:data-tone="${person.tone}" th:text="${person.initial}"></span>
+    <span><strong th:text="${person.name}"></strong><time th:datetime="${date}" th:text="${date}"></time></span>
+    <span class="preview-badge" th:if="${marker != null}" th:text="${marker}"></span>
+  </div>
+  <div th:fragment="tags(topic)" class="topic-tags">
+    <a class="topic-tag" th:href="@{/resident/square(category=${topic.category})}" th:text="${topic.category}"></a>
+    <a class="topic-tag" th:each="item : ${topic.tags}" th:href="@{/resident/square(tag=${item})}" th:text="|#${item}|"></a>
+  </div>
+  <article th:fragment="reply(item)" class="topic-reply" th:id="${item.id}">
+    <div th:replace="~{square/fragments :: byline(${item.author},${item.date},${item.best ? '最佳答案 · 样例' : null})}"></div>
+    <p th:text="${item.body}"></p>
+    <div class="topic-actions">
+      <button type="button" class="quiet" data-preview-action="回复功能待排期，本次未提交回复。">回复</button>
+    </div>
+    <div class="reply-nesting" th:if="${!item.children.empty}">
+      <th:block th:each="child : ${item.children}">
+        <th:block th:replace="~{square/fragments :: reply(${child})}"></th:block>
+      </th:block>
+    </div>
+  </article>
+  <aside th:fragment="rail" class="portal-rail square-rail" aria-label="广场样例信息">
+    <section class="panel">
+      <h2>社区统计 <span class="preview-badge">样例</span></h2>
+      <dl class="square-stats">
+        <div><dt>话题</dt><dd th:text="${topicCount}"></dd></div>
+        <div><dt>回复</dt><dd th:text="${replyCount}"></dd></div>
+        <div><dt>分类</dt><dd th:text="${categories.size()}"></dd></div>
+      </dl>
+    </section>
+    <section class="panel">
+      <h2>推荐话题</h2>
+      <ul class="record-list">
+        <li th:each="item : ${recommended}">
+          <a th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
+        </li>
+      </ul>
+    </section>
+    <section class="panel">
+      <h2>最新回复</h2>
+      <ul class="record-list">
+        <li th:each="item : ${recent}">
+          <a th:href="@{/resident/square/topics/{slug}(slug=${item.topic.slug})} + |#${item.reply.id}|"
+             th:text="${item.topic.title}"></a>
+          <p class="secondary" th:text="|${item.reply.author.name} · ${item.reply.date}|"></p>
+        </li>
+      </ul>
+    </section>
+    <section class="panel">
+      <h2>邻里排行榜 <span class="preview-badge">样例</span></h2>
+      <ol class="ranking-list">
+        <li th:each="entry : ${rankings}">
+          <span class="sample-avatar" aria-hidden="true" th:data-tone="${entry.person.tone}" th:text="${entry.person.initial}"></span>
+          <strong th:text="${entry.person.name}"></strong>
+          <span class="secondary" th:text="|${entry.points} 分|"></span>
+        </li>
+      </ol>
+    </section>
+  </aside>
+</th:block>

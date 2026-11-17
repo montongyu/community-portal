@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('核对助餐预约', ~{::main})}">
 <main th:with="entry=${review.preview}">
-  <p><a th:href="@{/resident/meals/menu/{id}(id=${entry.restaurant.id},itemId=${entry.dinerId},slotId=${entry.slot.id})}">返回菜单修改选择</a></p>
+  <p><a class="button quiet back-link" th:href="@{/resident/meals/menu/{id}(id=${entry.restaurant.id},itemId=${entry.dinerId},slotId=${entry.slot.id})}">返回菜单修改选择</a></p>
   <h1>核对助餐预约</h1>
   <section class="panel">
     <dl class="details">

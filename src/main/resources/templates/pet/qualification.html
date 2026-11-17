@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('我的接单资格', ~{::main})}">
 <main>
-  <p><a th:href="@{/staff/carer}">返回照护者工作台</a></p>
+  <p><a class="button quiet back-link" th:href="@{/staff/carer}">返回照护者工作台</a></p>
   <h1>我的宠物接单资格</h1>
   <p class="secondary">工作人员账号启用后，宠物接单仍须通过对应类型的资格审核。此处使用课程演示核验。</p>
   <section class="panel" th:if="${profile != null}">
