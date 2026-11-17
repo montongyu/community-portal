@@ -1,9 +1,10 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('个人信息', ~{::main})}">
 <main>
-  <p><a class="button quiet back-link" th:href="@{/resident}">返回工作台</a></p>
+  <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <section class="panel">
     <h1>个人信息</h1>
+    <div class="profile-avatar"><span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span></div>
     <dl class="details">
       <dt>账号</dt><dd th:text="${username}"></dd>
       <dt>姓名</dt><dd th:text="${currentActor.displayName}"></dd>
@@ -11,9 +12,29 @@
       <dt>身份</dt><dd th:text="${currentActor.role.identityName}"></dd>
     </dl>
     <div class="action-row">
-      <a class="button" th:href="@{/resident/households}">家庭档案与授权</a>
+      <a class="button" th:if="${currentActor.role.name() == 'RESIDENT'}" th:href="@{/resident/households}">家庭档案与授权</a>
       <form method="post" th:action="@{/logout}"><button class="quiet" type="submit">退出登录</button></form>
     </div>
+  </section>
+  <section class="panel avatar-settings">
+    <h2>更换头像</h2>
+    <p class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
+    <form method="post" th:action="@{/account/avatar}" class="stack" data-avatar-form>
+      <fieldset class="avatar-choices">
+        <legend class="sr-only">头像预览</legend>
+        <label th:each="choice : ${avatars}">
+          <input type="radio" name="avatarId" th:value="${choice.id}" th:checked="${choice.id == currentActor.avatarId}">
+          <span class="avatar-choice">
+            <span th:replace="~{appearance :: avatar(${choice.id})}"></span>
+            <span th:text="${choice.label}"></span>
+          </span>
+        </label>
+      </fieldset>
+      <div class="action-row">
+        <button type="submit">保存头像</button>
+        <button class="quiet" type="button" data-reset-avatar>恢复姓名首字</button>
+      </div>
+    </form>
   </section>
 </main>
 </html>

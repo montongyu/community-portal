@@ -2,12 +2,16 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="frame(title, content)"
       th:replace="~{layout :: screen(${title}, ${content}, ~{})}"></html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="screen(title, content, rail)"
+      th:attr="data-appearance-mode=${currentActor?.appearanceMode},data-appearance-hue=${currentActor?.themeHue},data-appearance-account=${currentActor?.accountId}"
       th:with="resident=${currentActor?.role?.name() == 'RESIDENT'}, squareHome=${portalPath == '/resident/square'}, squarePage=${portalPath != null && #strings.startsWith(portalPath, '/resident/square')}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="|${title} · 社区一站式服务平台|">社区一站式服务平台</title>
+  <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js}"></script>
+  <script th:if="${resident}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
+  <link th:if="${resident}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
   <script defer th:src="@{/assets/portal-ui.js}"></script>
 </head>
 <body>
@@ -25,14 +29,15 @@
         <button class="quiet search-submit" type="submit" aria-label="搜索"><svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></button>
       </form>
       <p class="header-context" th:unless="${squareHome}" th:text="${title}"></p>
-      <div class="resident-header-actions" th:if="${resident}">
+      <div class="portal-header-actions" th:if="${currentActor != null}">
         <a class="button quiet header-compose" th:if="${squarePage}" th:href="@{/resident/square/new}" aria-label="发帖预览" title="发帖预览">
           <svg th:replace="~{portal-nav :: icon('plus')}"></svg>
         </a>
-        <a class="button account-link" th:href="@{/resident/profile}"
+        <th:block th:replace="~{appearance :: settings}"></th:block>
+        <a class="button account-link" th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
            th:aria-label="|${currentActor.displayName} · 个人信息|" th:title="|${currentActor.displayName} · 个人信息|"
-           th:aria-current="${portalPath == '/resident/profile' ? 'page' : null}">
-          <span class="account-avatar" aria-hidden="true" th:text="${#strings.substring(currentActor.displayName,0,1)}">邻</span>
+           th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">
+          <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
         </a>
       </div>
       <nav th:if="${currentActor != null && !resident}" aria-label="账号">

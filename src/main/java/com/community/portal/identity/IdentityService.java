@@ -14,7 +14,8 @@ public class IdentityService implements UserDetailsService {
   private static final String ENABLED_ACCOUNTS =
       """
       SELECT r.id AS membership_id, a.id AS account_id, a.display_name,
-        c.id AS community_id, c.name AS community_name, r.role
+        c.id AS community_id, c.name AS community_name, r.role,
+        a.appearance_mode, a.theme_hue, a.avatar_id
       FROM portal_account a JOIN community_role r ON r.account_id = a.id
       JOIN community c ON c.id = r.community_id WHERE a.account_status = 'ENABLED' AND
       """;

@@ -16,7 +16,7 @@
       <th:block th:replace="~{portal-nav :: item('周期计划','/resident/plans','repeat')}"></th:block>
     </nav>
   </details>
-  <a th:fragment="item(label,path,symbol)" class="button resident-nav-link" th:href="@{${path}}"
+  <a th:fragment="item(label,path,symbol)" class="button resident-nav-link" th:href="@{${path}}" data-resident-navigation
      th:aria-current="${portalPath == path || (path != '/resident' && #strings.startsWith(portalPath,path + '/')) ? 'page' : null}">
     <svg th:replace="~{portal-nav :: icon(${symbol})}"></svg><span th:text="${label}"></span>
   </a>

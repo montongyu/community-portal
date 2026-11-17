@@ -1,0 +1,42 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <div class="appearance-control" th:fragment="settings">
+    <button id="appearance-toggle" class="quiet appearance-toggle" type="button" title="外观设置"
+            aria-label="外观设置" aria-expanded="false" aria-controls="appearance-panel">
+      <svg th:replace="~{portal-nav :: icon('palette')}"></svg>
+    </button>
+    <section id="appearance-panel" class="panel appearance-panel" hidden aria-labelledby="appearance-title">
+      <div class="appearance-heading">
+        <h2 id="appearance-title">外观设置</h2>
+        <button class="quiet" type="button" data-close-appearance aria-label="关闭外观设置">×</button>
+      </div>
+      <form id="appearance-form" method="post" th:action="@{/account/appearance}">
+        <fieldset class="appearance-modes">
+          <legend>显示模式</legend>
+          <label><input type="radio" name="mode" value="LIGHT" th:checked="${currentActor.appearanceMode == 'LIGHT'}">
+            <span><svg th:replace="~{portal-nav :: icon('sun')}"></svg>亮色</span></label>
+          <label><input type="radio" name="mode" value="DARK" th:checked="${currentActor.appearanceMode == 'DARK'}">
+            <span><svg th:replace="~{portal-nav :: icon('moon')}"></svg>暗色</span></label>
+          <label><input type="radio" name="mode" value="SYSTEM" th:checked="${currentActor.appearanceMode == 'SYSTEM'}">
+            <span><svg th:replace="~{portal-nav :: icon('monitor')}"></svg>跟随系统</span></label>
+        </fieldset>
+        <div class="appearance-hue">
+          <label for="theme-hue">主题色</label>
+          <span class="theme-swatch" aria-hidden="true"></span>
+          <output id="theme-value" for="theme-hue" th:text="${currentActor.themeHue == null ? '默认' : currentActor.themeHue + '°'}">默认</output>
+        </div>
+        <input id="theme-hue" type="range" min="0" max="360" step="1"
+               th:value="${currentActor.themeHue == null ? 220 : currentActor.themeHue}">
+        <div class="appearance-footer">
+          <button class="quiet" type="button" data-reset-appearance>恢复默认</button>
+          <span role="status" data-appearance-status></span>
+        </div>
+      </form>
+    </section>
+  </div>
+  <span th:fragment="avatar(id)" class="account-avatar" aria-hidden="true" th:attr="data-avatar=${id}">
+    <span th:if="${id == 'initial'}" th:text="${#strings.substring(currentActor.displayName,0,1)}">邻</span>
+    <svg th:unless="${id == 'initial'}" viewBox="0 0 64 64" aria-hidden="true">
+      <use th:href="@{/assets/portal-avatars.svg} + |#${id}|"></use>
+    </svg>
+  </span>
+</th:block>

@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 class ResidentCalendarTest {
   private static final ZoneId ZONE = ZoneId.of("Asia/Singapore");
   private static final CalendarMonth JANUARY = new CalendarMonth(YearMonth.of(2027, 1), ZONE);
-  private static final Actor RESIDENT = new Actor(1, 1, "居民", 1, "社区", Role.RESIDENT);
+  private static final Actor RESIDENT =
+      new Actor(1, 1, "居民", 1, "社区", Role.RESIDENT, "LIGHT", null, "initial");
 
   @Test
   void monthBoundariesUsePortalTimeZone() {

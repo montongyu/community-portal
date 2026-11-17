@@ -69,12 +69,6 @@ public class PageController {
     return "resident/workspace";
   }
 
-  @GetMapping("/resident/profile")
-  String profile(Authentication authentication, Model model) {
-    model.addAttribute("username", authentication.getName());
-    return "resident/profile";
-  }
-
   @RequestMapping("/access-denied")
   @ResponseStatus(HttpStatus.FORBIDDEN)
   String forbidden(Model model) {
