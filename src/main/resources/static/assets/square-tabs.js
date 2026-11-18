@@ -1,65 +1,116 @@
 (() => {
   const tabs = document.querySelector("[data-square-tabs]");
   const content = document.getElementById("square-tab-content");
-  if (!tabs || !content || !window.fetch || !window.history.pushState || !window.ResizeObserver) return;
+  const search = document.querySelector(".portal-search");
+  if (!tabs || !content || !search || !window.ResizeObserver || !window.fetch) return;
 
   const links = [...tabs.querySelectorAll("a")];
-  const indicator = tabs.querySelector(".square-tab-indicator");
-  const search = document.querySelector(".portal-search");
   const identify = url => links.find(link => link.pathname === url.pathname);
-  let visibleTab = tabs.querySelector('[aria-current="page"]');
+  const feedRoot = links[0].pathname;
   let renderedUrl = location.href;
   let pending;
+  let sortSlider;
 
-  function moveIndicator() {
-    indicator.style.width = `${visibleTab.offsetWidth}px`;
-    indicator.style.height = `${visibleTab.offsetHeight}px`;
-    indicator.style.transform = `translate(${visibleTab.offsetLeft}px, ${visibleTab.offsetTop}px)`;
+  function slider(nav) {
+    const marker = nav.querySelector(".square-tab-indicator");
+    let target = nav.querySelector('[aria-current="page"]');
+    const move = () => {
+      marker.style.width = target.offsetWidth + "px";
+      marker.style.height = target.offsetHeight + "px";
+      marker.style.transform = `translate(${target.offsetLeft}px,${target.offsetTop}px)`;
+    };
+    move();
+    nav.classList.add("square-tabs-enhanced");
+    const resize = new ResizeObserver(move);
+    resize.observe(nav);
+    return {
+      select(link) {
+        if (link) { target = link; move(); }
+      },
+      disconnect: () => resize.disconnect(),
+    };
   }
 
-  moveIndicator();
-  tabs.classList.add("square-tabs-enhanced");
-  new ResizeObserver(moveIndicator).observe(tabs);
+  const sections = slider(tabs);
+  function attachSort() {
+    sortSlider?.disconnect();
+    const nav = content.querySelector("[data-square-slider]");
+    sortSlider = nav ? slider(nav) : null;
+  }
+  attachSort();
+
+  function selectedSort(url) {
+    const sort = url.searchParams.get("sort") || "latest";
+    return [...content.querySelectorAll("[data-square-slider] a")]
+      .find(link => new URL(link.href).searchParams.get("sort") === sort);
+  }
+
+  function updateForm(form, next) {
+    for (const field of form.querySelectorAll("input[name], select[name]")) {
+      const updated = next.elements.namedItem(field.name);
+      if (!updated) continue;
+      const value = updated.value;
+      if (field instanceof HTMLSelectElement) field.replaceChildren(...updated.children);
+      field.value = value;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  }
+
+  function render(page, url) {
+    const next = page.getElementById("square-tab-content");
+    const nextSearch = page.querySelector(".portal-search");
+    if (!next || !nextSearch || page.documentElement.dataset.appearanceAccount !==
+        document.documentElement.dataset.appearanceAccount) throw new Error("Square session changed");
+
+    const results = content.querySelector("#square-feed-results");
+    const nextResults = next.querySelector("#square-feed-results");
+    if (results && nextResults) {
+      results.replaceChildren(...nextResults.childNodes);
+      const currentLinks = content.querySelectorAll("[data-square-slider] a");
+      next.querySelectorAll("[data-square-slider] a").forEach((link, index) => {
+        currentLinks[index].href = link.getAttribute("href");
+        if (link.hasAttribute("aria-current")) currentLinks[index].setAttribute("aria-current", "page");
+        else currentLinks[index].removeAttribute("aria-current");
+      });
+      const filter = content.querySelector("[data-square-filter]");
+      const nextFilter = next.querySelector("[data-square-filter]");
+      updateForm(filter, nextFilter);
+      filter.querySelector("[data-square-reset]").href = nextFilter.querySelector("[data-square-reset]").getAttribute("href");
+      sortSlider.select(selectedSort(url));
+    } else {
+      const focused = content.contains(document.activeElement)
+        ? document.activeElement.closest("[data-square-local] a")?.getAttribute("href") : null;
+      content.replaceChildren(...next.childNodes);
+      attachSort();
+      if (focused) [...content.querySelectorAll("[data-square-local] a")]
+        .find(link => link.getAttribute("href") === focused)?.focus({preventScroll: true});
+    }
+    document.title = page.title;
+    updateForm(search, nextSearch);
+    links.forEach(link => {
+      if (link === identify(url)) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    });
+  }
 
   async function show(url, push) {
     const target = identify(url);
     if (!target) return;
     pending?.abort();
-    visibleTab = target;
-    moveIndicator();
+    sections.select(target);
+    if (url.pathname === feedRoot) sortSlider?.select(selectedSort(url));
     if (url.href === renderedUrl && url.href === location.href) return;
 
     const request = new AbortController();
     pending = request;
     content.setAttribute("aria-busy", "true");
     try {
-      const response = await fetch(url, { signal: request.signal, cache: "no-store" });
-      if (!response.ok || response.redirected) throw new Error("Square navigation requires a full page");
+      const response = await fetch(url, {signal: request.signal, cache: "no-store"});
+      if (!response.ok || response.redirected) throw new Error("Square requires a full page");
       const page = new DOMParser().parseFromString(await response.text(), "text/html");
-      const next = page.getElementById("square-tab-content");
-      const nextSearch = page.querySelector(".portal-search");
-      if (!next || !nextSearch ||
-          page.documentElement.dataset.appearanceAccount !== document.documentElement.dataset.appearanceAccount) {
-        throw new Error("Square page or session changed");
-      }
       if (request.signal.aborted) return;
-
-      const focusedLink = content.contains(document.activeElement)
-        ? document.activeElement.closest("[data-square-local] a") : null;
+      render(page, url);
       if (push) history.pushState(null, "", url);
-      content.replaceChildren(...next.childNodes);
-      if (focusedLink) {
-        [...content.querySelectorAll("[data-square-local] a")]
-          .find(link => link.href === focusedLink.href)?.focus({ preventScroll: true });
-      }
-      document.title = page.title;
-      for (const input of search.querySelectorAll("input[name]")) {
-        input.value = nextSearch.elements.namedItem(input.name).value;
-      }
-      for (const link of links) {
-        if (link === target) link.setAttribute("aria-current", "page");
-        else link.removeAttribute("aria-current");
-      }
       renderedUrl = location.href;
     } catch {
       if (!request.signal.aborted) {
@@ -77,12 +128,27 @@
   document.addEventListener("click", event => {
     if (event.defaultPrevented || event.button !== 0 ||
         event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest("[data-square-tabs] a, [data-square-local] a");
+    const link = event.target.closest("[data-square-tabs] a, [data-square-local] a, [data-square-reset]");
     if (!link || link.origin !== location.origin || link.target || link.hasAttribute("download")) return;
     const url = new URL(link.href);
     if (!identify(url) || url.hash) return;
+    if (link.closest("[data-square-slider]")) {
+      const fields = new FormData(content.querySelector("[data-square-filter]"));
+      fields.set("sort", url.searchParams.get("sort"));
+      url.search = new URLSearchParams(fields);
+    }
     event.preventDefault();
     void show(url, true);
+  });
+  document.addEventListener("submit", event => {
+    if (event.target !== search && !event.target.matches("[data-square-filter]")) return;
+    const url = new URL(event.target.action);
+    url.search = new URLSearchParams(new FormData(event.target));
+    event.preventDefault();
+    void show(url, true);
+  });
+  document.addEventListener("change", event => {
+    if (event.target.matches("[data-square-filter] select")) event.target.form.requestSubmit();
   });
   addEventListener("popstate", () => void show(new URL(location.href), false));
   addEventListener("pagehide", () => pending?.abort());

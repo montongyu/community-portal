@@ -6,14 +6,13 @@
   <div id="square-tab-content">
   <h1 class="sr-only">邻里广场</h1>
   <div class="square-toolbar">
-    <nav class="square-tabs" data-square-local aria-label="话题排序">
+    <nav class="square-tabs" data-square-slider data-square-local aria-label="话题排序">
+      <span class="square-tab-indicator" aria-hidden="true"></span>
       <a class="button" th:href="@{/resident/square(sort='latest',q=${q},category=${category},tag=${tag})}" th:aria-current="${sort == 'latest' ? 'page' : null}">最新</a>
       <a class="button" th:href="@{/resident/square(sort='popular',q=${q},category=${category},tag=${tag})}" th:aria-current="${sort == 'popular' ? 'page' : null}">热门</a>
       <a class="button" th:href="@{/resident/square(sort='related',q=${q},category=${category},tag=${tag})}" th:aria-current="${sort == 'related' ? 'page' : null}">相关</a>
     </nav>
-    <details class="square-filter-menu">
-      <summary class="button quiet">分类与标签</summary>
-      <form class="panel square-filters" method="get" th:action="@{/resident/square}">
+      <form class="square-inline-filters" data-square-filter method="get" th:action="@{/resident/square}">
         <input type="hidden" name="q" th:value="${q}">
         <input type="hidden" name="sort" th:value="${sort}">
         <label>分类
@@ -30,12 +29,12 @@
         </label>
         <div class="action-row">
           <button class="quiet" type="submit">筛选话题</button>
-          <a class="button quiet" th:if="${!q.empty || !category.empty || !tag.empty}" th:href="@{/resident/square(sort=${sort})}">清除筛选</a>
+          <a class="button quiet" data-square-reset th:href="@{/resident/square(sort=${sort})}">清除筛选</a>
         </div>
       </form>
-    </details>
     <span class="preview-badge">部分功能为界面预览</span>
   </div>
+  <div id="square-feed-results">
   <p class="filter-summary secondary" th:if="${!q.empty || !category.empty || !tag.empty}">
     <span th:if="${!q.empty}" th:text="|搜索：${q}|"></span>
     <span th:if="${!category.empty}" th:text="|分类：${category}|"></span>
@@ -57,6 +56,7 @@
       </a>
     </div>
   </article>
+  </div>
   </div>
 </main>
 </html>

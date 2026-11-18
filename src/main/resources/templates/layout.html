@@ -11,6 +11,7 @@
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js}"></script>
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
+  <script defer th:src="@{/assets/portal-choices.js}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
   <script th:if="${squareSection}" defer th:src="@{/assets/square-tabs.js}"></script>
 </head>
