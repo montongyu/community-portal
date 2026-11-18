@@ -358,6 +358,12 @@ public class IncidentCases {
     }
     String description = FormText.required(form.description(), "异常描述", 1000);
     StoredPhoto photo = attachment == null || attachment.isEmpty() ? null : images.save(attachment);
+    Long utilityAccount = null;
+    if (manual) {
+      utilityAccount = reminder.accountId();
+    } else if (issue != null) {
+      utilityAccount = issue.accountId();
+    }
     long id =
         jdbc.sql(
                 """
@@ -371,10 +377,7 @@ public class IncidentCases {
             .param("community", actor.communityId())
             .param("kind", source.name())
             .param("source", sourceId)
-            .param(
-                "account",
-                manual ? reminder.accountId() : issue == null ? null : issue.accountId(),
-                Types.BIGINT)
+            .param("account", utilityAccount, Types.BIGINT)
             .param("bill", issue == null ? null : issue.billId(), Types.BIGINT)
             .param("version", issue == null ? null : issue.versionNo(), Types.INTEGER)
             .param("context", manual ? null : business.failure(), Types.VARCHAR)

@@ -1,0 +1,295 @@
+{
+  "date": "2026-11-18",
+  "source": "b1c0086",
+  "upgradeBaseline": "8d1bbc1",
+  "schema": 20,
+  "fresh": {
+    "port": 18080,
+    "manifest": {
+      "pages": {
+        "/resident/repairs/1": [
+          "已验收",
+          "阶段5基线受理"
+        ],
+        "/resident/meals/orders/1": [
+          "就餐完成",
+          "南瓜鸡丝软饭",
+          "普通份 300 克"
+        ],
+        "/resident/meals/orders/2": [
+          "用户确认",
+          "南瓜鸡丝软饭",
+          "普通份 300 克",
+          "已送达"
+        ],
+        "/resident/pets/1": [
+          "已验收",
+          "阶段5原照护回执"
+        ],
+        "/resident/bills/1": [
+          "阶段5凭证核对确认",
+          "阶段5版本校验"
+        ],
+        "/resident/messages/1": [
+          "已读时间",
+          "账单到期提醒"
+        ]
+      },
+      "uploads": {
+        "/resident/repairs/1/photos/1": "823d054e1fc09b57946bbbdcf983e87eac40bd432c1a2c3b245010a10b570087",
+        "/resident/repairs/1/photos/2": "823d054e1fc09b57946bbbdcf983e87eac40bd432c1a2c3b245010a10b570087",
+        "/resident/pets/1/photo": "34d5b4208ff5821849ed35233ede0d8a75ddaddfd1be87fc22406712d9f8fa5f",
+        "/resident/bills/1/receipts/1": "2e4f641a0e1bbe0a6c2bb42f8ced95c7e903d351fa5de29e45ed8c14d2b2da03"
+      },
+      "family": [
+        "/resident/meals/orders/1",
+        "/resident/meals/orders/2",
+        "/resident/bills/1"
+      ],
+      "denied": [
+        "/partner/repairs/1"
+      ]
+    },
+    "incident": {
+      "repair": "/resident/repairs/11",
+      "incident": "/resident/incidents/8",
+      "reviewer": "stage5_reviewer_180808",
+      "attachment": "823d054e1fc09b57946bbbdcf983e87eac40bd432c1a2c3b245010a10b570087"
+    },
+    "familyAndFees": {
+      "household": "/resident/households/1",
+      "addedPet": "阶段5虚拟宠物181907",
+      "repair": "/resident/repairs/12",
+      "approvals": [
+        "/resident/repairs/12/quotes/4/decide",
+        "/resident/repairs/12/quotes/5/decide",
+        "/resident/repairs/12/quotes/6/decide"
+      ],
+      "date": "2026-11-26"
+    },
+    "scenarios": {
+      "manual-samples": {
+        "reminder": "/admin/utility-reminders/4",
+        "outage": "/admin/utility-reminders/5",
+        "known": "/admin/utility-reminders/6",
+        "message": "/resident/messages/153",
+        "family_msg": "/resident/messages/154",
+        "outage_message": "/resident/messages/157"
+      },
+      "meal-substitution-result": {
+        "a": "7",
+        "b": "8",
+        "p1": {
+          "staff": "/staff/restaurant/meals/orders/7/substitutions/3",
+          "resident": "/resident/meals/orders/7/substitutions/3",
+          "id": "3"
+        },
+        "p2": {
+          "staff": "/staff/restaurant/meals/orders/8/substitutions/4",
+          "resident": "/resident/meals/orders/8/substitutions/4",
+          "id": "4"
+        },
+        "message": "/resident/messages/20?filter=UNREAD",
+        "incident": "2",
+        "slot": "32",
+        "variant": "6",
+        "date": "2026-11-21"
+      },
+      "pet-replacement-result": {
+        "plan": "/resident/plans/1",
+        "task": "/resident/pets/2",
+        "neighbor": "/resident/pets/3",
+        "conflict": "/resident/pets/4",
+        "proposalId": "1",
+        "d": "2026-11-21",
+        "nextDay": "2026-11-28",
+        "calendar": "/resident/calendar?month=2026-11"
+      },
+      "phase5-cycle": {
+        "plan": "/resident/plans/2",
+        "failed": "8",
+        "a": "/resident/meals/orders/11",
+        "b": "/resident/meals/orders/12",
+        "moved": "/resident/meals/orders/15",
+        "dates": [
+          "2026-11-19",
+          "2026-11-20",
+          "2026-11-21",
+          "2026-11-22",
+          "2026-11-23",
+          "2026-11-24"
+        ]
+      },
+      "phase5-linkage": {
+        "repair": "/resident/repairs/5",
+        "cases": "/admin/incidents/9",
+        "reminder": "/admin/utility-reminders/7",
+        "calendar": {
+          "/resident/meals/orders/1": "2026-11-20",
+          "/resident/pets/1": "2026-11-21",
+          "/resident/repairs/5": "2026-11-27"
+        },
+        "billDue": "2026-12-18"
+      },
+      "reminder-samples": {
+        "home": "/resident/households/1",
+        "accounts": {
+          "main": "3",
+          "auto": "4"
+        },
+        "today": "2026-11-18",
+        "due": "2026-12-11",
+        "due_auto": "2026-11-21",
+        "early": "2026-12-08",
+        "main": "4",
+        "auto": "5",
+        "unknown": "6",
+        "auto_message": "102",
+        "first_message": "139",
+        "family_first": "141",
+        "new_message": "150",
+        "family_new_message": "151",
+        "corrected_due": "2026-12-18"
+      },
+      "repair-quality-result": {
+        "primary": "7",
+        "duplicate": "8",
+        "handoff": "9",
+        "blocked": "10",
+        "warning": "/admin/repair-partners/7/quality/2",
+        "low": "/admin/repair-partners/7/quality/1",
+        "originalPhoto": "/resident/repairs/8/photos/6",
+        "issue": "/admin/incidents/7",
+        "message": "/resident/messages/86?filter=UNREAD"
+      },
+      "v18-pet-result": {
+        "task": "/resident/pets/7",
+        "conflict": "/resident/pets/8",
+        "first": "/staff/carer/pets/7/reschedule/3",
+        "accepted": "/resident/pets/7/reschedule/4",
+        "incident": "3",
+        "ar": "/admin/incidents/3/pet-records",
+        "evidence": "/resident/pets/7/records/1/photo",
+        "day": "2026-11-24"
+      },
+      "v19-result": {
+        "late": "/resident/meals/orders/9",
+        "onTime": "/resident/meals/orders/10",
+        "noShow": "/resident/pets/9",
+        "arrived": "/resident/pets/10",
+        "changed": "/resident/pets/11",
+        "cancelled": "/resident/pets/12",
+        "repair": "/resident/repairs/5",
+        "quoteId": "2",
+        "mealCase": "/resident/incidents/4",
+        "petCase": "/resident/incidents/5",
+        "notices": {
+          "meal": "/resident/messages/28",
+          "pet": "/resident/messages/51",
+          "moved": "/resident/messages/65",
+          "cancelled": "/resident/messages/64",
+          "quote": "/resident/messages/66"
+        },
+        "day": "2026-11-27"
+      },
+      "v20-result": {
+        "repair": "/resident/repairs/6",
+        "handoffId": "4",
+        "grantId": "24",
+        "quoteMessage": "/resident/messages/85",
+        "bill": "/resident/bills/3",
+        "issueId": "2",
+        "ac": "/admin/incidents/6",
+        "rc": "/resident/incidents/6",
+        "receiptLink": "/resident/bills/3/receipts/3",
+        "source": "/resident/bills/3?sourceVersion=1#bill-issue-2"
+      }
+    }
+  },
+  "upgrade": {
+    "port": 18081,
+    "manifest": {
+      "pages": {
+        "/resident/repairs/1": [
+          "已验收",
+          "阶段5基线受理"
+        ],
+        "/resident/meals/orders/1": [
+          "就餐完成",
+          "南瓜鸡丝软饭",
+          "普通份 300 克"
+        ],
+        "/resident/meals/orders/2": [
+          "用户确认",
+          "南瓜鸡丝软饭",
+          "普通份 300 克",
+          "已送达"
+        ],
+        "/resident/pets/1": [
+          "已验收",
+          "阶段5原照护回执"
+        ],
+        "/resident/bills/1": [
+          "阶段5凭证核对确认",
+          "阶段5版本校验"
+        ],
+        "/resident/messages/1": [
+          "已读时间",
+          "账单到期提醒"
+        ]
+      },
+      "uploads": {
+        "/resident/repairs/1/photos/1": "823d054e1fc09b57946bbbdcf983e87eac40bd432c1a2c3b245010a10b570087",
+        "/resident/repairs/1/photos/2": "823d054e1fc09b57946bbbdcf983e87eac40bd432c1a2c3b245010a10b570087",
+        "/resident/pets/1/photo": "34d5b4208ff5821849ed35233ede0d8a75ddaddfd1be87fc22406712d9f8fa5f",
+        "/resident/bills/1/receipts/1": "2e4f641a0e1bbe0a6c2bb42f8ced95c7e903d351fa5de29e45ed8c14d2b2da03"
+      },
+      "family": [
+        "/resident/meals/orders/1",
+        "/resident/meals/orders/2",
+        "/resident/bills/1"
+      ],
+      "denied": [
+        "/partner/repairs/1"
+      ]
+    },
+    "incident": {
+      "repair": "/resident/repairs/3",
+      "incident": "/resident/incidents/2",
+      "reviewer": "stage5_reviewer_180805",
+      "attachment": "823d054e1fc09b57946bbbdcf983e87eac40bd432c1a2c3b245010a10b570087"
+    }
+  },
+  "chrome": {
+    "browser": "157.0.8103.79",
+    "url": "http://127.0.0.1:18080",
+    "viewport": [
+      1440,
+      390
+    ],
+    "reducedMotion": "Chrome context simulation",
+    "sections": [
+      "/resident/meals",
+      "/resident/pets",
+      "/resident/repairs",
+      "/resident/bills",
+      "/resident/calendar",
+      "/resident/plans"
+    ],
+    "squareRoutes": [
+      "/resident/square",
+      "/resident/square/topics/book-swap",
+      "/resident/square/mine",
+      "/resident/square/groups",
+      "/resident/square/wishlist"
+    ],
+    "keyboard": "Tab to service link, focus-visible, Enter navigation",
+    "hoverAndPress": "Chrome computed CSS for primary button, return, left navigation, square tab",
+    "bounds": {
+      "nav": 252,
+      "main": 724,
+      "right": 280,
+      "rightOfMain": true
+    }
+  }
+}
