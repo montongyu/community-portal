@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('广场举报', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin}">返回工作台</a></p>
+  <h1>广场举报</h1>
+  <section class="panel">
+    <p class="empty-state" th:if="${reports.empty}">本社区暂无举报。</p>
+    <ul class="record-list">
+      <li th:each="item : ${reports}">
+        <a th:href="@{/admin/square/reports/{id}(id=${item.id})}" th:text="|举报 #${item.id} · ${item.title}|"></a>
+        <span class="status" th:text="${item.resolvedAt == null ? '待处理' : '已处理'}"></span>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

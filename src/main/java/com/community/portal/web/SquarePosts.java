@@ -2,6 +2,7 @@ package com.community.portal.web;
 
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.Arrays;
 import java.util.List;
@@ -16,15 +17,16 @@ class SquarePosts {
   static final List<String> CATEGORIES = List.of("社区活动", "邻里交流", "邻里互助");
   private static final String SELECT =
       """
-      SELECT p.id, p.title, p.body, p.category, p.tags, p.status, p.created_at,
-             a.display_name AS author, reviewer.display_name AS reviewer,
-             r.reviewed_at, r.reason
+      SELECT p.id, p.author_id, p.latest_version, p.published_version, v.version,
+             v.title, v.body, v.category, v.tags, v.status, v.submitted_at AS created_at,
+             a.display_name AS author, reviewer.display_name AS reviewer, r.reviewed_at, r.reason
       FROM square_post p JOIN portal_account a ON a.id = p.author_id
-      LEFT JOIN square_post_review r ON r.post_id = p.id
+      JOIN square_post_version v ON v.post_id = p.id
+      LEFT JOIN square_post_review r ON r.post_id = p.id AND r.version = v.version
       LEFT JOIN portal_account reviewer ON reviewer.id = r.reviewer_id
       WHERE p.community_id = :community
       """;
-  private static final String ORDER = " ORDER BY p.created_at DESC, p.id DESC";
+  private static final String ORDER = " ORDER BY v.submitted_at DESC, p.id DESC";
   private final JdbcClient jdbc;
 
   SquarePosts(JdbcClient jdbc) {
@@ -33,6 +35,10 @@ class SquarePosts {
 
   public record Post(
       long id,
+      long authorId,
+      int latestVersion,
+      Integer publishedVersion,
+      int version,
       String title,
       String body,
       String category,
@@ -47,6 +53,10 @@ class SquarePosts {
       return "post-" + id;
     }
 
+    public boolean published() {
+      return publishedVersion != null && publishedVersion == version;
+    }
+
     public List<String> tagList() {
       return tags.isEmpty() ? List.of() : List.of(tags.split("、"));
     }
@@ -55,8 +65,8 @@ class SquarePosts {
   public enum Status {
     PENDING("待审核"),
     APPROVED("已通过"),
-    REJECTED("已驳回");
-
+    REJECTED("已驳回"),
+    SUPERSEDED("已替换");
     private final String label;
 
     Status(String label) {
@@ -70,80 +80,151 @@ class SquarePosts {
 
   List<Post> published(Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    return scoped(SELECT + " AND p.status = 'APPROVED'" + ORDER, actor).query(Post.class).list();
+    return scoped(SELECT + " AND v.version = p.published_version" + ORDER, actor)
+        .query(Post.class)
+        .list();
   }
 
   List<Post> mine(Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    return scoped(SELECT + " AND p.author_id = :author" + ORDER, actor)
+    return scoped(
+            SELECT + " AND p.author_id = :author AND v.version = p.latest_version" + ORDER, actor)
         .param("author", actor.accountId())
         .query(Post.class)
         .list();
   }
 
-  Post residentPost(long id, Actor actor) {
+  Post residentPost(long id, boolean draft, Actor actor) {
     actor.requireRole(Role.RESIDENT);
+    if (draft) return ownerPost(id, actor);
     return scoped(
-            SELECT + " AND p.id = :id AND (p.status = 'APPROVED' OR p.author_id = :author)", actor)
+            SELECT
+                + """
+        AND p.id = :id AND (v.version = p.published_version OR
+          (p.published_version IS NULL AND p.author_id = :author AND v.version = p.latest_version))
+        """,
+            actor)
         .param("id", id)
         .param("author", actor.accountId())
         .query(Post.class)
         .optional()
         .orElseThrow(SquarePosts::notFound);
+  }
+
+  Post ownerPost(long id, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return scoped(
+            SELECT + " AND p.id = :id AND p.author_id = :author AND v.version = p.latest_version",
+            actor)
+        .param("id", id)
+        .param("author", actor.accountId())
+        .query(Post.class)
+        .optional()
+        .orElseThrow(SquarePosts::notFound);
+  }
+
+  List<Post> history(long id, Actor actor) {
+    if (actor.role() == Role.RESIDENT) ownerPost(id, actor);
+    else reviewPost(id, null, actor);
+    return scoped(SELECT + " AND p.id = :id ORDER BY v.version DESC", actor)
+        .param("id", id)
+        .query(Post.class)
+        .list();
   }
 
   List<Post> reviewQueue(Actor actor) {
     actor.requireRole(Role.ADMIN);
     return scoped(
-            SELECT + " ORDER BY (p.status = 'PENDING') DESC, p.created_at DESC, p.id DESC", actor)
+            SELECT
+                + " AND v.version = p.latest_version ORDER BY (v.status = 'PENDING') DESC, v.submitted_at DESC, p.id DESC",
+            actor)
         .query(Post.class)
         .list();
   }
 
-  Post reviewPost(long id, Actor actor) {
+  Post reviewPost(long id, Integer version, Actor actor) {
     actor.requireRole(Role.ADMIN);
-    return scoped(SELECT + " AND p.id = :id", actor)
+    return scoped(
+            SELECT + " AND p.id = :id AND v.version = COALESCE(:version, p.latest_version)", actor)
         .param("id", id)
+        .param("version", version, Types.INTEGER)
         .query(Post.class)
         .optional()
         .orElseThrow(SquarePosts::notFound);
   }
 
-  long publish(String title, String body, String category, String tags, Actor actor) {
+  @Transactional
+  public long publish(String title, String body, String category, String tags, Actor actor) {
     actor.requireRole(Role.RESIDENT);
+    long id =
+        jdbc.sql(
+                """
+        INSERT INTO square_post (community_id, author_id) VALUES (:community, :author) RETURNING id
+        """)
+            .param("community", actor.communityId())
+            .param("author", actor.accountId())
+            .query(Long.class)
+            .single();
+    insertVersion(id, 1, title, body, category, tags);
+    return id;
+  }
+
+  @Transactional
+  public void revise(
+      long id, int version, String title, String body, String category, String tags, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    lock(id, actor, actor.accountId());
+    Post latest = ownerPost(id, actor);
+    if (latest.version() != version) throw changed();
+    insertVersion(id, version + 1, title, body, category, tags);
+    jdbc.sql(
+            """
+        UPDATE square_post_version SET status = 'SUPERSEDED'
+        WHERE post_id = :id AND version = :version AND status = 'PENDING'
+        """)
+        .param("id", id)
+        .param("version", version)
+        .update();
+    jdbc.sql("UPDATE square_post SET latest_version = :version WHERE id = :id")
+        .param("version", version + 1)
+        .param("id", id)
+        .update();
+  }
+
+  private void insertVersion(
+      long id, int version, String title, String body, String category, String tags) {
     if (!CATEGORIES.contains(category)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择有效分类。");
     }
-    String tagInput = FormText.optional(tags, "标签", 80);
     String tagList =
         String.join(
             "、",
-            Arrays.stream(tagInput.split("[、,，]"))
+            Arrays.stream(FormText.optional(tags, "标签", 80).split("[、,，]"))
                 .map(String::strip)
                 .filter(tag -> !tag.isEmpty())
                 .distinct()
                 .toList());
-    return jdbc.sql(
+    jdbc.sql(
             """
-        INSERT INTO square_post (community_id, author_id, title, body, category, tags)
-        VALUES (:community, :author, :title, :body, :category, :tags) RETURNING id
+        INSERT INTO square_post_version (post_id, version, title, body, category, tags)
+        VALUES (:id, :version, :title, :body, :category, :tags)
         """)
-        .param("community", actor.communityId())
-        .param("author", actor.accountId())
+        .param("id", id)
+        .param("version", version)
         .param("title", FormText.required(title, "标题", 100))
         .param("body", FormText.required(body, "正文", 1500))
         .param("category", category)
         .param("tags", tagList)
-        .query(Long.class)
-        .single();
+        .update();
   }
 
   @Transactional
-  public void review(long id, Status decision, String reason, Actor actor) {
-    Post post = reviewPost(id, actor);
-    if (post.status() != Status.PENDING) {
-      throw alreadyReviewed();
-    }
+  public void review(long id, Integer version, Status decision, String reason, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    lock(id, actor, null);
+    Post latest = reviewPost(id, null, actor);
+    if (version == null || latest.version() != version || latest.status() != Status.PENDING)
+      throw changed();
     if (decision != Status.APPROVED && decision != Status.REJECTED) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择通过或驳回。");
     }
@@ -151,40 +232,53 @@ class SquarePosts {
         decision == Status.REJECTED
             ? FormText.required(reason, "驳回原因", 500)
             : FormText.optional(reason, "审核说明", 500);
-    int updated =
-        scoped(
-                """
-        UPDATE square_post SET status = :decision
-        WHERE community_id = :community AND id = :id AND status = 'PENDING'
-        """,
-                actor)
-            .param("id", id)
-            .param("decision", decision.name())
-            .update();
-    if (updated != 1) {
-      throw alreadyReviewed();
-    }
+    jdbc.sql(
+            "UPDATE square_post_version SET status = :status WHERE post_id = :id AND version = :version")
+        .param("status", decision.name())
+        .param("id", id)
+        .param("version", version)
+        .update();
     jdbc.sql(
             """
-        INSERT INTO square_post_review (post_id, reviewer_id, decision, reason)
-        VALUES (:id, :reviewer, :decision, :reason)
+        INSERT INTO square_post_review (post_id, version, reviewer_id, decision, reason)
+        VALUES (:id, :version, :reviewer, :decision, :reason)
         """)
         .param("id", id)
+        .param("version", version)
         .param("reviewer", actor.accountId())
         .param("decision", decision.name())
         .param("reason", explanation)
         .update();
+    if (decision == Status.APPROVED)
+      jdbc.sql("UPDATE square_post SET published_version = :version WHERE id = :id")
+          .param("id", id)
+          .param("version", version)
+          .update();
+  }
+
+  private void lock(long id, Actor actor, Long author) {
+    scoped(
+            """
+        SELECT id FROM square_post WHERE id = :id AND community_id = :community
+          AND (:author IS NULL OR author_id = :author) FOR UPDATE
+        """,
+            actor)
+        .param("id", id)
+        .param("author", author, Types.BIGINT)
+        .query(Long.class)
+        .optional()
+        .orElseThrow(SquarePosts::notFound);
   }
 
   private JdbcClient.StatementSpec scoped(String sql, Actor actor) {
     return jdbc.sql(sql).param("community", actor.communityId());
   }
 
-  private static ResponseStatusException notFound() {
+  static ResponseStatusException notFound() {
     return new ResponseStatusException(HttpStatus.NOT_FOUND, "没有找到可查看的帖子。");
   }
 
-  private static ResponseStatusException alreadyReviewed() {
-    return new ResponseStatusException(HttpStatus.CONFLICT, "帖子已完成审核，请返回审核详情查看当前结果。");
+  private static ResponseStatusException changed() {
+    return new ResponseStatusException(HttpStatus.CONFLICT, "帖子已更新或完成审核，请返回详情查看当前版本。");
   }
 }

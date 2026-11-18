@@ -1,0 +1,239 @@
+package com.community.portal.web;
+
+import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
+import java.sql.Types;
+import java.time.OffsetDateTime;
+import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+class SquareActivity {
+  private static final String REPORTS =
+      """
+      SELECT g.id, g.post_id, g.version, g.reply_id, v.title, reply.body AS reply_body,
+             reporter.display_name AS reporter, g.evidence, g.created_at, g.resolution, g.resolved_at,
+             reviewer.display_name AS reviewer
+      FROM square_report g JOIN square_post p ON p.id = g.post_id
+      JOIN square_post_version v ON v.post_id = g.post_id AND v.version = g.version
+      LEFT JOIN square_reply reply ON reply.id = g.reply_id
+      JOIN portal_account reporter ON reporter.id = g.reporter_id
+      LEFT JOIN portal_account reviewer ON reviewer.id = g.reviewer_id
+      WHERE p.community_id = :community
+      """;
+  private final JdbcClient jdbc;
+
+  SquareActivity(JdbcClient jdbc) {
+    this.jdbc = jdbc;
+  }
+
+  public record Comment(
+      long id,
+      long postId,
+      long authorId,
+      Long parentId,
+      int depth,
+      String author,
+      String body,
+      OffsetDateTime createdAt,
+      boolean best) {}
+
+  record Vote(long postId, long voterId) {}
+
+  record Snapshot(List<Comment> comments, List<Vote> votes) {}
+
+  public record Report(
+      long id,
+      long postId,
+      int version,
+      Long replyId,
+      String title,
+      String replyBody,
+      String reporter,
+      String evidence,
+      OffsetDateTime createdAt,
+      String resolution,
+      OffsetDateTime resolvedAt,
+      String reviewer) {}
+
+  Snapshot snapshot(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    List<Comment> comments =
+        scoped(
+                """
+        SELECT r.id, r.post_id, r.author_id, r.parent_id, r.depth, a.display_name AS author,
+               r.body, r.created_at, COALESCE(b.reply_id = r.id, false) AS best
+        FROM square_reply r JOIN square_post p ON p.id = r.post_id
+        JOIN portal_account a ON a.id = r.author_id
+        LEFT JOIN square_best_answer b ON b.post_id = r.post_id
+        WHERE p.community_id = :community AND p.published_version IS NOT NULL
+        ORDER BY r.created_at, r.id
+        """,
+                actor)
+            .query(Comment.class)
+            .list();
+    List<Vote> votes =
+        scoped(
+                """
+        SELECT v.post_id, v.voter_id FROM square_vote v JOIN square_post p ON p.id = v.post_id
+        WHERE p.community_id = :community AND p.published_version IS NOT NULL
+        """,
+                actor)
+            .query(Vote.class)
+            .list();
+    return new Snapshot(comments, votes);
+  }
+
+  @Transactional
+  public long reply(long id, Long parentId, String body, Actor actor) {
+    requirePublic(id, actor);
+    int depth = parentId == null ? 0 : depth(id, parentId) + 1;
+    if (depth > 3) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "回复最多嵌套三层。");
+    return jdbc.sql(
+            """
+        INSERT INTO square_reply (post_id, author_id, parent_id, depth, body)
+        VALUES (:post, :author, :parent, :depth, :body) RETURNING id
+        """)
+        .param("post", id)
+        .param("author", actor.accountId())
+        .param("parent", parentId, Types.BIGINT)
+        .param("depth", depth)
+        .param("body", FormText.required(body, "回复正文", 1200))
+        .query(Long.class)
+        .single();
+  }
+
+  @Transactional
+  public void vote(long id, boolean support, Actor actor) {
+    requirePublic(id, actor);
+    if (support)
+      jdbc.sql(
+              """
+        INSERT INTO square_vote (post_id, voter_id) VALUES (:post, :actor) ON CONFLICT DO NOTHING
+        """)
+          .param("post", id)
+          .param("actor", actor.accountId())
+          .update();
+    else
+      jdbc.sql("DELETE FROM square_vote WHERE post_id = :post AND voter_id = :actor")
+          .param("post", id)
+          .param("actor", actor.accountId())
+          .update();
+  }
+
+  @Transactional
+  public void best(long id, Long replyId, Actor actor) {
+    requirePublic(id, actor);
+    scoped(
+            """
+        SELECT id FROM square_post WHERE id = :post AND community_id = :community AND author_id = :actor
+        """,
+            actor)
+        .param("post", id)
+        .param("actor", actor.accountId())
+        .query(Long.class)
+        .optional()
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "仅话题作者可以设置最佳答案。"));
+    if (replyId == null) {
+      jdbc.sql("DELETE FROM square_best_answer WHERE post_id = :post").param("post", id).update();
+      return;
+    }
+    depth(id, replyId);
+    jdbc.sql(
+            """
+        INSERT INTO square_best_answer (post_id, reply_id) VALUES (:post, :reply)
+        ON CONFLICT (post_id) DO UPDATE SET reply_id = EXCLUDED.reply_id
+        """)
+        .param("post", id)
+        .param("reply", replyId)
+        .update();
+  }
+
+  @Transactional
+  public void report(long id, int version, Long replyId, String evidence, Actor actor) {
+    int published = requirePublic(id, actor);
+    if (published != version)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "公开版本已更新，请刷新后提交举报。");
+    if (replyId != null) depth(id, replyId);
+    jdbc.sql(
+            """
+        INSERT INTO square_report (post_id, version, reply_id, reporter_id, evidence)
+        VALUES (:post, :version, :reply, :reporter, :evidence) ON CONFLICT DO NOTHING
+        """)
+        .param("post", id)
+        .param("version", version)
+        .param("reply", replyId, Types.BIGINT)
+        .param("reporter", actor.accountId())
+        .param("evidence", FormText.required(evidence, "证据说明", 1000))
+        .update();
+  }
+
+  List<Report> reports(Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return scoped(
+            REPORTS + " ORDER BY (g.resolved_at IS NULL) DESC, g.created_at DESC, g.id DESC", actor)
+        .query(Report.class)
+        .list();
+  }
+
+  Report reportDetail(long id, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return scoped(REPORTS + " AND g.id = :id", actor)
+        .param("id", id)
+        .query(Report.class)
+        .optional()
+        .orElseThrow(SquareActivity::reportMissing);
+  }
+
+  void resolve(long id, String result, Actor actor) {
+    reportDetail(id, actor);
+    int updated =
+        scoped(
+                """
+        UPDATE square_report g SET reviewer_id = :actor, resolution = :result, resolved_at = clock_timestamp()
+        FROM square_post p WHERE p.id = g.post_id AND p.community_id = :community
+          AND g.id = :id AND g.resolved_at IS NULL
+        """,
+                actor)
+            .param("id", id)
+            .param("actor", actor.accountId())
+            .param("result", FormText.required(result, "处理结果", 1000))
+            .update();
+    if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "举报已处理，请返回查看结果。");
+  }
+
+  private int requirePublic(long id, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return scoped(
+            """
+        SELECT published_version FROM square_post
+        WHERE id = :post AND community_id = :community AND published_version IS NOT NULL
+        """,
+            actor)
+        .param("post", id)
+        .query(Integer.class)
+        .optional()
+        .orElseThrow(SquarePosts::notFound);
+  }
+
+  private int depth(long post, long reply) {
+    return jdbc.sql("SELECT depth FROM square_reply WHERE post_id = :post AND id = :reply")
+        .param("post", post)
+        .param("reply", reply)
+        .query(Integer.class)
+        .optional()
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "没有找到本话题的回复。"));
+  }
+
+  private JdbcClient.StatementSpec scoped(String sql, Actor actor) {
+    return jdbc.sql(sql).param("community", actor.communityId());
+  }
+
+  private static ResponseStatusException reportMissing() {
+    return new ResponseStatusException(HttpStatus.NOT_FOUND, "没有找到可查看的举报。");
+  }
+}

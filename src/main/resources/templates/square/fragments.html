@@ -31,10 +31,20 @@
       <div class="reply-byline">
         <strong th:text="${item.author.name}"></strong>
         <time th:datetime="${item.date}" th:text="${item.date}"></time>
-        <span class="answer-badge" th:if="${item.best}">最佳答案 · 样例</span>
+      <span class="answer-badge" th:if="${item.best}" th:text="${item.recordId == null ? '最佳答案 · 样例' : '最佳答案'}"></span>
       </div>
       <p th:text="${item.body}"></p>
-      <button type="button" class="quiet reply-button" data-preview-action="回复功能待排期，本次未提交回复。">回复</button>
+      <button type="button" th:if="${item.recordId == null}" class="quiet reply-button" data-preview-action="样例话题仅预览，本次未提交回复。">回复</button>
+      <th:block th:if="${item.recordId != null}">
+        <th:block th:if="${item.depth < 3}">
+          <th:block th:replace="~{square/activity :: replyForm(${topic.post},${item.recordId},'回复此条')}"></th:block>
+        </th:block>
+        <th:block th:replace="~{square/activity :: reportForm(${topic.post},${item.recordId})}"></th:block>
+        <form th:if="${owner}" method="post" th:action="@{/resident/square/posts/{id}/best(id=${topic.post.id})}">
+          <input type="hidden" name="replyId" th:unless="${item.best}" th:value="${item.recordId}">
+          <button class="quiet" th:text="${item.best ? '取消最佳答案' : '设为最佳答案'}"></button>
+        </form>
+      </th:block>
     </div>
     <div class="reply-nesting" th:if="${!item.children.empty}">
       <th:block th:each="child : ${item.children}">
@@ -80,7 +90,7 @@
   </aside>
   <th:block th:fragment="extras">
     <section class="panel">
-      <h2>社区统计 <span class="preview-badge">含样例</span></h2>
+      <h2>社区统计</h2>
       <dl class="square-stats">
         <div><dt>话题</dt><dd th:text="${topicCount}"></dd></div>
         <div><dt>回复</dt><dd th:text="${replyCount}"></dd></div>
@@ -97,6 +107,7 @@
     </section>
     <section class="panel">
       <h2>最新回复</h2>
+      <p class="secondary" th:if="${recent.empty}">暂无有效回复。</p>
       <ul class="record-list">
         <li th:each="item : ${recent}">
           <a th:href="@{/resident/square/topics/{slug}(slug=${item.topic.slug})} + |#${item.reply.id}|"

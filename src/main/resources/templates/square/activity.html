@@ -1,0 +1,19 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <details th:fragment="replyForm(post,parent,label)">
+    <summary class="button quiet" th:text="${label}"></summary>
+    <form class="stack" method="post" th:action="@{/resident/square/posts/{id}/replies(id=${post.id})}">
+      <input type="hidden" name="parentId" th:if="${parent != null}" th:value="${parent}">
+      <label>回复正文<textarea name="body" maxlength="1200" required></textarea></label>
+      <button type="submit">提交回复</button>
+    </form>
+  </details>
+  <details th:fragment="reportForm(post,reply)">
+    <summary class="button quiet" th:text="${reply == null ? '举报帖子' : '举报回复'}"></summary>
+    <form class="stack" method="post" th:action="@{/resident/square/posts/{id}/report(id=${post.id})}">
+      <input type="hidden" name="version" th:value="${post.version}">
+      <input type="hidden" name="replyId" th:if="${reply != null}" th:value="${reply}">
+      <label>证据说明<textarea name="evidence" maxlength="1000" required></textarea></label>
+      <button type="submit">提交举报</button>
+    </form>
+  </details>
+</th:block>

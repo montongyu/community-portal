@@ -1,11 +1,15 @@
 package com.community.portal.web;
 
 import com.community.portal.identity.Actor;
+import com.community.portal.web.SquareActivity.Comment;
+import com.community.portal.web.SquareActivity.Snapshot;
 import com.community.portal.web.SquarePosts.Post;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -23,10 +27,12 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/resident/square")
 class SquareController {
   private final SquarePosts posts;
+  private final SquareActivity activity;
   private final ZoneId portalZone;
 
-  SquareController(SquarePosts posts, ZoneId portalZone) {
+  SquareController(SquarePosts posts, SquareActivity activity, ZoneId portalZone) {
     this.posts = posts;
+    this.activity = activity;
     this.portalZone = portalZone;
   }
 
@@ -122,7 +128,18 @@ class SquareController {
   public record Person(String name, String initial, String tone) {}
 
   public record Reply(
-      String id, Person author, String date, boolean best, String body, List<Reply> children) {
+      String id,
+      Person author,
+      String date,
+      boolean best,
+      String body,
+      List<Reply> children,
+      Long recordId,
+      int depth) {
+    Reply(String id, Person author, String date, boolean best, String body, List<Reply> children) {
+      this(id, author, date, best, body, children, null, 0);
+    }
+
     Stream<Reply> tree() {
       return Stream.concat(Stream.of(this), children.stream().flatMap(Reply::tree));
     }
@@ -223,19 +240,39 @@ class SquareController {
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String category,
       @RequestParam(required = false) String tag,
+      @RequestParam(defaultValue = "false") boolean draft,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
+    Snapshot snapshot = activity.snapshot(actor);
     Topic selected =
         slug.matches("post-[0-9]{1,19}")
-            ? live(posts.residentPost(postId(slug), actor))
+            ? live(posts.residentPost(postId(slug), draft, actor), snapshot)
             : find(slug);
-    List<Topic> available = available(actor);
+    List<Topic> available = available(actor, snapshot);
     rail(model, available);
     model.addAttribute("topic", selected);
+    model.addAttribute(
+        "timeline",
+        selected.replies().stream()
+            .flatMap(Reply::tree)
+            .sorted(Comparator.comparing(Reply::date))
+            .toList());
     model.addAttribute("sort", sort);
     model.addAttribute("q", q);
     model.addAttribute("category", category);
     model.addAttribute("tag", tag);
+    if (selected.post() != null) {
+      Post post = selected.post();
+      boolean owner = post.authorId() == actor.accountId();
+      model.addAttribute("owner", owner);
+      model.addAttribute(
+          "history",
+          owner && (draft || !post.published()) ? posts.history(post.id(), actor) : List.of());
+      model.addAttribute(
+          "voted",
+          snapshot.votes().stream()
+              .anyMatch(vote -> vote.postId() == post.id() && vote.voterId() == actor.accountId()));
+    }
     model.addAttribute(
         "related",
         available.stream()
@@ -255,10 +292,31 @@ class SquareController {
   }
 
   @GetMapping("/topics/{slug}/edit")
-  String editor(@PathVariable String slug, Model model) {
+  String editor(
+      @PathVariable String slug, @ModelAttribute("currentActor") Actor actor, Model model) {
+    if (slug.matches("post-[0-9]{1,19}")) {
+      model.addAttribute("draft", posts.ownerPost(postId(slug), actor));
+      return compose(model);
+    }
     model.addAttribute("topic", find(slug));
     model.addAttribute("categories", SquarePosts.CATEGORIES);
     return "square/editor";
+  }
+
+  @PostMapping("/topics/{slug}/edit")
+  String revise(
+      @PathVariable String slug,
+      @RequestParam int version,
+      @RequestParam String title,
+      @RequestParam String body,
+      @RequestParam String category,
+      @RequestParam(defaultValue = "") String tags,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    if (!slug.matches("post-[0-9]{1,19}")) throw SquarePosts.notFound();
+    posts.revise(postId(slug), version, title, body, category, tags, actor);
+    redirect.addFlashAttribute("posted", "已提交新版本，等待管理员审核");
+    return "redirect:/resident/square/mine";
   }
 
   @PostMapping("/new")
@@ -285,15 +343,55 @@ class SquareController {
           case "related", "replies" -> tab;
           default -> "posts";
         });
-    model.addAttribute("posts", posts.mine(actor));
-    model.addAttribute("sampleTopic", TOPICS.getFirst());
+    List<Post> mine = posts.mine(actor);
+    Snapshot snapshot = activity.snapshot(actor);
+    List<Topic> available = available(actor, snapshot);
+    Set<Long> ownPosts = mine.stream().map(Post::id).collect(Collectors.toSet());
+    Set<Long> ownReplies =
+        snapshot.comments().stream()
+            .filter(reply -> reply.authorId() == actor.accountId())
+            .map(Comment::id)
+            .collect(Collectors.toSet());
+    Set<Long> activityPosts =
+        snapshot.comments().stream()
+            .filter(reply -> ownReplies.contains(reply.id()))
+            .map(Comment::postId)
+            .collect(Collectors.toSet());
+    snapshot.votes().stream()
+        .filter(vote -> vote.voterId() == actor.accountId())
+        .forEach(vote -> activityPosts.add(vote.postId()));
+    Set<String> categories = mine.stream().map(Post::category).collect(Collectors.toSet());
+    available.stream()
+        .filter(topic -> topic.post() != null && activityPosts.contains(topic.post().id()))
+        .map(Topic::category)
+        .forEach(categories::add);
+    model.addAttribute("posts", mine);
+    model.addAttribute(
+        "myRelated",
+        available.stream()
+            .filter(
+                topic ->
+                    topic.post() != null
+                        && !ownPosts.contains(topic.post().id())
+                        && (activityPosts.contains(topic.post().id())
+                            || categories.contains(topic.category())))
+            .toList());
+    var published =
+        available.stream()
+            .filter(topic -> topic.post() != null)
+            .collect(Collectors.toMap(topic -> topic.post().id(), topic -> topic));
     model.addAttribute(
         "received",
-        TOPICS.getFirst().replies().stream()
-            .flatMap(Reply::tree)
-            .filter(reply -> !reply.author().equals(LIN))
+        snapshot.comments().reversed().stream()
+            .filter(
+                reply ->
+                    reply.authorId() != actor.accountId()
+                        && (ownPosts.contains(reply.postId())
+                            || ownReplies.contains(reply.parentId())))
+            .filter(reply -> published.containsKey(reply.postId()))
+            .map(reply -> new Recent(published.get(reply.postId()), reply(reply, List.of())))
             .toList());
-    rail(model, available(actor));
+    rail(model, available);
     return "square/mine";
   }
 
@@ -336,41 +434,92 @@ class SquareController {
     }
   }
 
-  private Topic live(Post post) {
+  private Topic live(Post post, Snapshot snapshot) {
     String text = post.body().replaceAll("\\s+", " ");
     int length = text.codePointCount(0, text.length());
     String excerpt =
         length <= 110 ? text : text.substring(0, text.offsetByCodePoints(0, 110)) + "…";
-    String name = post.author();
-    String initial = name.isEmpty() ? "邻" : name.substring(0, name.offsetByCodePoints(0, 1));
+    List<Comment> comments =
+        post.published()
+            ? snapshot.comments().stream().filter(comment -> comment.postId() == post.id()).toList()
+            : List.of();
+    var byParent =
+        comments.stream()
+            .collect(
+                Collectors.groupingBy(
+                    comment -> comment.parentId() == null ? 0L : comment.parentId()));
+    int votes =
+        post.published()
+            ? (int) snapshot.votes().stream().filter(vote -> vote.postId() == post.id()).count()
+            : 0;
     return new Topic(
         post.slug(),
         post.title(),
-        new Person(name, initial, "blue"),
+        person(post.author()),
         post.createdAt().atZoneSameInstant(portalZone).toLocalDate().toString(),
         post.category(),
         post.tagList(),
         false,
         true,
-        0,
+        votes,
         excerpt,
         post.body(),
-        List.of(),
+        replies(0L, byParent),
         post);
   }
 
   private List<Topic> available(Actor actor) {
-    return Stream.concat(posts.published(actor).stream().map(this::live), TOPICS.stream()).toList();
+    return available(actor, activity.snapshot(actor));
+  }
+
+  private List<Topic> available(Actor actor, Snapshot snapshot) {
+    return Stream.concat(
+            posts.published(actor).stream().map(post -> live(post, snapshot)), TOPICS.stream())
+        .toList();
+  }
+
+  private List<Reply> replies(long parent, java.util.Map<Long, List<Comment>> byParent) {
+    return byParent.getOrDefault(parent, List.of()).stream()
+        .map(comment -> reply(comment, replies(comment.id(), byParent)))
+        .toList();
+  }
+
+  private Reply reply(Comment comment, List<Reply> children) {
+    return new Reply(
+        "reply-" + comment.id(),
+        person(comment.author()),
+        comment
+            .createdAt()
+            .atZoneSameInstant(portalZone)
+            .toLocalDateTime()
+            .toString()
+            .replace('T', ' '),
+        comment.best(),
+        comment.body(),
+        children,
+        comment.id(),
+        comment.depth());
+  }
+
+  private static Person person(String name) {
+    return new Person(
+        name, name.isEmpty() ? "邻" : name.substring(0, name.offsetByCodePoints(0, 1)), "blue");
   }
 
   private static void rail(Model model, List<Topic> available) {
     model.addAttribute("categories", SquarePosts.CATEGORIES);
     model.addAttribute("topicCount", available.size());
-    model.addAttribute("replyCount", TOPICS.stream().mapToLong(Topic::replyCount).sum());
+    model.addAttribute(
+        "replyCount",
+        available.stream()
+            .filter(topic -> topic.post() != null)
+            .mapToLong(Topic::replyCount)
+            .sum());
     model.addAttribute("recommended", available.stream().limit(3).toList());
     model.addAttribute(
         "recent",
-        TOPICS.stream()
+        available.stream()
+            .filter(topic -> topic.post() != null)
             .flatMap(
                 topic ->
                     topic.replies().stream()

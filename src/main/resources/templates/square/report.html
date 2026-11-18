@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('举报详情', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/square/reports}">返回举报列表</a></p>
+  <h1 th:text="|举报 #${report.id}|"></h1>
+  <section class="panel">
+    <dl class="details">
+      <dt>帖子</dt><dd><a th:href="@{/admin/square/reviews/{id}(id=${report.postId},version=${report.version})}" th:text="${report.title}"></a></dd>
+      <dt th:if="${report.replyId != null}">被举报回复</dt><dd th:if="${report.replyId != null}" th:text="${report.replyBody}"></dd>
+      <dt>举报人</dt><dd th:text="${report.reporter}"></dd>
+      <dt>证据说明</dt><dd th:text="${report.evidence}"></dd>
+      <dt>登记时间</dt><dd th:text="${#temporals.format(report.createdAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm:ss')}"></dd>
+      <dt>状态</dt><dd th:text="${report.resolvedAt == null ? '待处理' : '已处理'}"></dd>
+    </dl>
+    <form class="stack" th:if="${report.resolvedAt == null}" method="post" th:action="@{/admin/square/reports/{id}(id=${report.id})}">
+      <label>处理结果<textarea name="result" maxlength="1000" required></textarea></label>
+      <button type="submit">记录处理</button>
+    </form>
+    <dl class="details" th:unless="${report.resolvedAt == null}">
+      <dt>处理人</dt><dd th:text="${report.reviewer}"></dd>
+      <dt>处理时间</dt><dd th:text="${#temporals.format(report.resolvedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm:ss')}"></dd>
+      <dt>处理结果</dt><dd th:text="${report.resolution}"></dd>
+    </dl>
+  </section>
+</main>
+</html>

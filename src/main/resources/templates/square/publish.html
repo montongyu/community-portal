@@ -1,22 +1,23 @@
 <!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('发布帖子', ~{::main})}">
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${draft == null ? '发布帖子' : '编辑帖子'}, ~{::main})}">
 <main>
   <p><a class="button quiet back-link" th:href="@{/resident/square}">返回话题列表</a></p>
-  <h1>发布帖子</h1>
+  <h1 th:text="${draft == null ? '发布帖子' : '编辑帖子'}"></h1>
   <section class="panel">
-    <p class="secondary">审核通过后，帖子将在本社区公开。</p>
-    <form class="stack" method="post" th:action="@{/resident/square/new}">
-      <label>标题<input name="title" maxlength="100" required></label>
+    <p class="secondary" th:text="${draft == null ? '审核通过后，帖子将在本社区公开。' : '新版本需重新审核，已有公开内容继续展示。'}"></p>
+    <form class="stack" method="post" th:action="@{${draft == null ? '/resident/square/new' : '/resident/square/topics/' + draft.slug() + '/edit'}}">
+      <input type="hidden" name="version" th:if="${draft != null}" th:value="${draft.version}">
+      <label>标题<input name="title" maxlength="100" th:value="${draft?.title}" required></label>
       <div class="form-grid">
         <label>分类
           <select name="category" required>
             <option value="">选择分类</option>
-            <option th:each="item : ${categories}" th:value="${item}" th:text="${item}"></option>
+            <option th:each="item : ${categories}" th:value="${item}" th:text="${item}" th:selected="${draft?.category == item}"></option>
           </select>
         </label>
-        <label>标签（可选）<input name="tags" maxlength="80" placeholder="例如：周末、读书"></label>
+        <label>标签（可选）<input name="tags" maxlength="80" th:value="${draft?.tags}" placeholder="例如：周末、读书"></label>
       </div>
-      <label>正文<textarea name="body" maxlength="1500" required></textarea></label>
+      <label>正文<textarea name="body" maxlength="1500" th:text="${draft?.body}" required></textarea></label>
       <button type="submit">提交审核</button>
     </form>
   </section>

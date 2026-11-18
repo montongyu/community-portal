@@ -6,18 +6,29 @@
   <section class="panel">
     <p class="secondary" th:text="|${post.author} · ${post.category} · ${#temporals.format(post.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
     <span class="status" th:text="${post.status.label()}"></span>
+    <span th:text="|第 ${post.version} 版|"></span>
     <p class="secondary" th:unless="${post.tags.empty}" th:text="${post.tags}"></p>
     <p class="square-body" th:text="${post.body}"></p>
   </section>
-  <section class="panel" th:if="${post.status.name() == 'PENDING'}">
+  <section class="panel" th:if="${post.status.name() == 'PENDING' && post.version == post.latestVersion}">
     <h2>审核操作</h2>
     <form class="stack" method="post" th:action="@{/admin/square/reviews/{id}(id=${post.id})}">
+      <input type="hidden" name="version" th:value="${post.version}">
       <label>审核说明（驳回必填）<textarea name="reason" maxlength="500"></textarea></label>
       <div class="action-row">
         <button type="submit" name="decision" value="APPROVED">通过</button>
         <button type="submit" class="quiet" name="decision" value="REJECTED">驳回</button>
       </div>
     </form>
+  </section>
+  <section class="panel">
+    <h2>帖子版本</h2>
+    <ul class="record-list">
+      <li th:each="entry : ${versions}">
+        <a th:href="@{/admin/square/reviews/{id}(id=${post.id},version=${entry.version})}" th:text="|第 ${entry.version} 版 · ${entry.title}|"></a>
+        <span class="status" th:text="${entry.status.label()}"></span>
+      </li>
+    </ul>
   </section>
   <section class="panel" th:if="${post.reviewedAt != null}">
     <h2>审核记录</h2>

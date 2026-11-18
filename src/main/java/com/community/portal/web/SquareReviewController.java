@@ -27,18 +27,24 @@ class SquareReviewController {
   }
 
   @GetMapping("/{id}")
-  String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("post", posts.reviewPost(id, actor));
+  String detail(
+      @PathVariable long id,
+      @RequestParam(required = false) Integer version,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    model.addAttribute("post", posts.reviewPost(id, version, actor));
+    model.addAttribute("versions", posts.history(id, actor));
     return "square/review";
   }
 
   @PostMapping("/{id}")
   String decide(
       @PathVariable long id,
+      @RequestParam(required = false) Integer version,
       @RequestParam Status decision,
       @RequestParam(required = false) String reason,
       @ModelAttribute("currentActor") Actor actor) {
-    posts.review(id, decision, reason, actor);
+    posts.review(id, version, decision, reason, actor);
     return "redirect:/admin/square/reviews/" + id;
   }
 }

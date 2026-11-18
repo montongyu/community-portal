@@ -7,6 +7,7 @@
     <span class="preview-badge" th:if="${topic.post == null}">样例话题</span>
     <a th:if="${topic.post != null}" class="button quiet" th:href="@{/resident/square/mine}">我的帖子</a>
   </div>
+  <p class="notice" role="status" th:if="${reportNotice}" th:text="${reportNotice}"></p>
   <section id="original" class="panel topic-card" data-preview-scope>
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date},${topic.pinned ? '置顶' : null})}"></div>
     <h1 th:text="${topic.title}"></h1>
@@ -15,22 +16,48 @@
        th:text="|驳回原因 · ${topic.post.reason}|"></p>
     <p class="square-body" th:text="${topic.body}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
-    <div class="topic-actions">
+    <div class="topic-actions" th:if="${topic.post == null}">
       <button type="button" class="quiet" data-preview-action="投票功能待排期，本次未计票。">
         <svg th:replace="~{portal-nav :: icon('heart')}"></svg><span th:text="|投票 · ${topic.votes}|"></span>
       </button>
       <a class="button quiet" href="#replies"><svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span></a>
-      <a class="button quiet" th:if="${topic.post == null}" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑预览</a>
+      <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑预览</a>
     </div>
+    <div class="topic-actions" th:if="${topic.post != null}">
+      <form th:if="${topic.post.published()}" method="post" th:action="@{/resident/square/posts/{id}/vote(id=${topic.post.id})}">
+        <button class="quiet" name="support" th:value="${!voted}" th:aria-pressed="${voted}" th:text="|${voted ? '撤回投票' : '投票'} · ${topic.votes}|"></button>
+      </form>
+      <a th:if="${owner}" class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑并重审</a>
+      <a th:if="${!topic.post.published() && topic.post.publishedVersion != null}" class="button quiet" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug})}">查看公开版本</a>
+    </div>
+    <th:block th:if="${topic.post != null && topic.post.published()}">
+      <th:block th:replace="~{square/activity :: reportForm(${topic.post},${null})}"></th:block>
+    </th:block>
     <p class="notice preview-message" role="status"></p>
   </section>
-  <section class="panel" id="replies" data-preview-scope>
+  <th:block th:if="${history != null && !history.empty}">
+    <section class="panel">
+      <h2>审核历史</h2>
+      <ul class="record-list">
+        <li th:each="entry : ${history}">
+          <strong th:text="|第 ${entry.version} 版 · ${entry.title}|"></strong>
+          <span class="status" th:text="${entry.status.label()}"></span>
+          <p th:if="${entry.reviewedAt != null}" th:text="|${entry.reviewer} · ${#temporals.format(entry.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm:ss')}|"></p>
+          <p th:if="${entry.reason != null && !entry.reason.empty}" th:text="${entry.reason}"></p>
+        </li>
+      </ul>
+    </section>
+  </th:block>
+  <section class="panel" id="replies" data-preview-scope th:if="${topic.post == null || topic.post.published()}">
     <div class="square-actions">
       <h2>回复 <span th:text="${topic.replyCount()}"></span></h2>
-      <div class="topic-actions"><button type="button" class="quiet" data-preview-action="回复功能待排期，本次未提交回复。">写回复</button></div>
+      <div class="topic-actions" th:if="${topic.post == null}"><button type="button" class="quiet" data-preview-action="样例话题仅预览，本次未提交回复。">写回复</button></div>
     </div>
     <p class="notice preview-message" role="status"></p>
-    <p class="secondary" th:if="${topic.replies.empty}">这个样例暂时没有回复。</p>
+    <p class="secondary" th:if="${topic.replies.empty}">暂时没有回复。</p>
+    <th:block th:if="${topic.post != null}">
+      <th:block th:replace="~{square/activity :: replyForm(${topic.post},${null},'写回复')}"></th:block>
+    </th:block>
     <th:block th:each="item : ${topic.replies}">
       <th:block th:replace="~{square/fragments :: reply(${item})}"></th:block>
     </th:block>
@@ -43,7 +70,7 @@
     <h2>话题时间线</h2>
     <nav class="timeline-links" aria-label="跳到话题位置">
       <a href="#original" th:text="|${topic.date} · 话题发布|"></a>
-      <a th:each="item : ${topic.replies}" th:href="|#${item.id}|" th:text="|${item.date} · ${item.author.name}回复|"></a>
+      <a th:each="item : ${timeline}" th:href="|#${item.id}|" th:text="|${item.date} · ${item.author.name}回复|"></a>
     </nav>
   </section>
   <section class="panel">

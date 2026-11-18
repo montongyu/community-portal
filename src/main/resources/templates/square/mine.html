@@ -18,27 +18,30 @@
     <p class="empty-state" th:if="${posts.empty}">你还没有发布帖子。</p>
     <ul class="record-list" th:unless="${posts.empty}">
       <li th:each="post : ${posts}">
-        <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${post.slug()})}" th:text="${post.title}"></a>
+        <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${post.slug()},draft=true)}" th:text="${post.title}"></a>
         <span class="status" th:text="${post.status.label()}"></span>
+        <small th:text="|第 ${post.version} 版|"></small>
+        <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${post.slug()})}">编辑并重审</a>
         <p class="secondary" th:if="${post.status.name() == 'REJECTED'}" th:text="|驳回原因 · ${post.reason}|"></p>
       </li>
     </ul>
   </section>
   <section class="panel" th:if="${tab == 'related'}">
     <h2>相关话题</h2>
+    <p th:if="${myRelated.empty}" class="empty-state">暂无相关话题。</p>
     <ul class="record-list">
-      <li th:each="item : ${recommended}">
+      <li th:each="item : ${myRelated}">
         <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
       </li>
     </ul>
   </section>
   <section class="panel" th:if="${tab == 'replies'}">
     <h2>收到的回复</h2>
-    <p class="secondary">以下为样例回复。</p>
+    <p th:if="${received.empty}" class="empty-state">暂无收到的回复。</p>
     <ul class="record-list">
       <li th:each="item : ${received}">
-        <a th:href="@{/resident/square/topics/{slug}(slug=${sampleTopic.slug})} + |#${item.id}|" th:text="|${item.author.name} · ${item.date}|"></a>
-        <p th:text="${item.body}"></p>
+        <a th:href="@{/resident/square/topics/{slug}(slug=${item.topic.slug})} + |#${item.reply.id}|" th:text="|${item.reply.author.name} · ${item.topic.title}|"></a>
+        <p th:text="${item.reply.body}"></p>
       </li>
     </ul>
   </section>
