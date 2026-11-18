@@ -16,17 +16,22 @@
       <svg th:replace="~{portal-nav :: icon('plus')}"></svg>发布帖子
     </a>
   </div>
-  <div th:fragment="byline(person,date,marker)" class="topic-meta">
-    <span class="sample-avatar" aria-hidden="true" th:data-tone="${person.tone}" th:text="${person.initial}"></span>
+  <div th:fragment="byline(person,date)" class="topic-meta">
+    <th:block th:replace="~{square/fragments :: personAvatar(${person})}"></th:block>
     <span><strong th:text="${person.name}"></strong><time th:datetime="${date}" th:text="${date}"></time></span>
-    <span class="preview-badge" th:if="${marker != null}" th:text="${marker}"></span>
   </div>
+  <th:block th:fragment="personAvatar(person)">
+    <span th:if="${person.accountId == null}" class="sample-avatar" aria-hidden="true" th:data-tone="${person.tone}" th:text="${person.initial}"></span>
+    <th:block th:if="${person.accountId != null}">
+      <span th:replace="~{appearance :: face(${person.avatar},${person.initial},${person.accountId})}"></span>
+    </th:block>
+  </th:block>
   <div th:fragment="tags(topic)" class="topic-tags">
     <a class="button topic-tag" th:href="@{/resident/square(category=${topic.category})}" th:text="${topic.category}"></a>
     <a class="button topic-tag" th:each="item : ${topic.tags}" th:href="@{/resident/square(tag=${item})}" th:text="|#${item}|"></a>
   </div>
   <article th:fragment="reply(item)" class="topic-reply" th:id="${item.id}">
-    <span class="sample-avatar" aria-hidden="true" th:data-tone="${item.author.tone}" th:text="${item.author.initial}"></span>
+    <th:block th:replace="~{square/fragments :: personAvatar(${item.author})}"></th:block>
     <div class="reply-content">
       <div class="reply-byline">
         <strong th:text="${item.author.name}"></strong>
@@ -41,6 +46,7 @@
         </th:block>
         <th:block th:replace="~{square/activity :: reportForm(${topic.post},${item.recordId})}"></th:block>
         <form th:if="${owner}" method="post" th:action="@{/resident/square/posts/{id}/best(id=${topic.post.id})}">
+          <th:block th:replace="~{square/activity :: filters}"></th:block>
           <input type="hidden" name="replyId" th:unless="${item.best}" th:value="${item.recordId}">
           <button class="quiet" th:text="${item.best ? '取消最佳答案' : '设为最佳答案'}"></button>
         </form>
@@ -63,14 +69,14 @@
       <span class="identity-badge" th:text="${currentActor.role.identityName}"></span>
     </div>
   </section>
-  <section th:fragment="ranking" class="panel">
+  <section th:fragment="ranking" class="panel" data-square-ranking>
     <h2>邻里排行榜</h2>
     <p class="secondary" th:text="|课程演示 · 近 ${rankingDays} 天|"></p>
     <p th:if="${rankings.empty}" class="empty-state">暂无有效互动。</p>
     <ol class="ranking-podium">
       <li th:each="entry, rank : ${rankings}" th:if="${rank.index < 3}" th:classappend="|rank-${rank.count}|">
         <span class="ranking-emblem">
-          <span class="sample-avatar" aria-hidden="true" th:data-tone="${entry.person.tone}" th:text="${entry.person.initial}"></span>
+          <th:block th:replace="~{square/fragments :: personAvatar(${entry.person})}"></th:block>
           <span class="rank-number" th:text="${rank.count}"></span>
         </span>
         <strong th:text="${entry.person.name}"></strong>
@@ -79,7 +85,7 @@
     </ol>
     <ol class="ranking-list" start="4" th:if="${rankings.size() > 3}">
       <li th:each="entry, rank : ${rankings}" th:if="${rank.index >= 3}">
-        <span class="sample-avatar" aria-hidden="true" th:data-tone="${entry.person.tone}" th:text="${entry.person.initial}"></span>
+        <th:block th:replace="~{square/fragments :: personAvatar(${entry.person})}"></th:block>
         <strong th:text="${entry.person.name}"></strong>
         <span class="secondary" th:text="|${entry.points} 分|"></span>
       </li>

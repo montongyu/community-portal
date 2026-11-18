@@ -17,10 +17,12 @@ class SquarePosts {
   static final List<String> CATEGORIES = List.of("社区活动", "邻里交流", "邻里互助");
   private static final String SELECT =
       """
-      SELECT p.id, p.author_id, p.latest_version, p.published_version, v.version,
+      SELECT p.id, p.author_id, p.latest_version, p.published_version, v.version, p.demo_key,
              v.title, v.body, v.category, v.tags, v.status, v.submitted_at AS created_at,
-             a.display_name AS author, reviewer.display_name AS reviewer, r.reviewed_at, r.reason
+             a.display_name AS author, COALESCE('upload-' || av.storage_key, a.avatar_id) AS avatar,
+             reviewer.display_name AS reviewer, r.reviewed_at, r.reason
       FROM square_post p JOIN portal_account a ON a.id = p.author_id
+      LEFT JOIN account_avatar_image av ON av.account_id = a.id AND a.account_status = 'ENABLED'
       JOIN square_post_version v ON v.post_id = p.id
       LEFT JOIN square_post_review r ON r.post_id = p.id AND r.version = v.version
       LEFT JOIN portal_account reviewer ON reviewer.id = r.reviewer_id
@@ -39,6 +41,7 @@ class SquarePosts {
       int latestVersion,
       Integer publishedVersion,
       int version,
+      String demoKey,
       String title,
       String body,
       String category,
@@ -46,6 +49,7 @@ class SquarePosts {
       Status status,
       OffsetDateTime createdAt,
       String author,
+      String avatar,
       String reviewer,
       OffsetDateTime reviewedAt,
       String reason) {
@@ -60,6 +64,20 @@ class SquarePosts {
     public List<String> tagList() {
       return tags.isEmpty() ? List.of() : List.of(tags.split("、"));
     }
+  }
+
+  long demoId(String key, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return scoped(
+            """
+        SELECT id FROM square_post WHERE community_id = :community
+          AND demo_key = :demo AND published_version IS NOT NULL
+        """,
+            actor)
+        .param("demo", key)
+        .query(Long.class)
+        .optional()
+        .orElseThrow(SquarePosts::notFound);
   }
 
   public enum Status {

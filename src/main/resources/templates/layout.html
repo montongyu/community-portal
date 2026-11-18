@@ -14,6 +14,8 @@
   <script defer th:src="@{/assets/portal-choices.js}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
   <script th:if="${squareSection}" defer th:src="@{/assets/square-tabs.js}"></script>
+  <script th:if="${squareSection || (portalPath != null && #strings.startsWith(portalPath,'/resident/square/topics/'))}"
+          th:src="@{/assets/square-interactions.js}"></script>
 </head>
 <body>
   <a class="skip-link" href="#portal-content">跳到主要内容</a>

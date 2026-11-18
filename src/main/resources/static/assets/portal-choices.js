@@ -28,6 +28,8 @@
     const panel = document.createElement("div");
     const feedback = document.createElement("span");
     const trigger = button("", () => current === control ? close(true) : open(control), "button quiet portal-choice-trigger");
+    const triggerLabel = document.createElement("span");
+    trigger.append(triggerLabel);
     panel.className = "portal-choice-panel";
     panel.id = "portal-choice-" + ++serial;
     panel.popover = "manual";
@@ -49,7 +51,7 @@
     function sync() {
       const display = isSelect ? (field.selectedOptions[0]?.textContent.trim() || "请选择") :
         (field.value.replace("T", " ") || {date:"选择日期", month:"选择月份", time:"选择时间", "datetime-local":"选择日期和时间"}[field.type]);
-      trigger.textContent = display;
+      triggerLabel.textContent = display;
       trigger.setAttribute("aria-label", label + "：" + display);
       trigger.disabled = field.matches(":disabled");
       trigger.setAttribute("aria-invalid", String(!feedback.hidden && !field.validity.valid));

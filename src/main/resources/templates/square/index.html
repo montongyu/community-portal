@@ -5,7 +5,7 @@
   <th:block th:replace="~{square/fragments :: sections}"></th:block>
   <div id="square-tab-content">
   <h1 class="sr-only">邻里广场</h1>
-  <div class="square-toolbar">
+  <div class="square-toolbar feed-tools">
     <nav class="square-tabs" data-square-slider data-square-local aria-label="话题排序">
       <span class="square-tab-indicator" aria-hidden="true"></span>
       <a class="button" th:href="@{/resident/square(sort='latest',q=${q},category=${category},tag=${tag})}" th:aria-current="${sort == 'latest' ? 'page' : null}">最新</a>
@@ -15,6 +15,7 @@
       <form class="square-inline-filters" data-square-filter method="get" th:action="@{/resident/square}">
         <input type="hidden" name="q" th:value="${q}">
         <input type="hidden" name="sort" th:value="${sort}">
+        <div class="square-filter-fields">
         <label>分类
           <select name="category">
             <option value="">全部分类</option>
@@ -27,7 +28,8 @@
             <option th:each="item : ${tags}" th:value="${item}" th:text="${item}" th:selected="${item == tag}"></option>
           </select>
         </label>
-        <div class="action-row">
+        </div>
+        <div class="square-filter-actions">
           <button class="quiet" type="submit">筛选话题</button>
           <a class="button quiet" data-square-reset th:href="@{/resident/square(sort=${sort})}">清除筛选</a>
         </div>
@@ -42,16 +44,19 @@
   </p>
   <span class="sr-only" th:unless="${!q.empty || !category.empty || !tag.empty}" th:text="|${topics.size()} 个话题|"></span>
   <p class="panel empty-state" th:if="${topics.empty}">没有符合条件的话题。</p>
-  <article class="panel topic-card" th:each="topic : ${topics}">
-    <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date},${topic.pinned ? '置顶' : null})}"></div>
-    <h2><a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}" th:text="${topic.title}"></a></h2>
-    <span class="preview-badge" th:if="${topic.post == null}">样例话题</span>
+  <article class="panel topic-card" th:each="topic : ${topics}" th:attr="data-topic-card=${topic.slug}">
+    <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date})}"></div>
+    <h2><a class="topic-title-link" data-square-open th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}" th:text="${topic.title}"></a></h2>
+    <span class="preview-badge" th:if="${topic.post == null || topic.post.demoKey != null}">样例话题</span>
     <p class="topic-excerpt" th:text="${topic.excerpt}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions">
-      <span class="status" th:if="${sort == 'popular' && topic.post != null}" th:text="|热度 ${topic.heat()}|"></span>
-      <span class="topic-metric"><svg th:replace="~{portal-nav :: icon('heart')}"></svg><span th:text="|${topic.votes} 票|"></span></span>
-      <a class="button quiet" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})} + '#replies'">
+      <span class="status" th:if="${sort == 'popular' && topic.post != null}" data-square-heat
+            th:attr="data-reply-count=${topic.replyCount()}" th:text="|热度 ${topic.heat()}|"></span>
+      <th:block th:if="${topic.post != null}">
+        <th:block th:replace="~{square/activity :: likeForm(${topic},true)}"></th:block>
+      </th:block>
+      <a class="button quiet" data-square-open th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}">
         <svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span>
       </a>
     </div>

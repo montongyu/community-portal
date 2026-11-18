@@ -5,6 +5,7 @@ import com.community.portal.identity.Role;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -39,13 +40,14 @@ class SquareActivity {
       Long parentId,
       int depth,
       String author,
+      String avatar,
       String body,
       OffsetDateTime createdAt,
       boolean best) {}
 
   record Vote(long postId, long voterId) {}
 
-  record Score(String name, int points) {}
+  record Score(long accountId, String name, String avatar, int points) {}
 
   List<Score> ranking(Actor actor) {
     actor.requireRole(Role.RESIDENT);
@@ -62,9 +64,11 @@ class SquareActivity {
           WHERE p.community_id = :community AND p.published_version IS NOT NULL
             AND r.created_at >= now() - :days * interval '1 day'
         )
-        SELECT a.display_name AS name, sum(e.points)::integer AS points
+        SELECT a.id AS account_id, a.display_name AS name,
+          COALESCE('upload-' || av.storage_key, a.avatar_id) AS avatar, sum(e.points)::integer AS points
         FROM events e JOIN portal_account a ON a.id = e.account
-        GROUP BY a.id, a.display_name ORDER BY points DESC, a.id LIMIT 10
+        LEFT JOIN account_avatar_image av ON av.account_id = a.id AND a.account_status = 'ENABLED'
+        GROUP BY a.id, a.display_name, a.avatar_id, av.storage_key ORDER BY points DESC, a.id LIMIT 10
         """,
             actor)
         .param("days", COURSE_RANKING_DAYS)
@@ -72,7 +76,9 @@ class SquareActivity {
         .list();
   }
 
-  record Snapshot(List<Comment> comments, List<Vote> votes) {}
+  record Snapshot(long viewerId, List<Comment> comments, List<Vote> votes) {}
+
+  record Engagement(boolean liked, long count) {}
 
   public record Report(
       long id,
@@ -94,9 +100,11 @@ class SquareActivity {
         scoped(
                 """
         SELECT r.id, r.post_id, r.author_id, r.parent_id, r.depth, a.display_name AS author,
+               COALESCE('upload-' || av.storage_key, a.avatar_id) AS avatar,
                r.body, r.created_at, COALESCE(b.reply_id = r.id, false) AS best
         FROM square_reply r JOIN square_post p ON p.id = r.post_id
         JOIN portal_account a ON a.id = r.author_id
+        LEFT JOIN account_avatar_image av ON av.account_id = a.id AND a.account_status = 'ENABLED'
         LEFT JOIN square_best_answer b ON b.post_id = r.post_id
         WHERE p.community_id = :community AND p.published_version IS NOT NULL
         ORDER BY r.created_at, r.id
@@ -113,30 +121,54 @@ class SquareActivity {
                 actor)
             .query(Vote.class)
             .list();
-    return new Snapshot(comments, votes);
+    return new Snapshot(actor.accountId(), comments, votes);
   }
 
   @Transactional
-  public long reply(long id, Long parentId, String body, Actor actor) {
+  public long reply(long id, Long parentId, String body, UUID key, Actor actor) {
     requirePublic(id, actor);
     int depth = parentId == null ? 0 : depth(id, parentId) + 1;
     if (depth > 3) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "回复最多嵌套三层。");
-    return jdbc.sql(
-            """
-        INSERT INTO square_reply (post_id, author_id, parent_id, depth, body)
-        VALUES (:post, :author, :parent, :depth, :body) RETURNING id
+    return replyKey(
+            jdbc.sql(
+                    """
+        INSERT INTO square_reply (post_id, author_id, parent_id, depth, body, submission_key)
+        VALUES (:post, :author, :parent, :depth, :body, :key) ON CONFLICT DO NOTHING RETURNING id
         """)
-        .param("post", id)
-        .param("author", actor.accountId())
-        .param("parent", parentId, Types.BIGINT)
-        .param("depth", depth)
-        .param("body", FormText.required(body, "回复正文", 1200))
+                .param("depth", depth)
+                .param("body", FormText.required(body, "回复正文", 1200)),
+            id,
+            parentId,
+            key,
+            actor)
         .query(Long.class)
-        .single();
+        .optional()
+        .orElseGet(
+            () ->
+                replyKey(
+                        jdbc.sql(
+                            """
+            SELECT id FROM square_reply WHERE post_id = :post AND author_id = :author
+              AND parent_id IS NOT DISTINCT FROM :parent AND submission_key = :key
+            """),
+                        id,
+                        parentId,
+                        key,
+                        actor)
+                    .query(Long.class)
+                    .single());
+  }
+
+  private JdbcClient.StatementSpec replyKey(
+      JdbcClient.StatementSpec sql, long id, Long parent, UUID key, Actor actor) {
+    return sql.param("post", id)
+        .param("author", actor.accountId())
+        .param("parent", parent, Types.BIGINT)
+        .param("key", key);
   }
 
   @Transactional
-  public void vote(long id, boolean support, Actor actor) {
+  public Engagement vote(long id, boolean support, Actor actor) {
     requirePublic(id, actor);
     if (support)
       jdbc.sql(
@@ -151,6 +183,15 @@ class SquareActivity {
           .param("post", id)
           .param("actor", actor.accountId())
           .update();
+    return jdbc.sql(
+            """
+        SELECT COALESCE(bool_or(voter_id = :actor), false) AS liked, count(*) AS count
+        FROM square_vote WHERE post_id = :post
+        """)
+        .param("post", id)
+        .param("actor", actor.accountId())
+        .query(Engagement.class)
+        .single();
   }
 
   @Transactional

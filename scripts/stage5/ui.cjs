@@ -80,7 +80,7 @@ async function run() {
 
     const pages = [
       ["/resident/square", "样例话题"],
-      ["/resident/square/topics/book-swap", "最佳答案"],
+      ["/resident/square/topics/book-swap", "周六旧书交换"],
       ["/resident/square/mine", "我的社区"],
       ["/resident/square/groups", "本社区群组"],
       ["/resident/square/wishlist", "提交建议"]
@@ -90,8 +90,9 @@ async function run() {
       assert.match(await desktop.locator("main").innerText(), new RegExp(text));
     }
     await open(desktop, "/resident/square/topics/book-swap");
-    await desktop.locator('button[data-preview-action]').first().click();
-    assert.match(await desktop.locator(".preview-message").first().innerText(), /未计票/);
+    assert.match(new URL(desktop.url()).pathname, /\/topics\/post-\d+$/);
+    assert.equal(await desktop.locator("[data-square-like] button[aria-pressed]").count(), 1);
+    assert.equal(await desktop.locator("[data-square-reply]").count() > 0, true);
     await open(desktop, "/resident/square");
     const bounds = await desktop.evaluate(() => {
       const nav = document.querySelector("details.resident-menu").getBoundingClientRect();

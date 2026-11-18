@@ -93,13 +93,13 @@
     });
   }
 
-  async function show(url, push) {
+  async function show(url, push, refresh = false) {
     const target = identify(url);
     if (!target) return;
     pending?.abort();
     sections.select(target);
     if (url.pathname === feedRoot) sortSlider?.select(selectedSort(url));
-    if (url.href === renderedUrl && url.href === location.href) return;
+    if (!refresh && url.href === renderedUrl && url.href === location.href) return;
 
     const request = new AbortController();
     pending = request;
@@ -110,10 +110,15 @@
       const page = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request.signal.aborted) return;
       render(page, url);
+      if (refresh) {
+        const ranking = page.querySelector("[data-square-ranking]");
+        if (ranking) document.querySelector("[data-square-ranking]")?.replaceWith(ranking);
+      }
       if (push) history.pushState(null, "", url);
       renderedUrl = location.href;
+      return true;
     } catch {
-      if (!request.signal.aborted) {
+      if (!request.signal.aborted && !refresh) {
         if (push) location.assign(url);
         else location.reload();
       }
@@ -151,6 +156,11 @@
     if (event.target.matches("[data-square-filter] select")) event.target.form.requestSubmit();
   });
   addEventListener("popstate", () => void show(new URL(location.href), false));
+  document.addEventListener("square:refresh", async event => {
+    if (await show(new URL(location.href), false, true)) {
+      document.dispatchEvent(new CustomEvent("square:refreshed", {detail: event.detail}));
+    }
+  });
   addEventListener("pagehide", () => pending?.abort());
   window.navigation?.addEventListener("navigate", event => {
     if (!event.destination.sameDocument) pending?.abort();

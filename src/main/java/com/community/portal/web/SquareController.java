@@ -4,11 +4,13 @@ import com.community.portal.identity.Actor;
 import com.community.portal.web.SquareActivity.Comment;
 import com.community.portal.web.SquareActivity.Snapshot;
 import com.community.portal.web.SquarePosts.Post;
+import jakarta.servlet.http.HttpServletRequest;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.http.HttpStatus;
@@ -47,48 +49,12 @@ class SquareController {
   private static final List<Topic> TOPICS =
       List.of(
           new Topic(
-              "book-swap",
-              "周六旧书交换，欢迎带一本喜欢的书来",
-              LIN,
-              "2026-11-16",
-              "社区活动",
-              List.of("旧书交换", "周末"),
-              true,
-              true,
-              32,
-              "活动室准备了一张交换桌。带一本书，留一张推荐卡，也可以坐下来聊聊读过的故事。",
-              "本周六下午，样例社区的活动室将摆一张旧书交换桌。带一本适合分享的书，在推荐卡上写下你喜欢它的理由。\n\n"
-                  + "儿童读物和成人读物分桌摆放。没有书可交换，也欢迎来读一读、聊一聊。这样的摆放方式是否方便大家？",
-              List.of(
-                  new Reply(
-                      "reply-1",
-                      ZHOU,
-                      "2026-11-16",
-                      true,
-                      "可以先按儿童读物、小说和其他三类摆放，再在推荐卡上写建议年龄。这样带孩子来的邻居更容易找到合适的书。",
-                      List.of(
-                          new Reply(
-                              "reply-2",
-                              LIN,
-                              "2026-11-17",
-                              false,
-                              "这个建议很好。我们把分类写在入口白板上，桌边再留一盒彩色推荐卡。",
-                              List.of()))),
-                  new Reply(
-                      "reply-3",
-                      GU,
-                      "2026-11-17",
-                      false,
-                      "我想带两本自然科普绘本。活动结束后，没换走的书可以由原主人领回。",
-                      List.of()))),
-          new Topic(
               "garden-walk",
               "小花园步道观察，哪段适合亲子散步？",
               ZHOU,
               "2026-11-17",
               "邻里交流",
               List.of("亲子", "散步"),
-              false,
               true,
               48,
               "想收集一个不用走太远的散步路线。大家更喜欢树荫多的内圈，还是开阔一些的外圈？",
@@ -109,7 +75,6 @@ class SquareController {
               "邻里互助",
               List.of("互助", "工具"),
               false,
-              false,
               19,
               "用样例清单看看卷尺、扳手和螺丝刀哪些更常用，也欢迎补充收纳建议。",
               "我们想先列一份共享工具角的基础清单。工具只在活动室现场使用，离开前按标识放回。你希望清单里先放哪些工具？",
@@ -122,13 +87,16 @@ class SquareController {
               "社区活动",
               List.of("周末", "绿植"),
               false,
-              false,
               11,
               "如果大家有多余的花盆，可以带来交换。桌面铺旧报纸，活动结束后一起收拾。",
               "计划准备简单的换盆台，分享家里常见绿植的照料经验。希望参加的邻居可带一个空花盆和想交流的问题。",
               List.of()));
 
-  public record Person(String name, String initial, String tone) {}
+  public record Person(String name, String initial, String tone, Long accountId, String avatar) {
+    Person(String name, String initial, String tone) {
+      this(name, initial, tone, null, null);
+    }
+  }
 
   public record Reply(
       String id,
@@ -155,13 +123,13 @@ class SquareController {
       String date,
       String category,
       List<String> tags,
-      boolean pinned,
       boolean related,
       int votes,
       String excerpt,
       String body,
       List<Reply> replies,
-      Post post) {
+      Post post,
+      boolean liked) {
     Topic(
         String slug,
         String title,
@@ -169,15 +137,14 @@ class SquareController {
         String date,
         String category,
         List<String> tags,
-        boolean pinned,
         boolean related,
         int votes,
         String excerpt,
         String body,
         List<Reply> replies) {
       this(
-          slug, title, author, date, category, tags, pinned, related, votes, excerpt, body, replies,
-          null);
+          slug, title, author, date, category, tags, related, votes, excerpt, body, replies, null,
+          false);
     }
 
     public long replyCount() {
@@ -211,8 +178,6 @@ class SquareController {
           Comparator.comparing((Topic topic) -> topic.post() == null)
               .thenComparing(Comparator.comparingLong(Topic::heat).reversed())
               .thenComparing(order);
-    } else {
-      order = Comparator.comparing(Topic::pinned).reversed().thenComparing(order);
     }
     model.addAttribute(
         "topics",
@@ -243,6 +208,15 @@ class SquareController {
     return "square/index";
   }
 
+  @GetMapping("/topics/book-swap")
+  String bookSwap(
+      @ModelAttribute("currentActor") Actor actor,
+      HttpServletRequest request,
+      RedirectAttributes redirect) {
+    SquareActivityController.preserveFilters(request, redirect);
+    return "redirect:/resident/square/topics/post-" + posts.demoId("book-swap", actor);
+  }
+
   @GetMapping("/topics/{slug}")
   String topic(
       @PathVariable String slug,
@@ -250,6 +224,7 @@ class SquareController {
       @RequestParam(required = false) String q,
       @RequestParam(required = false) String category,
       @RequestParam(required = false) String tag,
+      @RequestParam(required = false) String squareBack,
       @RequestParam(defaultValue = "false") boolean draft,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
@@ -261,6 +236,8 @@ class SquareController {
     List<Topic> available = available(actor, snapshot);
     rail(model, available, actor);
     model.addAttribute("topic", selected);
+    model.addAttribute("replyKey", UUID.randomUUID());
+    model.addAttribute("squareBack", squareBack);
     model.addAttribute(
         "timeline",
         selected.replies().stream()
@@ -278,10 +255,6 @@ class SquareController {
       model.addAttribute(
           "history",
           owner && (draft || !post.published()) ? posts.history(post.id(), actor) : List.of());
-      model.addAttribute(
-          "voted",
-          snapshot.votes().stream()
-              .anyMatch(vote -> vote.postId() == post.id() && vote.voterId() == actor.accountId()));
     }
     model.addAttribute(
         "related",
@@ -474,17 +447,18 @@ class SquareController {
     return new Topic(
         post.slug(),
         post.title(),
-        person(post.author()),
+        person(post.author(), post.authorId(), post.avatar()),
         post.createdAt().atZoneSameInstant(portalZone).toLocalDate().toString(),
         post.category(),
         post.tagList(),
-        false,
         true,
         votes,
         excerpt,
         post.body(),
         replies(0L, byParent),
-        post);
+        post,
+        snapshot.votes().stream()
+            .anyMatch(vote -> vote.postId() == post.id() && vote.voterId() == snapshot.viewerId()));
   }
 
   private List<Topic> available(Actor actor) {
@@ -506,7 +480,7 @@ class SquareController {
   private Reply reply(Comment comment, List<Reply> children) {
     return new Reply(
         "reply-" + comment.id(),
-        person(comment.author()),
+        person(comment.author(), comment.authorId(), comment.avatar()),
         comment
             .createdAt()
             .atZoneSameInstant(portalZone)
@@ -520,9 +494,13 @@ class SquareController {
         comment.depth());
   }
 
-  private static Person person(String name) {
+  private static Person person(String name, long accountId, String avatar) {
     return new Person(
-        name, name.isEmpty() ? "邻" : name.substring(0, name.offsetByCodePoints(0, 1)), "blue");
+        name,
+        name.isEmpty() ? "邻" : name.substring(0, name.offsetByCodePoints(0, 1)),
+        "blue",
+        accountId,
+        avatar);
   }
 
   private void rail(Model model, List<Topic> available, Actor actor) {
@@ -551,7 +529,10 @@ class SquareController {
     model.addAttribute(
         "rankings",
         activity.ranking(actor).stream()
-            .map(score -> new Ranking(person(score.name()), score.points()))
+            .map(
+                score ->
+                    new Ranking(
+                        person(score.name(), score.accountId(), score.avatar()), score.points()))
             .toList());
     model.addAttribute("rankingDays", SquareActivity.COURSE_RANKING_DAYS);
   }

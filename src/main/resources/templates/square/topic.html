@@ -3,13 +3,13 @@
       th:replace="~{layout :: screen('话题详情', ~{::main}, ~{::aside})}">
 <main class="square-thread">
   <div class="square-toolbar thread-toolbar">
-    <a class="button quiet back-link" th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a>
-    <span class="preview-badge" th:if="${topic.post == null}">样例话题</span>
+    <a class="button quiet back-link" data-square-back th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a>
+    <span class="preview-badge" th:if="${topic.post == null || topic.post.demoKey != null}">样例话题</span>
     <a th:if="${topic.post != null}" class="button quiet" th:href="@{/resident/square/mine}">我的帖子</a>
   </div>
   <p class="notice" role="status" th:if="${reportNotice}" th:text="${reportNotice}"></p>
   <section id="original" class="panel topic-card" data-preview-scope>
-    <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date},${topic.pinned ? '置顶' : null})}"></div>
+    <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date})}"></div>
     <h1 th:text="${topic.title}"></h1>
     <p class="topic-review secondary" th:text="${topic.post == null ? '审核状态 · 样例已公开' : '审核状态 · ' + topic.post.status.label()}"></p>
     <p class="notice" th:if="${topic.post != null && topic.post.status.name() == 'REJECTED'}"
@@ -17,16 +17,14 @@
     <p class="square-body" th:text="${topic.body}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions" th:if="${topic.post == null}">
-      <button type="button" class="quiet" data-preview-action="投票功能待排期，本次未计票。">
-        <svg th:replace="~{portal-nav :: icon('heart')}"></svg><span th:text="|投票 · ${topic.votes}|"></span>
-      </button>
       <a class="button quiet" href="#replies"><svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span></a>
       <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑预览</a>
     </div>
     <div class="topic-actions" th:if="${topic.post != null}">
-      <form th:if="${topic.post.published()}" method="post" th:action="@{/resident/square/posts/{id}/vote(id=${topic.post.id})}">
-        <button class="quiet" name="support" th:value="${!voted}" th:aria-pressed="${voted}" th:text="|${voted ? '撤回投票' : '投票'} · ${topic.votes}|"></button>
-      </form>
+      <th:block th:if="${topic.post.published()}">
+        <th:block th:replace="~{square/activity :: likeForm(${topic},false)}"></th:block>
+      </th:block>
+      <a th:if="${topic.post.published()}" class="button quiet" href="#replies" th:text="|${topic.replyCount()} 条回复|"></a>
       <a th:if="${owner}" class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑并重审</a>
       <a th:if="${!topic.post.published() && topic.post.publishedVersion != null}" class="button quiet" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug})}">查看公开版本</a>
     </div>

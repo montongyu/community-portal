@@ -36,8 +36,16 @@ public class ImageStorage {
   public record StoredPhoto(UUID key, String mediaType) {}
 
   public StoredPhoto save(MultipartFile photo) {
+    return savePart(photo, false);
+  }
+
+  StoredPhoto saveAvatar(MultipartFile photo) {
+    return savePart(photo, true);
+  }
+
+  private StoredPhoto savePart(MultipartFile photo, boolean avatar) {
     if (photo == null || photo.isEmpty() || photo.getSize() > MAX_BYTES) {
-      throw invalidPhoto();
+      throw invalidPhoto(avatar);
     }
     byte[] bytes;
     try {
@@ -45,14 +53,18 @@ public class ImageStorage {
     } catch (IOException failure) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无法读取照片，请重新选择。", failure);
     }
-    return save(bytes);
+    return save(bytes, avatar);
   }
 
   public StoredPhoto save(byte[] bytes) {
+    return save(bytes, false);
+  }
+
+  private StoredPhoto save(byte[] bytes, boolean avatar) {
     if (bytes.length == 0 || bytes.length > MAX_BYTES) {
-      throw invalidPhoto();
+      throw invalidPhoto(avatar);
     }
-    String mediaType = imageType(bytes);
+    String mediaType = imageType(bytes, avatar);
     UUID key = UUID.randomUUID();
     Path destination = root.resolve(key.toString());
 
@@ -86,11 +98,25 @@ public class ImageStorage {
     return resource;
   }
 
-  private String imageType(byte[] bytes) {
+  void removeAfterCommit(UUID key) {
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            try {
+              Files.deleteIfExists(root.resolve(key.toString()));
+            } catch (IOException failure) {
+              LOG.warn("Unable to clean up replaced avatar", failure);
+            }
+          }
+        });
+  }
+
+  private String imageType(byte[] bytes, boolean avatar) {
     try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
       var readers = ImageIO.getImageReaders(input);
       if (!readers.hasNext()) {
-        throw invalidPhoto();
+        throw invalidPhoto(avatar);
       }
       var reader = readers.next();
       try {
@@ -98,7 +124,11 @@ public class ImageStorage {
             switch (reader.getFormatName().toLowerCase(Locale.ROOT)) {
               case "jpeg" -> "image/jpeg";
               case "png" -> "image/png";
-              default -> throw invalidPhoto();
+              case "webp" -> {
+                if (!avatar) throw invalidPhoto(false);
+                yield "image/webp";
+              }
+              default -> throw invalidPhoto(avatar);
             };
         reader.setInput(input);
         int width = reader.getWidth(0);
@@ -114,11 +144,13 @@ public class ImageStorage {
         reader.dispose();
       }
     } catch (IOException invalidImage) {
-      throw invalidPhoto();
+      throw invalidPhoto(avatar);
     }
   }
 
-  private ResponseStatusException invalidPhoto() {
-    return new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择可读取的 JPG 或 PNG 照片（最大 5 MB）。");
+  private ResponseStatusException invalidPhoto(boolean avatar) {
+    return new ResponseStatusException(
+        HttpStatus.BAD_REQUEST,
+        avatar ? "请选择可读取的 JPEG、PNG 或 WebP 头像（最大 5 MB）。" : "请选择可读取的 JPG 或 PNG 照片（最大 5 MB）。");
   }
 }

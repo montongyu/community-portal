@@ -136,6 +136,23 @@
         updateAvatarPreview();
       });
     }
+    const upload = document.querySelector("[data-avatar-upload]");
+    if (upload) {
+      const input = upload.elements.image;
+      const preview = upload.querySelector(".upload-preview");
+      const image = preview.querySelector("img");
+      let previewUrl;
+      input.addEventListener("change", () => {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        preview.hidden = !input.files.length;
+        if (input.files.length) {
+          previewUrl = URL.createObjectURL(input.files[0]);
+          image.src = previewUrl;
+        } else {
+          image.removeAttribute("src");
+        }
+      });
+    }
 
     // A browser may restore the previous document and its old account settings from history.
     window.addEventListener("pageshow", (event) => {

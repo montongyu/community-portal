@@ -44,9 +44,14 @@
         </div>
     </section>
   </form>
-  <span th:fragment="avatar(id)" class="account-avatar" aria-hidden="true" th:attr="data-avatar=${id}">
-    <span th:if="${id == 'initial'}" th:text="${#strings.substring(currentActor.displayName,0,1)}">邻</span>
-    <svg th:unless="${id == 'initial'}" viewBox="0 0 64 64" aria-hidden="true">
+  <th:block th:fragment="avatar(id)">
+    <span th:replace="~{appearance :: face(${id},${#strings.substring(currentActor.displayName,0,1)},${currentActor.accountId})}"></span>
+  </th:block>
+  <span th:fragment="face(id,initial,account)" class="account-avatar" aria-hidden="true"
+        th:attr="data-avatar=${id}" th:with="uploaded=${#strings.startsWith(id,'upload-')}">
+    <span th:if="${id == 'initial'}" th:text="${initial}">邻</span>
+    <img th:if="${uploaded}" alt="" th:src="@{/account/avatars/{account}/{key}(account=${account},key=${#strings.substring(id,7)})}">
+    <svg th:if="${id != 'initial' && !uploaded}" viewBox="0 0 64 64" aria-hidden="true">
       <use th:href="@{/assets/portal-avatars.svg} + |#${id}|"></use>
     </svg>
   </span>

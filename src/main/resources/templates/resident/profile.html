@@ -19,11 +19,20 @@
   <section class="panel avatar-settings">
     <h2>更换头像</h2>
     <p class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
+    <p class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
+    <form th:if="${currentActor.role.name() == 'RESIDENT'}" method="post" enctype="multipart/form-data"
+          th:action="@{/account/avatar/upload}" class="stack" data-avatar-upload>
+      <label>上传图片<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
+      <div class="action-row">
+        <span class="account-avatar upload-preview" hidden><img alt="所选头像预览"></span>
+        <button type="submit">保存上传头像</button>
+      </div>
+    </form>
     <form method="post" th:action="@{/account/avatar}" class="stack" data-avatar-form>
       <fieldset class="avatar-choices">
         <legend class="sr-only">头像预览</legend>
         <label th:each="choice : ${avatars}">
-          <input type="radio" name="avatarId" th:value="${choice.id}" th:checked="${choice.id == currentActor.avatarId}">
+          <input type="radio" name="avatarId" required th:value="${choice.id}" th:checked="${choice.id == currentActor.avatarId}">
           <span class="avatar-choice">
             <span th:replace="~{appearance :: avatar(${choice.id})}"></span>
             <span th:text="${choice.label}"></span>
