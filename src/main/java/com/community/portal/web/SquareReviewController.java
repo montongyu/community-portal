@@ -10,19 +10,26 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 @RequestMapping("/admin/square/reviews")
 class SquareReviewController {
   private final SquarePosts posts;
+  private final SquareActivity activity;
 
-  SquareReviewController(SquarePosts posts) {
+  SquareReviewController(SquarePosts posts, SquareActivity activity) {
     this.posts = posts;
+    this.activity = activity;
   }
 
   @GetMapping
-  String queue(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("posts", posts.reviewQueue(actor));
+  String queue(
+      @RequestParam(defaultValue = "false") boolean archived,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    model.addAttribute("archived", archived);
+    model.addAttribute("posts", posts.reviewQueue(archived, actor));
     return "square/review-list";
   }
 
@@ -32,8 +39,10 @@ class SquareReviewController {
       @RequestParam(required = false) Integer version,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
-    model.addAttribute("post", posts.reviewPost(id, version, actor));
+    var post = posts.reviewPost(id, version, actor);
+    model.addAttribute("post", post);
     model.addAttribute("versions", posts.history(id, actor));
+    if (post.deleted()) model.addAttribute("audit", activity.audit(id, actor));
     return "square/review";
   }
 
@@ -46,5 +55,17 @@ class SquareReviewController {
       @ModelAttribute("currentActor") Actor actor) {
     posts.review(id, version, decision, reason, actor);
     return "redirect:/admin/square/reviews/" + id;
+  }
+
+  @PostMapping("/{id}/delete")
+  String remove(
+      @PathVariable long id,
+      @RequestParam(defaultValue = "") String reason,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    actor.requireRole(com.community.portal.identity.Role.ADMIN);
+    boolean removed = posts.remove(id, reason, actor);
+    redirect.addFlashAttribute("removalNotice", removed ? "帖子已删除。" : "帖子已删除，无需重复操作。");
+    return "redirect:/admin/square/reviews";
   }
 }

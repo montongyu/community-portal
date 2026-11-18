@@ -65,7 +65,7 @@ class AccountAvatars {
                 AND r.community_id = :community AND r.role = 'RESIDENT')
             AND EXISTS (
               SELECT 1 FROM square_post p WHERE p.community_id = :community
-                AND p.published_version IS NOT NULL AND (
+                AND p.published_version IS NOT NULL AND p.deleted_at IS NULL AND (
                   p.author_id = av.account_id OR EXISTS (
                     SELECT 1 FROM square_reply r WHERE r.post_id = p.id AND r.author_id = av.account_id
                   )

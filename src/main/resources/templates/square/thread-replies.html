@@ -1,0 +1,22 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="panel" class="panel" id="replies"
+         aria-labelledby="replies-heading" th:attr="data-count=${topic.replyCount()}">
+  <div class="reply-composer">
+    <h2 id="replies-heading">回复 <span data-thread-count th:text="${topic.replyCount()}"></span></h2>
+    <th:block th:replace="~{square/activity :: replyForm(${topic.post},${null},'写回复')}"></th:block>
+  </div>
+  <nav class="square-tabs reply-sort" data-reply-sort aria-label="回复排序">
+    <span class="square-tab-indicator" aria-hidden="true"></span>
+    <a class="button" data-sort="hot" th:aria-current="${replySort == 'hot' ? 'page' : null}"
+       th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag},squareBack=${squareBack},replySort='hot')} + '#replies'">最热</a>
+    <a class="button" data-sort="latest" th:aria-current="${replySort == 'latest' ? 'page' : null}"
+       th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag},squareBack=${squareBack},replySort='latest')} + '#replies'">最新</a>
+  </nav>
+  <span class="sr-only" role="status" data-reply-status></span>
+  <p class="square-action-error" role="alert" data-reply-sort-error hidden></p>
+  <div id="reply-list">
+    <p class="secondary" th:if="${topic.replies.empty}" data-no-replies>暂时没有回复。</p>
+    <th:block th:each="item : ${topic.replies}">
+      <th:block th:replace="~{square/fragments :: reply(${item})}"></th:block>
+    </th:block>
+  </div>
+</section>

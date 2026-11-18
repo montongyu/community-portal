@@ -94,11 +94,13 @@ async function run() {
     }
     await open(desktop, "/resident/square/topics/book-swap");
     assert.match(new URL(desktop.url()).pathname, /\/topics\/post-\d+$/);
-    const like = desktop.locator("[data-square-like] button[aria-pressed]");
+    const like = desktop.locator("#original [data-square-like] button[aria-pressed]");
     assert.equal(await like.count(), 1);
     assert.match((await like.innerText()).trim(), /^\d+$/);
     assert.match(await like.getAttribute("aria-label"), /点赞，总赞数 \d+/);
     assert.equal(await desktop.locator("[data-square-reply]").count() > 0, true);
+    assert.equal(await desktop.locator('[data-reply-sort] [aria-current="page"]').innerText(), "最新");
+    assert.equal(await desktop.locator('form[action$="/best"]').count(), 0);
     await open(desktop, "/resident/square/mine");
     const subtabOrigin = await desktop.evaluate(() => performance.timeOrigin);
     await desktop.locator("[data-square-subtabs]").getByRole("link", {name: "收到的回复"}).click();
@@ -106,6 +108,7 @@ async function run() {
     assert.equal(await desktop.evaluate(() => performance.timeOrigin), subtabOrigin);
     assert.equal(await desktop.locator("[data-square-subtabs] [aria-current=page]").innerText(), "收到的回复");
     await open(desktop, "/resident/square");
+    assert.equal(await desktop.locator('input[type="search"][name="tag"]').count(), 1);
     const bounds = await desktop.evaluate(() => {
       const nav = document.querySelector("details.resident-menu").getBoundingClientRect();
       const main = document.querySelector("main").getBoundingClientRect();

@@ -136,9 +136,15 @@
     if (isFeed()) restore(arrival());
   });
   addEventListener("pageshow", event => {
-    if (!isFeed()) return;
+    if (!isFeed()) {
+      if (event.persisted && document.querySelector(".square-thread")) {
+        fetch(location.href, {method: "HEAD", cache: "no-store", redirect: "error"})
+          .then(response => { if (!response.ok) location.reload(); })
+          .catch(() => {});
+      }
+      return;
+    }
     const position = arrival();
-    if (!position) return;
     restore(position);
     // A cached list can contain the counts and filters from before the latest interaction.
     if (event.persisted) document.dispatchEvent(new CustomEvent("square:refresh", {detail: position}));
@@ -150,7 +156,8 @@
 
   document.addEventListener("submit", async event => {
     const form = event.target;
-    if (!form.matches("[data-square-like], [data-square-reply]") || !window.fetch) return;
+    if (!window.fetch || !form.matches("[data-square-like], [data-square-reply]") ||
+        (form.hasAttribute("data-square-reply") && !window.portalSquareThread)) return;
     event.preventDefault();
     const submitter = event.submitter || form.querySelector('button[type="submit"]');
     if (submitter.disabled) return;
@@ -174,10 +181,7 @@
       }
       const result = await response.json();
       if (form.hasAttribute("data-square-reply")) {
-        const target = new URL(location.href);
-        target.searchParams.set("replySaved", result.id);
-        target.hash = "reply-" + result.id;
-        location.replace(target);
+        await window.portalSquareThread.insert(result.id, form);
         return;
       }
       submitter.setAttribute("aria-pressed", String(result.liked));

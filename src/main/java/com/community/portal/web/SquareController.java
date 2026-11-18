@@ -59,7 +59,9 @@ class SquareController {
       String id,
       Person author,
       String date,
-      boolean best,
+      boolean pinned,
+      long likes,
+      boolean liked,
       String body,
       List<Reply> children,
       long recordId,
@@ -111,6 +113,8 @@ class SquareController {
     String tab = sort.equals("popular") || sort.equals("related") ? sort : "latest";
     String query = q.strip();
     String term = query.toLowerCase(Locale.ROOT);
+    String tagQuery = FormText.trimWhitespace(tag);
+    String tagTerm = tagQuery.toLowerCase(Locale.ROOT);
     Comparator<Topic> order = Comparator.comparing(Topic::date).reversed();
     if (tab.equals("popular")) {
       order = Comparator.comparingLong(Topic::heat).reversed().thenComparing(order);
@@ -119,7 +123,11 @@ class SquareController {
         "topics",
         available.stream()
             .filter(topic -> category.isBlank() || topic.category().equals(category))
-            .filter(topic -> tag.isBlank() || topic.tags().contains(tag))
+            .filter(
+                topic ->
+                    tagTerm.isEmpty()
+                        || topic.tags().stream()
+                            .anyMatch(label -> label.toLowerCase(Locale.ROOT).contains(tagTerm)))
             .filter(
                 topic ->
                     String.join(
@@ -136,15 +144,8 @@ class SquareController {
     model.addAttribute("sort", tab);
     model.addAttribute("q", query);
     model.addAttribute("category", category);
-    model.addAttribute("tag", tag);
-    model.addAttribute(
-        "tags",
-        available.stream()
-            .flatMap(topic -> topic.tags().stream())
-            .distinct()
-            .map(Tag::new)
-            .toList());
-    model.addAttribute("selectedTag", new Tag(tag));
+    model.addAttribute("tag", tagQuery);
+    model.addAttribute("selectedTag", new Tag(tagQuery));
     rail(model, available, actor);
     return "square/index";
   }
@@ -157,6 +158,8 @@ class SquareController {
       @RequestParam(required = false) String category,
       @RequestParam(required = false) String tag,
       @RequestParam(required = false) String squareBack,
+      @RequestParam(defaultValue = "latest") String replySort,
+      @RequestParam(defaultValue = "false") boolean replyPanel,
       @RequestParam(defaultValue = "false") boolean draft,
       @ModelAttribute("currentActor") Actor actor,
       HttpServletRequest request,
@@ -168,24 +171,30 @@ class SquareController {
     }
     Snapshot snapshot = activity.snapshot(actor);
     Post post = posts.residentPost(postId(slug), draft, actor);
-    Topic selected = live(post, snapshot);
-    List<Topic> available = available(actor, snapshot);
-    rail(model, available, actor);
+    String order = replySort.equals("hot") ? "hot" : "latest";
+    Topic selected = live(post, snapshot, order);
     model.addAttribute("topic", selected);
     model.addAttribute("replyKey", UUID.randomUUID());
+    model.addAttribute("replySort", order);
     model.addAttribute("squareBack", squareBack);
-    model.addAttribute(
-        "timeline",
-        selected.replies().stream()
-            .flatMap(Reply::tree)
-            .sorted(Comparator.comparing(Reply::date))
-            .toList());
     model.addAttribute("sort", sort);
     model.addAttribute("q", q);
     model.addAttribute("category", category);
     model.addAttribute("tag", tag);
     boolean owner = post.authorId() == actor.accountId();
     model.addAttribute("owner", owner);
+    if (replyPanel) {
+      if (!post.published()) throw SquarePosts.notFound();
+      return "square/thread-replies :: panel";
+    }
+    List<Topic> available = available(actor, snapshot);
+    rail(model, available, actor);
+    model.addAttribute(
+        "timeline",
+        selected.replies().stream()
+            .flatMap(Reply::tree)
+            .sorted(Comparator.comparing(Reply::date))
+            .toList());
     model.addAttribute(
         "history",
         owner && (draft || !post.published()) ? posts.history(post.id(), actor) : List.of());
@@ -257,6 +266,16 @@ class SquareController {
     }
     redirect.addFlashAttribute("posted", "已提交，等待管理员审核");
     return "redirect:/resident/square/mine";
+  }
+
+  @PostMapping("/posts/{id}/delete")
+  String remove(
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    boolean removed = posts.remove(id, null, actor);
+    redirect.addFlashAttribute("posted", removed ? "帖子已删除。" : "帖子已删除，无需重复操作。");
+    return "redirect:/resident/square/mine?tab=posts";
   }
 
   private String invalidTopic(
@@ -367,7 +386,7 @@ class SquareController {
     }
   }
 
-  private Topic live(Post post, Snapshot snapshot) {
+  private Topic live(Post post, Snapshot snapshot, String replySort) {
     String text = post.body().replaceAll("\\s+", " ");
     int length = text.codePointCount(0, text.length());
     String excerpt =
@@ -398,7 +417,7 @@ class SquareController {
         vote == null ? 0 : vote.amount(),
         excerpt,
         post.body(),
-        replies(0L, byParent),
+        replies(0L, byParent, replyOrder(replySort)),
         post,
         vote != null && vote.liked());
   }
@@ -408,12 +427,24 @@ class SquareController {
   }
 
   private List<Topic> available(Actor actor, Snapshot snapshot) {
-    return posts.published(actor).stream().map(post -> live(post, snapshot)).toList();
+    return posts.published(actor).stream().map(post -> live(post, snapshot, "latest")).toList();
   }
 
-  private List<Reply> replies(long parent, java.util.Map<Long, List<Comment>> byParent) {
+  private static Comparator<Comment> replyOrder(String sort) {
+    Comparator<Comment> order =
+        Comparator.comparing(Comment::pinnedAt, Comparator.nullsLast(Comparator.reverseOrder()));
+    if (sort.equals("hot"))
+      order = order.thenComparing(Comparator.comparingLong(Comment::likes).reversed());
+    return order
+        .thenComparing(Comparator.comparing(Comment::createdAt).reversed())
+        .thenComparing(Comparator.comparingLong(Comment::id).reversed());
+  }
+
+  private List<Reply> replies(
+      long parent, java.util.Map<Long, List<Comment>> byParent, Comparator<Comment> order) {
     return byParent.getOrDefault(parent, List.of()).stream()
-        .map(comment -> reply(comment, replies(comment.id(), byParent)))
+        .sorted(order)
+        .map(comment -> reply(comment, replies(comment.id(), byParent, order)))
         .toList();
   }
 
@@ -427,7 +458,9 @@ class SquareController {
             .toLocalDateTime()
             .toString()
             .replace('T', ' '),
-        comment.best(),
+        comment.pinnedAt() != null,
+        comment.likes(),
+        comment.liked(),
         comment.body(),
         children,
         comment.id(),

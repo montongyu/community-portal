@@ -22,6 +22,7 @@
         <span class="status" th:text="${post.status.label()}"></span>
         <small th:text="|第 ${post.version} 版|"></small>
         <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${post.slug()})}">编辑并重审</a>
+        <th:block th:replace="~{square/activity :: remove(${post},false)}"></th:block>
         <p class="secondary" th:if="${post.status.name() == 'REJECTED'}" th:text="|驳回原因 · ${post.reason}|"></p>
       </li>
     </ul>
@@ -40,7 +41,8 @@
     <p th:if="${received.empty}" class="empty-state">暂无收到的回复。</p>
     <ul class="record-list">
       <li th:each="item : ${received}">
-        <a th:href="@{/resident/square/topics/{slug}(slug=${item.topic.slug})} + |#${item.reply.id}|" th:text="|${item.reply.author.name} · ${item.topic.title}|"></a>
+        <a th:href="@{/resident/square/topics/{slug}(slug=${item.topic.slug},focusReply=${item.reply.recordId})}"
+           th:text="|${item.reply.author.name} · ${item.topic.title}|"></a>
         <p th:text="${item.reply.body}"></p>
       </li>
     </ul>

@@ -12,31 +12,11 @@
   let localNav;
   let localSlider;
 
-  function slider(nav) {
-    const marker = nav.querySelector(".square-tab-indicator");
-    let target = nav.querySelector('[aria-current="page"]');
-    const move = () => {
-      marker.style.width = target.offsetWidth + "px";
-      marker.style.height = target.offsetHeight + "px";
-      marker.style.transform = `translate(${target.offsetLeft}px,${target.offsetTop}px)`;
-    };
-    move();
-    nav.classList.add("square-tabs-enhanced");
-    const resize = new ResizeObserver(move);
-    resize.observe(nav);
-    return {
-      select(link) {
-        if (link) { target = link; move(); }
-      },
-      disconnect: () => resize.disconnect(),
-    };
-  }
-
-  const sections = slider(tabs);
+  const sections = window.portalTabSlider(tabs);
   function attachLocal() {
     localSlider?.disconnect();
     localNav = content.querySelector(localSelector);
-    localSlider = localNav ? slider(localNav) : null;
+    localSlider = localNav ? window.portalTabSlider(localNav) : null;
   }
   attachLocal();
 
@@ -56,7 +36,7 @@
       if (link.hasAttribute("aria-current")) current.setAttribute("aria-current", "page");
       else current.removeAttribute("aria-current");
     });
-    localSlider.select(localNav.querySelector('[aria-current="page"]'));
+    localSlider?.select(localNav.querySelector('[aria-current="page"]'));
   }
 
   function updateForm(form, next) {
@@ -123,7 +103,7 @@
     const target = identify(url);
     if (!target) return;
     pending?.abort();
-    sections.select(target);
+    sections?.select(target);
     localSlider?.select(selectedLocal(url));
     if (!refresh && url.href === renderedUrl && url.href === location.href) return;
 
@@ -166,6 +146,7 @@
     if (link.closest("[data-square-slider]")) {
       const fields = new FormData(content.querySelector("[data-square-filter]"));
       fields.set("sort", url.searchParams.get("sort"));
+      fields.set("q", search.elements.q.value);
       url.search = new URLSearchParams(fields);
     }
     event.preventDefault();
@@ -174,7 +155,10 @@
   document.addEventListener("submit", event => {
     if (event.target !== search && !event.target.matches("[data-square-filter]")) return;
     const url = new URL(event.target.action);
-    url.search = new URLSearchParams(new FormData(event.target));
+    const filter = content.querySelector("[data-square-filter]");
+    const fields = new FormData(filter || event.target);
+    fields.set("q", search.elements.q.value);
+    url.search = new URLSearchParams(fields);
     event.preventDefault();
     void show(url, true);
   });
@@ -182,6 +166,11 @@
     if (event.target.matches("[data-square-filter] select")) event.target.form.requestSubmit();
   });
   addEventListener("popstate", () => void show(new URL(location.href), false));
+  addEventListener("pageshow", event => {
+    if (event.persisted && location.pathname !== links[0].pathname) {
+      void show(new URL(location.href), false, true);
+    }
+  });
   document.addEventListener("square:refresh", async event => {
     if (await show(new URL(location.href), false, true, event.detail)) {
       document.dispatchEvent(new CustomEvent("square:refreshed", {detail: event.detail}));

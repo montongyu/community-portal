@@ -3,19 +3,28 @@
         th:action="@{/resident/square/posts/{id}/vote(id=${topic.post.id})}">
     <input type="hidden" name="fromFeed" th:value="${feed}">
     <th:block th:replace="~{square/activity :: filters}"></th:block>
-    <button class="quiet topic-like" type="submit" name="support" th:value="${!topic.liked}" th:aria-pressed="${topic.liked}"
-            th:aria-label="|${topic.liked ? '取消点赞' : '点赞'}，总赞数 ${topic.votes}|">
-      <svg th:replace="~{portal-nav :: icon('heart')}"></svg>
-      <span data-like-count th:text="${topic.votes}"></span>
-    </button>
+    <button th:replace="~{square/activity :: heart(${topic.liked},${topic.votes})}"></button>
     <p class="square-action-error" role="alert" hidden></p>
   </form>
+  <form th:fragment="replyLike(post,reply)" method="post" data-square-like
+        th:action="@{/resident/square/posts/{id}/replies/{replyId}/vote(id=${post.id},replyId=${reply.recordId})}">
+    <th:block th:replace="~{square/activity :: filters}"></th:block>
+    <button th:replace="~{square/activity :: heart(${reply.liked},${reply.likes})}"></button>
+    <p class="square-action-error" role="alert" hidden></p>
+  </form>
+  <button th:fragment="heart(liked,count)" class="quiet topic-like reply-control" type="submit" name="support"
+          th:value="${!liked}" th:aria-pressed="${liked}"
+          th:aria-label="|${liked ? '取消点赞' : '点赞'}，总赞数 ${count}|">
+      <svg th:replace="~{portal-nav :: icon('heart')}"></svg>
+      <span data-like-count th:text="${count}"></span>
+  </button>
   <th:block th:fragment="filters">
     <input type="hidden" name="sort" th:value="${sort}">
     <input type="hidden" name="q" th:value="${q}">
     <input type="hidden" name="category" th:value="${category}">
     <input type="hidden" name="tag" th:value="${tag}">
     <input type="hidden" name="squareBack" th:value="${squareBack}">
+    <input type="hidden" name="replySort" th:if="${replySort != null}" th:value="${replySort}">
   </th:block>
   <details class="square-reply-drawer" th:fragment="replyForm(post,parent,label)"
            th:with="retry=${replyError != null && replyParent == parent}" th:open="${retry}">
@@ -32,8 +41,8 @@
       <p class="square-action-error" role="alert" th:hidden="${!retry}" th:text="${retry ? replyError : ''}"></p>
     </form>
   </details>
-  <details th:fragment="reportForm(post,reply)" th:classappend="${reply != null ? 'square-reply-drawer' : ''}">
-    <summary class="button quiet" th:classappend="${reply != null ? 'reply-control' : ''}"
+  <details th:fragment="reportForm(post,reply)" class="square-reply-drawer">
+    <summary class="button quiet reply-control"
              th:text="${reply == null ? '举报帖子' : '举报回复'}"></summary>
     <form class="stack" method="post" th:action="@{/resident/square/posts/{id}/report(id=${post.id})}">
       <th:block th:replace="~{square/activity :: filters}"></th:block>
@@ -43,4 +52,21 @@
       <button type="submit">提交举报</button>
     </form>
   </details>
+  <th:block th:fragment="remove(post,admin)">
+    <button type="button" class="quiet reply-control" th:attr="popovertarget=|remove-post-${post.id}|">删除帖子</button>
+    <section class="panel square-delete-confirm" popover="auto" role="dialog"
+             th:id="|remove-post-${post.id}|" th:aria-labelledby="|remove-title-${post.id}|">
+      <h2 th:id="|remove-title-${post.id}|">确认删除帖子</h2>
+      <p th:text="|确认删除「${post.title}」？|"></p>
+      <form class="stack" method="post"
+            th:action="@{${(admin ? '/admin/square/reviews/' : '/resident/square/posts/') + post.id + '/delete'}}">
+        <label th:if="${admin}">处理说明（可选）<textarea name="reason" maxlength="500"></textarea></label>
+        <div class="action-row">
+          <button type="button" class="quiet" autofocus th:attr="popovertarget=|remove-post-${post.id}|"
+                  popovertargetaction="hide">取消</button>
+          <button type="submit">确认删除</button>
+        </div>
+      </form>
+    </section>
+  </th:block>
 </th:block>

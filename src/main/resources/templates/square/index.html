@@ -22,12 +22,8 @@
             <option th:each="item : ${categories}" th:value="${item}" th:text="${item}" th:selected="${item == category}"></option>
           </select>
         </label>
-        <label>标签
-          <select name="tag" data-tag-choice>
-            <option value="">全部标签</option>
-            <option th:each="item : ${tags}" th:value="${item.value}" th:text="${item.label()}"
-                    th:aria-label="${item.value}" th:selected="${item.value == tag}"></option>
-          </select>
+        <label>搜索标签
+          <input type="search" name="tag" maxlength="80" placeholder="如：旧书" th:value="${tag}">
         </label>
         </div>
         <div class="square-filter-actions">

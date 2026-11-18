@@ -43,7 +43,9 @@ class SquareActivity {
       String avatar,
       String body,
       OffsetDateTime createdAt,
-      boolean best) {}
+      long likes,
+      boolean liked,
+      OffsetDateTime pinnedAt) {}
 
   record Vote(long postId, int amount, boolean liked) {}
 
@@ -56,12 +58,12 @@ class SquareActivity {
         WITH events AS (
           SELECT p.author_id AS account, 2 AS points
           FROM square_vote v JOIN square_post p ON p.id = v.post_id
-          WHERE p.community_id = :community AND p.published_version IS NOT NULL
+          WHERE p.community_id = :community AND p.deleted_at IS NULL AND p.published_version IS NOT NULL
             AND v.voter_id <> p.author_id AND v.created_at >= now() - :days * interval '1 day'
           UNION ALL
           SELECT r.author_id AS account, 1 AS points
           FROM square_reply r JOIN square_post p ON p.id = r.post_id
-          WHERE p.community_id = :community AND p.published_version IS NOT NULL
+          WHERE p.community_id = :community AND p.deleted_at IS NULL AND p.published_version IS NOT NULL
             AND r.created_at >= now() - :days * interval '1 day'
         )
         SELECT a.id AS account_id, a.display_name AS name,
@@ -101,15 +103,20 @@ class SquareActivity {
                 """
         SELECT r.id, r.post_id, r.author_id, r.parent_id, r.depth, a.display_name AS author,
                COALESCE('upload-' || av.storage_key, a.avatar_id) AS avatar,
-               r.body, r.created_at, COALESCE(b.reply_id = r.id, false) AS best
+               r.body, r.created_at, votes.likes, votes.liked, pin.pinned_at
         FROM square_reply r JOIN square_post p ON p.id = r.post_id
         JOIN portal_account a ON a.id = r.author_id
         LEFT JOIN account_avatar_image av ON av.account_id = a.id AND a.account_status = 'ENABLED'
-        LEFT JOIN square_best_answer b ON b.post_id = r.post_id
-        WHERE p.community_id = :community AND p.published_version IS NOT NULL
+        LEFT JOIN square_reply_pin pin ON pin.post_id = r.post_id AND pin.reply_id = r.id
+        CROSS JOIN LATERAL (
+          SELECT count(*) AS likes, COALESCE(bool_or(voter_id = :actor), false) AS liked
+          FROM square_reply_like WHERE reply_id = r.id
+        ) votes
+        WHERE p.community_id = :community AND p.deleted_at IS NULL AND p.published_version IS NOT NULL
         ORDER BY r.created_at, r.id
         """,
                 actor)
+            .param("actor", actor.accountId())
             .query(Comment.class)
             .list();
     List<Vote> votes =
@@ -117,7 +124,7 @@ class SquareActivity {
                 """
         SELECT v.post_id, count(*)::integer AS amount, bool_or(v.voter_id = :actor) AS liked
         FROM square_vote v JOIN square_post p ON p.id = v.post_id
-        WHERE p.community_id = :community AND p.published_version IS NOT NULL
+        WHERE p.community_id = :community AND p.deleted_at IS NULL AND p.published_version IS NOT NULL
         GROUP BY v.post_id
         """,
                 actor)
@@ -198,36 +205,53 @@ class SquareActivity {
   }
 
   @Transactional
-  public void best(long id, Long replyId, Actor actor) {
+  public Engagement replyVote(long id, long replyId, boolean support, Actor actor) {
     requirePublic(id, actor);
-    scoped(
+    depth(id, replyId);
+    String change =
+        support
+            ? "INSERT INTO square_reply_like (reply_id, voter_id) VALUES (:reply, :actor) ON CONFLICT DO NOTHING"
+            : "DELETE FROM square_reply_like WHERE reply_id = :reply AND voter_id = :actor";
+    jdbc.sql(change).param("reply", replyId).param("actor", actor.accountId()).update();
+    return jdbc.sql(
             """
-        SELECT id FROM square_post WHERE id = :post AND community_id = :community AND author_id = :actor
-        """,
-            actor)
-        .param("post", id)
+        SELECT COALESCE(bool_or(voter_id = :actor), false) AS liked, count(*) AS count
+        FROM square_reply_like WHERE reply_id = :reply
+        """)
+        .param("reply", replyId)
         .param("actor", actor.accountId())
-        .query(Long.class)
-        .optional()
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN, "仅话题作者可以设置最佳答案。"));
-    if (replyId == null) {
-      jdbc.sql("DELETE FROM square_best_answer WHERE post_id = :post").param("post", id).update();
-      return;
+        .query(Engagement.class)
+        .single();
+  }
+
+  @Transactional
+  public void pin(long id, long replyId, boolean pinned, Actor actor) {
+    PublicPost post = requirePublic(id, actor);
+    if (post.authorId() != actor.accountId()) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, "仅话题作者可以置顶回复。");
     }
     depth(id, replyId);
-    jdbc.sql(
-            """
-        INSERT INTO square_best_answer (post_id, reply_id) VALUES (:post, :reply)
-        ON CONFLICT (post_id) DO UPDATE SET reply_id = EXCLUDED.reply_id
-        """)
-        .param("post", id)
-        .param("reply", replyId)
-        .update();
+    if (pinned) {
+      jdbc.sql(
+              """
+          INSERT INTO square_reply_pin (post_id, reply_id, pinned_by)
+          VALUES (:post, :reply, :actor) ON CONFLICT DO NOTHING
+          """)
+          .param("post", id)
+          .param("reply", replyId)
+          .param("actor", actor.accountId())
+          .update();
+    } else {
+      jdbc.sql("DELETE FROM square_reply_pin WHERE post_id = :post AND reply_id = :reply")
+          .param("post", id)
+          .param("reply", replyId)
+          .update();
+    }
   }
 
   @Transactional
   public void report(long id, int version, Long replyId, String evidence, Actor actor) {
-    int published = requirePublic(id, actor);
+    int published = requirePublic(id, actor).publishedVersion();
     if (published != version)
       throw new ResponseStatusException(HttpStatus.CONFLICT, "公开版本已更新，请刷新后提交举报。");
     if (replyId != null) depth(id, replyId);
@@ -250,6 +274,50 @@ class SquareActivity {
             REPORTS + " ORDER BY (g.resolved_at IS NULL) DESC, g.created_at DESC, g.id DESC", actor)
         .query(Report.class)
         .list();
+  }
+
+  public record AuditReply(
+      long id, Long parentId, String author, String body, long likes, boolean formerBest) {}
+
+  public record AuditVote(String voter, OffsetDateTime createdAt) {}
+
+  public record Audit(List<AuditReply> replies, List<AuditVote> votes, List<Report> reports) {}
+
+  Audit audit(long id, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    List<AuditReply> replies =
+        scoped(
+                """
+        SELECT r.id, r.parent_id, a.display_name AS author, r.body,
+          (SELECT count(*) FROM square_reply_like v WHERE v.reply_id = r.id) AS likes,
+          EXISTS (SELECT 1 FROM square_best_answer b WHERE b.post_id = p.id AND b.reply_id = r.id) AS former_best
+        FROM square_reply r JOIN square_post p ON p.id = r.post_id
+        JOIN portal_account a ON a.id = r.author_id
+        WHERE p.id = :post AND p.community_id = :community
+        ORDER BY r.created_at, r.id
+        """,
+                actor)
+            .param("post", id)
+            .query(AuditReply.class)
+            .list();
+    List<AuditVote> votes =
+        scoped(
+                """
+        SELECT a.display_name AS voter, v.created_at
+        FROM square_vote v JOIN square_post p ON p.id = v.post_id
+        JOIN portal_account a ON a.id = v.voter_id
+        WHERE p.id = :post AND p.community_id = :community ORDER BY v.created_at
+        """,
+                actor)
+            .param("post", id)
+            .query(AuditVote.class)
+            .list();
+    List<Report> reports =
+        scoped(REPORTS + " AND p.id = :post ORDER BY g.created_at", actor)
+            .param("post", id)
+            .query(Report.class)
+            .list();
+    return new Audit(replies, votes, reports);
   }
 
   Report reportDetail(long id, Actor actor) {
@@ -278,16 +346,19 @@ class SquareActivity {
     if (updated != 1) throw new ResponseStatusException(HttpStatus.CONFLICT, "举报已处理，请返回查看结果。");
   }
 
-  private int requirePublic(long id, Actor actor) {
+  private record PublicPost(int publishedVersion, long authorId) {}
+
+  private PublicPost requirePublic(long id, Actor actor) {
     actor.requireRole(Role.RESIDENT);
     return scoped(
             """
-        SELECT published_version FROM square_post
-        WHERE id = :post AND community_id = :community AND published_version IS NOT NULL
+        SELECT published_version, author_id FROM square_post
+        WHERE id = :post AND community_id = :community AND deleted_at IS NULL
+          AND published_version IS NOT NULL FOR UPDATE
         """,
             actor)
         .param("post", id)
-        .query(Integer.class)
+        .query(PublicPost.class)
         .optional()
         .orElseThrow(SquarePosts::notFound);
   }

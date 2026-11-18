@@ -31,7 +31,6 @@
     const triggerLabel = document.createElement("span");
     trigger.append(triggerLabel);
     panel.className = "portal-choice-panel";
-    panel.classList.toggle("portal-tag-panel", field.hasAttribute("data-tag-choice"));
     panel.id = "portal-choice-" + ++serial;
     panel.popover = "manual";
     panel.setAttribute("role", "dialog");

@@ -16,17 +16,22 @@
        th:text="|驳回原因 · ${topic.post.reason}|"></p>
     <p class="square-body" th:text="${topic.body}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
-    <div class="topic-actions">
+    <div class="topic-actions thread-actions">
       <th:block th:if="${topic.post.published()}">
         <th:block th:replace="~{square/activity :: likeForm(${topic},false)}"></th:block>
       </th:block>
-      <a th:if="${topic.post.published()}" class="button quiet" href="#replies" th:text="|${topic.replyCount()} 条回复|"></a>
+      <a th:if="${topic.post.published()}" class="button quiet reply-control" href="#replies">
+        <span data-thread-count th:text="${topic.replyCount()}"></span> 条回复
+      </a>
+      <th:block th:if="${topic.post.published()}">
+        <th:block th:replace="~{square/activity :: reportForm(${topic.post},${null})}"></th:block>
+      </th:block>
       <a th:if="${owner}" class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑并重审</a>
+      <th:block th:if="${owner}">
+        <th:block th:replace="~{square/activity :: remove(${topic.post},false)}"></th:block>
+      </th:block>
       <a th:if="${!topic.post.published() && topic.post.publishedVersion != null}" class="button quiet" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug})}">查看公开版本</a>
     </div>
-    <th:block th:if="${topic.post.published()}">
-      <th:block th:replace="~{square/activity :: reportForm(${topic.post},${null})}"></th:block>
-    </th:block>
   </section>
   <th:block th:if="${history != null && !history.empty}">
     <section class="panel">
@@ -41,16 +46,9 @@
       </ul>
     </section>
   </th:block>
-  <section class="panel" id="replies" aria-labelledby="replies-heading" th:if="${topic.post.published()}">
-    <div class="reply-composer">
-      <h2 id="replies-heading">回复 <span th:text="${topic.replyCount()}"></span></h2>
-      <th:block th:replace="~{square/activity :: replyForm(${topic.post},${null},'写回复')}"></th:block>
-    </div>
-    <p class="secondary" th:if="${topic.replies.empty}">暂时没有回复。</p>
-    <th:block th:each="item : ${topic.replies}">
-      <th:block th:replace="~{square/fragments :: reply(${item})}"></th:block>
-    </th:block>
-  </section>
+  <th:block th:if="${topic.post.published()}">
+    <section th:replace="~{square/thread-replies :: panel}"></section>
+  </th:block>
 </main>
 <aside class="portal-rail square-rail" aria-label="话题侧栏">
   <section th:replace="~{square/fragments :: profile}"></section>

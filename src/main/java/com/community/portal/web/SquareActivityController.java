@@ -81,16 +81,42 @@ class SquareActivityController {
     return activity.vote(id, support, actor);
   }
 
-  @PostMapping("/resident/square/posts/{id}/best")
-  String best(
+  @PostMapping("/resident/square/posts/{id}/replies/{replyId}/vote")
+  String replyVote(
       @PathVariable long id,
-      @RequestParam(required = false) Long replyId,
+      @PathVariable long replyId,
+      @RequestParam boolean support,
       @ModelAttribute("currentActor") Actor actor,
       HttpServletRequest request,
       RedirectAttributes redirect) {
-    activity.best(id, replyId, actor);
+    activity.replyVote(id, replyId, support, actor);
     preserveFilters(request, redirect);
-    return topic(id) + (replyId == null ? "#replies" : "#reply-" + replyId);
+    return topic(id) + "#reply-" + replyId;
+  }
+
+  @ResponseBody
+  @PostMapping(
+      value = "/resident/square/posts/{id}/replies/{replyId}/vote",
+      headers = "Accept=application/json")
+  SquareActivity.Engagement replyVoteInline(
+      @PathVariable long id,
+      @PathVariable long replyId,
+      @RequestParam boolean support,
+      @ModelAttribute("currentActor") Actor actor) {
+    return activity.replyVote(id, replyId, support, actor);
+  }
+
+  @PostMapping("/resident/square/posts/{id}/replies/{replyId}/pin")
+  String pin(
+      @PathVariable long id,
+      @PathVariable long replyId,
+      @RequestParam boolean pinned,
+      @ModelAttribute("currentActor") Actor actor,
+      HttpServletRequest request,
+      RedirectAttributes redirect) {
+    activity.pin(id, replyId, pinned, actor);
+    preserveFilters(request, redirect);
+    return topic(id) + "#reply-" + replyId;
   }
 
   @PostMapping("/resident/square/posts/{id}/report")
@@ -135,7 +161,7 @@ class SquareActivityController {
   }
 
   static void preserveFilters(HttpServletRequest request, RedirectAttributes redirect) {
-    for (String parameter : List.of("sort", "q", "category", "tag", "squareBack")) {
+    for (String parameter : List.of("sort", "q", "category", "tag", "squareBack", "replySort")) {
       var value = request.getParameter(parameter);
       if (value != null) redirect.addAttribute(parameter, value);
     }

@@ -22,14 +22,17 @@ class SquarePosts {
       SELECT p.id, p.author_id, p.latest_version, p.published_version, v.version, p.demo_key,
              v.title, v.body, v.category, v.tags, v.status, v.submitted_at AS created_at,
              a.display_name AS author, COALESCE('upload-' || av.storage_key, a.avatar_id) AS avatar,
-             reviewer.display_name AS reviewer, r.reviewed_at, r.reason
+             reviewer.display_name AS reviewer, r.reviewed_at, r.reason, p.deleted_at,
+             remover.display_name AS remover, p.deletion_reason
       FROM square_post p JOIN portal_account a ON a.id = p.author_id
       LEFT JOIN account_avatar_image av ON av.account_id = a.id AND a.account_status = 'ENABLED'
       JOIN square_post_version v ON v.post_id = p.id
       LEFT JOIN square_post_review r ON r.post_id = p.id AND r.version = v.version
       LEFT JOIN portal_account reviewer ON reviewer.id = r.reviewer_id
+      LEFT JOIN portal_account remover ON remover.id = p.deleted_by
       WHERE p.community_id = :community
       """;
+  private static final String ACTIVE = " AND p.deleted_at IS NULL\n";
   private static final String ORDER = " ORDER BY v.submitted_at DESC, p.id DESC";
   private final JdbcClient jdbc;
 
@@ -54,13 +57,20 @@ class SquarePosts {
       String avatar,
       String reviewer,
       OffsetDateTime reviewedAt,
-      String reason) {
+      String reason,
+      OffsetDateTime deletedAt,
+      String remover,
+      String deletionReason) {
     public String slug() {
       return "post-" + id;
     }
 
     public boolean published() {
-      return publishedVersion != null && publishedVersion == version;
+      return !deleted() && publishedVersion != null && publishedVersion == version;
+    }
+
+    public boolean deleted() {
+      return deletedAt != null;
     }
 
     public List<String> tagList() {
@@ -73,7 +83,7 @@ class SquarePosts {
     return scoped(
             """
         SELECT id FROM square_post WHERE community_id = :community
-          AND demo_key = :demo AND published_version IS NOT NULL
+          AND demo_key = :demo AND published_version IS NOT NULL AND deleted_at IS NULL
         """,
             actor)
         .param("demo", key)
@@ -100,7 +110,7 @@ class SquarePosts {
 
   List<Post> published(Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    return scoped(SELECT + " AND v.version = p.published_version" + ORDER, actor)
+    return scoped(SELECT + ACTIVE + " AND v.version = p.published_version" + ORDER, actor)
         .query(Post.class)
         .list();
   }
@@ -108,7 +118,8 @@ class SquarePosts {
   List<Post> mine(Actor actor) {
     actor.requireRole(Role.RESIDENT);
     return scoped(
-            SELECT + " AND p.author_id = :author AND v.version = p.latest_version" + ORDER, actor)
+            SELECT + ACTIVE + " AND p.author_id = :author AND v.version = p.latest_version" + ORDER,
+            actor)
         .param("author", actor.accountId())
         .query(Post.class)
         .list();
@@ -119,6 +130,7 @@ class SquarePosts {
     if (draft) return ownerPost(id, actor);
     return scoped(
             SELECT
+                + ACTIVE
                 + """
         AND p.id = :id AND (v.version = p.published_version OR
           (p.published_version IS NULL AND p.author_id = :author AND v.version = p.latest_version))
@@ -134,7 +146,9 @@ class SquarePosts {
   Post ownerPost(long id, Actor actor) {
     actor.requireRole(Role.RESIDENT);
     return scoped(
-            SELECT + " AND p.id = :id AND p.author_id = :author AND v.version = p.latest_version",
+            SELECT
+                + ACTIVE
+                + " AND p.id = :id AND p.author_id = :author AND v.version = p.latest_version",
             actor)
         .param("id", id)
         .param("author", actor.accountId())
@@ -152,10 +166,11 @@ class SquarePosts {
         .list();
   }
 
-  List<Post> reviewQueue(Actor actor) {
+  List<Post> reviewQueue(boolean archived, Actor actor) {
     actor.requireRole(Role.ADMIN);
     return scoped(
             SELECT
+                + (archived ? " AND p.deleted_at IS NOT NULL" : ACTIVE)
                 + " AND v.version = p.latest_version ORDER BY (v.status = 'PENDING') DESC, v.submitted_at DESC, p.id DESC",
             actor)
         .query(Post.class)
@@ -251,6 +266,7 @@ class SquarePosts {
     actor.requireRole(Role.ADMIN);
     lock(id, actor, null);
     Post latest = reviewPost(id, null, actor);
+    if (latest.deleted()) throw notFound();
     if (version == null || latest.version() != version || latest.status() != Status.PENDING)
       throw changed();
     if (decision != Status.APPROVED && decision != Status.REJECTED) {
@@ -282,6 +298,24 @@ class SquarePosts {
           .param("id", id)
           .param("version", version)
           .update();
+  }
+
+  @Transactional
+  public boolean remove(long id, String reason, Actor actor) {
+    boolean admin = actor.role() == Role.ADMIN;
+    if (!admin) actor.requireRole(Role.RESIDENT);
+    lock(id, actor, admin ? null : actor.accountId());
+    String explanation = admin ? FormText.optional(reason, "删除说明", 500) : "";
+    return jdbc.sql(
+                """
+        UPDATE square_post SET deleted_at = clock_timestamp(), deleted_by = :actor, deletion_reason = :reason
+        WHERE id = :id AND deleted_at IS NULL
+        """)
+            .param("actor", actor.accountId())
+            .param("reason", explanation)
+            .param("id", id)
+            .update()
+        == 1;
   }
 
   private void lock(long id, Actor actor, Long author) {
