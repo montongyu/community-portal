@@ -13,11 +13,11 @@
         <fieldset class="appearance-modes">
           <legend>显示模式</legend>
           <label><input type="radio" name="mode" value="LIGHT" th:checked="${currentActor.appearanceMode == 'LIGHT'}">
-            <span><svg th:replace="~{portal-nav :: icon('sun')}"></svg>亮色</span></label>
+            <span class="button"><svg th:replace="~{portal-nav :: icon('sun')}"></svg>亮色</span></label>
           <label><input type="radio" name="mode" value="DARK" th:checked="${currentActor.appearanceMode == 'DARK'}">
-            <span><svg th:replace="~{portal-nav :: icon('moon')}"></svg>暗色</span></label>
+            <span class="button"><svg th:replace="~{portal-nav :: icon('moon')}"></svg>暗色</span></label>
           <label><input type="radio" name="mode" value="SYSTEM" th:checked="${currentActor.appearanceMode == 'SYSTEM'}">
-            <span><svg th:replace="~{portal-nav :: icon('monitor')}"></svg>跟随系统</span></label>
+            <span class="button"><svg th:replace="~{portal-nav :: icon('monitor')}"></svg>跟随系统</span></label>
         </fieldset>
         <div class="appearance-hue">
           <label for="theme-hue">主题色</label>

@@ -16,8 +16,8 @@
     <span class="preview-badge" th:if="${marker != null}" th:text="${marker}"></span>
   </div>
   <div th:fragment="tags(topic)" class="topic-tags">
-    <a class="topic-tag" th:href="@{/resident/square(category=${topic.category})}" th:text="${topic.category}"></a>
-    <a class="topic-tag" th:each="item : ${topic.tags}" th:href="@{/resident/square(tag=${item})}" th:text="|#${item}|"></a>
+    <a class="button topic-tag" th:href="@{/resident/square(category=${topic.category})}" th:text="${topic.category}"></a>
+    <a class="button topic-tag" th:each="item : ${topic.tags}" th:href="@{/resident/square(tag=${item})}" th:text="|#${item}|"></a>
   </div>
   <article th:fragment="reply(item)" class="topic-reply" th:id="${item.id}">
     <span class="sample-avatar" aria-hidden="true" th:data-tone="${item.author.tone}" th:text="${item.author.initial}"></span>

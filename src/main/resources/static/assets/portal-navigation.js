@@ -1,87 +1,111 @@
 (() => {
-  if (!("onpageswap" in window) || !("onpagereveal" in window) || !window.navigation) return;
+  if (!window.navigation) return;
 
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const transferKey = "portal-resident-navigation";
-  const historyKey = "portal-resident-navigation-history";
-  let destination;
+  const root = document.documentElement;
+  const transferKey = "portal-navigation-pending";
+  const historyKey = "portal-navigation-edges";
+  let requested;
   let activeTransition;
 
-  document.addEventListener("click", (event) => {
-    const link = event.target.closest("a[data-resident-navigation]");
-    destination = link && !event.defaultPrevented && event.button === 0 &&
-      !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey &&
-      !link.hasAttribute("target") && !link.hasAttribute("download") ? link.href : null;
-  });
-
-  function transfer(value) {
+  function read(key, fallback) {
     try {
-      if (value) sessionStorage.setItem(transferKey, value);
-      else {
-        const pending = sessionStorage.getItem(transferKey);
-        sessionStorage.removeItem(transferKey);
-        return pending;
-      }
+      return JSON.parse(sessionStorage.getItem(key)) ?? fallback;
     } catch {
-      return null;
+      return fallback;
     }
   }
 
-  function animate(transition) {
-    const content = document.querySelector("#portal-content");
-    if (!content || reduced.matches) {
+  function save(key, value) {
+    try {
+      if (value === null) sessionStorage.removeItem(key);
+      else sessionStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Native navigation remains available when session storage is disabled.
+    }
+  }
+
+  function animate(transition, eligible, fragment = false) {
+    if (!transition) return;
+    if (!eligible || reduced.matches || !transition.types) {
       transition.skipTransition();
       return;
     }
-    content.classList.add("portal-transition");
+    transition.types.add("portal-navigation");
+    if (fragment) transition.types.add("portal-fragment");
     activeTransition = transition;
     const clear = () => {
-      if (activeTransition === transition) content.classList.remove("portal-transition");
+      if (activeTransition === transition) activeTransition = undefined;
     };
     transition.finished.then(clear, clear);
   }
 
-  function linkedHistory(activation) {
-    const { from, entry } = activation;
-    if (activation.navigationType !== "traverse" || !from || !entry) return false;
-    try {
-      const links = JSON.parse(sessionStorage.getItem(historyKey) ?? "[]");
-      return links.some(([a, b]) => (a === from.key && b === entry.key) || (b === from.key && a === entry.key));
-    } catch {
-      return false;
-    }
+  function linkedHistory({ navigationType, from, entry }) {
+    if (navigationType !== "traverse" || !from || !entry) return false;
+    return read(historyKey, []).some(([a, b]) =>
+      (a === from.key && b === entry.key) || (b === from.key && a === entry.key));
   }
 
-  function rememberLink(from, entry) {
-    try {
-      const links = JSON.parse(sessionStorage.getItem(historyKey) ?? "[]");
-      links.push([from.key, entry.key]);
-      sessionStorage.setItem(historyKey, JSON.stringify(links.slice(-32)));
-    } catch {
-      // History navigation still works when the browser blocks session storage.
+  navigation.addEventListener("navigate", (event) => {
+    activeTransition?.skipTransition();
+    requested = undefined;
+    root.classList.remove("portal-smooth-jump");
+
+    const link = event.sourceElement?.closest("a[href]");
+    if (!link || event.navigationType !== "push" || link.origin !== location.origin ||
+        (link.target && link.target.toLowerCase() !== "_self") || link.hasAttribute("download") ||
+        link.href !== event.destination.url) return;
+
+    if (event.hashChange) {
+      root.classList.toggle("portal-smooth-jump", !reduced.matches);
+    } else if (!event.destination.sameDocument) {
+      requested = { url: event.destination.url, signal: event.signal };
     }
-  }
+  });
+
+  document.addEventListener("scrollend", () => root.classList.remove("portal-smooth-jump"));
+  reduced.addEventListener("change", () => {
+    if (reduced.matches) activeTransition?.skipTransition();
+  });
 
   addEventListener("pageswap", (event) => {
-    const { viewTransition, activation } = event;
+    const { activation, viewTransition } = event;
+    const selected = activation?.navigationType === "push" && activation.from && requested &&
+      !requested.signal.aborted && requested.url === activation.entry?.url;
+    requested = undefined;
+    root.classList.remove("portal-smooth-jump");
     if (!viewTransition || !activation) return;
-    const entry = activation.entry;
-    const selected = activation.navigationType === "push" && destination === entry?.url;
-    destination = null;
-    if (selected && !reduced.matches) transfer(entry.url);
-    if (selected || linkedHistory(activation)) animate(viewTransition);
-    else viewTransition.skipTransition();
+    // The destination key for a push is generated again on arrival. Match the source key and full URL.
+    save(transferKey, selected && !reduced.matches ? { from: activation.from.key, url: activation.entry.url } : null);
+    animate(viewTransition, selected || linkedHistory(activation));
   });
 
   addEventListener("pagereveal", (event) => {
-    const pending = transfer();
     const { viewTransition } = event;
     const activation = navigation.activation;
+    const pending = read(transferKey, null);
+    save(transferKey, null);
+    // A new document can be captured before Chrome applies its native fragment scroll.
+    // Leave history traversal and reloads alone so the browser can restore its saved position.
+    if (["push", "replace"].includes(activation?.navigationType) && location.hash.length > 1) {
+      try {
+        document.getElementById(decodeURIComponent(location.hash.slice(1)))
+          ?.scrollIntoView({ behavior: "instant", block: "start" });
+      } catch (error) {
+        if (!(error instanceof URIError)) throw error;
+      }
+    }
     if (!viewTransition || !activation) return;
-    if (pending === location.href && activation.navigationType === "push" && activation.from && activation.entry) {
-      rememberLink(activation.from, activation.entry);
-      animate(viewTransition);
-    } else if (linkedHistory(activation)) animate(viewTransition);
-    else viewTransition.skipTransition();
+    const { from, entry, navigationType } = activation;
+    const selected = navigationType === "push" && from && entry &&
+      pending?.from === from.key && pending.url === entry.url;
+    if (selected && !reduced.matches) {
+      const links = read(historyKey, []);
+      links.push([from.key, entry.key]);
+      save(historyKey, links.slice(-32));
+    }
+    // When the viewport jumps to a fragment, a clipped old snapshot may leave the main column empty.
+    const fragment = Boolean(location.hash || (from?.url && new URL(from.url).hash));
+    animate(viewTransition, selected || linkedHistory(activation), fragment);
   });
 })();

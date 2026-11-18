@@ -9,10 +9,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="|${title} · 社区一站式服务平台|">社区一站式服务平台</title>
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js}"></script>
-  <script th:if="${resident}" th:src="@{/assets/portal-navigation.js}"></script>
+  <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
-  <link th:if="${resident}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
-  <script defer th:src="@{/assets/portal-ui.js}"></script>
+  <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
 </head>
 <body>
   <a class="skip-link" href="#portal-content">跳到主要内容</a>
@@ -28,7 +27,6 @@
         <input type="hidden" name="tag" th:value="${tag}">
         <button class="quiet search-submit" type="submit" aria-label="搜索"><svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></button>
       </form>
-      <p class="header-context" th:unless="${squareHome}" th:text="${title}"></p>
       <div class="portal-header-actions" th:if="${currentActor != null}">
         <a class="button quiet header-compose" th:if="${squarePage}" th:href="@{/resident/square/new}" aria-label="发帖预览" title="发帖预览">
           <svg th:replace="~{portal-nav :: icon('plus')}"></svg>
@@ -51,6 +49,7 @@
   </header>
   <div class="portal-wrap portal-shell" th:classappend="${resident ? 'resident-shell' : 'staff-shell'}">
     <th:block th:if="${resident}" th:insert="~{portal-nav :: resident}"></th:block>
+    <script th:if="${resident}" th:src="@{/assets/portal-ui.js}"></script>
     <div id="portal-content" tabindex="-1" class="portal-content" th:classappend="${rail != null ? 'with-rail' : ''}">
       <th:block th:replace="${content}"></th:block>
       <th:block th:replace="${rail}"></th:block>

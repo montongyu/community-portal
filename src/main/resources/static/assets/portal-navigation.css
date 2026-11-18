@@ -1,12 +1,31 @@
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
+  :root.portal-smooth-jump { scroll-behavior: smooth; }
 
-  :root { view-transition-name: none; }
-  .portal-transition { view-transition-name: portal-content; }
-  ::view-transition { pointer-events: none; }
-  ::view-transition-group(portal-content) { animation: none; }
-  ::view-transition-old(portal-content) { animation: portal-out 200ms ease both; }
-  ::view-transition-new(portal-content) { animation: portal-in 200ms ease both; }
+  @supports selector(:active-view-transition-type(portal-navigation)) {
+    @view-transition { navigation: auto; }
+
+    :root { view-transition-name: none; }
+    :root:active-view-transition-type(portal-navigation) #portal-content {
+      view-transition-name: portal-content;
+    }
+
+    ::view-transition { overflow: clip; pointer-events: none; }
+    ::view-transition-group(portal-content) { animation: none; }
+    ::view-transition-image-pair(portal-content) { isolation: isolate; }
+    ::view-transition-old(portal-content) {
+      animation: portal-out 200ms cubic-bezier(.4, 0, .2, 1) both;
+    }
+    ::view-transition-new(portal-content) {
+      animation: portal-in 200ms cubic-bezier(.4, 0, .2, 1) both;
+    }
+    :root:active-view-transition-type(portal-fragment)::view-transition-old(portal-content) {
+      animation: none;
+      opacity: 0;
+    }
+    :root:active-view-transition-type(portal-fragment)::view-transition-new(portal-content) {
+      animation-name: portal-fragment-in;
+    }
+  }
 }
 
 @keyframes portal-out {
@@ -16,5 +35,10 @@
 
 @keyframes portal-in {
   from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes portal-fragment-in {
+  from { opacity: .82; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
 }
