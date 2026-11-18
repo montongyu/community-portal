@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('信誉预警详情', ~{::main})}">
+<main th:with="item=${detail.warning}, base=${'/admin/repair-partners/' + partner.id + '/quality'}">
+  <p><a class="button quiet back-link" th:href="@{${base}}">返回服务信誉</a></p>
+  <h1 th:text="|预警 #${item.id} · ${item.indicator.label}|"></h1>
+  <section class="panel stack">
+    <dl class="details">
+      <dt>合作人员</dt><dd th:text="${partner.displayName}"></dd>
+      <dt>负责人</dt><dd th:text="${item.handler}"></dd>
+      <dt>处理状态</dt><dd th:text="${item.status.label}"></dd>
+      <dt>触发工单数</dt><dd th:text="|${item.eventCount}（演示阈值 ${item.eventThreshold}）|"></dd>
+      <dt>完成样本与反馈人数</dt><dd th:text="|${item.sampleSize} 个完成样本 · ${item.feedbackPeople} 位反馈居民|"></dd>
+      <dt>统计窗口</dt><dd th:text="|最近 ${item.windowDays} 天（课程演示）|"></dd>
+    </dl>
+    <h2>关联工单</h2>
+    <ul class="record-list">
+      <li th:each="id : ${detail.orderIds}">
+        <a th:href="@{/admin/repairs/{id}(id=${id})}" th:text="|工单 #${id}|"></a>
+        <a class="button quiet" th:href="@{/admin/incidents/origins/REPAIR/{id}(id=${id})}">查看或登记工单异常</a>
+      </li>
+    </ul>
+  </section>
+  <section class="panel stack" th:unless="${detail.actions.empty}">
+    <h2>处理预警</h2>
+    <form class="stack" method="post" th:action="@{${base + '/' + item.id}}">
+      <input type="hidden" name="revision" th:value="${item.revision}">
+      <label>处理动作<select name="action" required>
+        <option th:each="action : ${detail.actions}" th:value="${action}" th:text="${action.label}"></option>
+      </select></label>
+      <label>新负责人（转交时填写）<select name="handlerId">
+        <option value="">请选择</option>
+        <option th:each="p : ${detail.handlers}" th:if="${p.id != item.handlerId}"
+                th:value="${p.id}" th:text="${p.name}"></option>
+      </select></label>
+      <label>依据、处理结果或待办<textarea name="note" required maxlength="1000"></textarea></label>
+      <button type="submit">保存处理记录</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>处理时间线</h2>
+    <p th:if="${detail.events.empty}">等待社区核查。</p>
+    <ol class="timeline">
+      <li th:each="event : ${detail.events}">
+        <strong th:text="${event.action.label}"></strong>
+        <p th:text="${event.note}"></p>
+        <p class="secondary" th:text="|${event.operator} · 负责人 ${event.handler} · ${#temporals.format(event.happenedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+      </li>
+    </ol>
+  </section>
+</main>
+</html>

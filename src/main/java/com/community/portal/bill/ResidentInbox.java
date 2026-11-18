@@ -4,6 +4,7 @@ import com.community.portal.bill.BillTypes.Status;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.repair.RepairHandoffs;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -23,6 +24,8 @@ public class ResidentInbox {
       LEFT JOIN meal_substitution ms ON ms.id = m.meal_substitution_id
       LEFT JOIN meal_order mo ON mo.id = ms.order_id
       LEFT JOIN household mh ON mh.id = mo.household_id
+      LEFT JOIN repair_assignment ha ON ha.id = m.repair_assignment_id
+      LEFT JOIN repair_order ho ON ho.id = ha.order_id
       """;
 
   private static String mealGrant(String action) {
@@ -40,14 +43,16 @@ public class ResidentInbox {
           + """
       JOIN portal_account a ON a.id = m.recipient_id AND a.account_status = 'ENABLED'
       JOIN community_role r ON r.account_id = a.id AND r.role = 'RESIDENT'
-        AND r.community_id = COALESCE(u.community_id, mo.community_id)
+        AND r.community_id = COALESCE(u.community_id, mo.community_id, ho.community_id)
       """;
   private static final String INBOX_SCOPE =
       "m.recipient_id = :actor AND ((u.community_id = :community AND "
           + BillQueries.residentScope(":actor", "'RECEIVE_BILL'")
           + ") OR (mo.community_id = :community AND (mo.created_by = :actor OR "
           + mealGrant("RECEIVE_ALERT")
-          + ")))";
+          + ")) OR (ho.community_id = :community AND "
+          + RepairHandoffs.residentScope("ho.id", ":actor")
+          + "))";
   private static final String SELECT_MESSAGE =
       """
       SELECT m.id, m.bill_id, m.manual_reminder_id, n.category AS manual_category, u.id AS utility_id,
@@ -56,7 +61,8 @@ public class ResidentInbox {
              COALESCE(v.sample, false) AS sample, %s,
              (b.id IS NOT NULL AND m.invalidated_at IS NULL AND %s) AS can_view_bill,
              m.meal_substitution_id,
-             CASE WHEN mh.owner_account_id = :actor OR %s THEN mo.id END AS meal_order_id
+             CASE WHEN mh.owner_account_id = :actor OR %s THEN mo.id END AS meal_order_id,
+             ho.id AS repair_order_id, COALESCE(ho.facility_id IS NOT NULL, false) AS public_repair
       """
               .formatted(
                   BillQueries.STATUS,
@@ -101,7 +107,9 @@ public class ResidentInbox {
       Status status,
       boolean canViewBill,
       Long mealSubstitutionId,
-      Long mealOrderId) {
+      Long mealOrderId,
+      Long repairOrderId,
+      boolean publicRepair) {
 
     public boolean expired() {
       return invalidatedAt != null;
@@ -111,7 +119,14 @@ public class ResidentInbox {
       return !expired() && readAt == null;
     }
 
+    public boolean repair() {
+      return repairOrderId != null;
+    }
+
     public String title() {
+      if (repair()) {
+        return "报修便民任务交接提醒";
+      }
       if (meal()) {
         return "助餐菜品替换提醒";
       }

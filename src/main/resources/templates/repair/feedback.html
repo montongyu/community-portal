@@ -40,11 +40,18 @@
       <p class="secondary" th:text="|${entry.author} · 第 ${entry.roundNo} 轮 · ${#temporals.format(entry.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       <p th:if="${entry.assignee != null}" class="secondary" th:text="|当时的处理人员：${entry.assignee}|"></p>
       <p th:text="${entry.note}"></p>
+      <span class="status" th:if="${entry.conclusion != null}" th:text="${entry.conclusion.label}"></span>
       <p th:if="${entry.respondedAt != null}" th:text="|${entry.responder} · ${#temporals.format(entry.respondedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · ${entry.response}|"></p>
       <form method="post" class="stack"
             th:if="${actingRole == 'ADMIN' && entry.kind.name() != 'REVIEW' && entry.respondedAt == null}"
             th:action="@{/admin/repairs/{id}/feedback/{entry}/respond(id=${order.id},entry=${entry.id})}">
         <label>社区核查答复<textarea name="note" maxlength="1200" required></textarea></label>
+        <label th:if="${entry.kind.name() == 'COMPLAINT'}">投诉核查结论
+          <select name="conclusion" required>
+            <option value="">请选择</option>
+            <option th:each="outcome : ${feedbackConclusions}" th:value="${outcome}" th:text="${outcome.label}"></option>
+          </select>
+        </label>
         <div>
           <button type="submit" th:text="${entry.kind.name() == 'REOPEN' ? '答复并保持原状态' : '提交核查答复'}"></button>
           <button type="submit" name="reopen" value="true" th:if="${entry.kind.name() == 'REOPEN' && status == 'COMPLETED'}">确认重新处理</button>

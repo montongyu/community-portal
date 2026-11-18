@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('服务信誉', ~{::main})}">
+<main th:with="base=${'/admin/repair-partners/' + partner.id + '/quality'}, counts=${quality.counts}">
+  <p><a class="button quiet back-link" th:href="@{/admin/repair-partners/{id}(id=${partner.id})}">返回合作人员档案</a></p>
+  <h1 th:text="|服务信誉 · ${partner.displayName}|"></h1>
+  <section class="panel stack">
+    <h2>服务质量指标</h2>
+    <p class="secondary" th:text="|课程演示 · 最近 ${quality.windowDays} 天，至少 ${quality.minSamples} 个完成样本；${quality.lowScore} 分及以下计为低评分，${quality.threshold} 个工单事件触发关注。正式规则待定。|"></p>
+    <dl class="details">
+      <dt>合作状态</dt><dd th:text="${partner.status == null ? '待建档' : partner.status.label}"></dd>
+      <dt>派单工单数</dt><dd th:text="${counts.assigned}"></dd>
+      <dt>已完成工单样本</dt><dd th:text="${counts.completed}"></dd>
+      <dt>有效反馈人数</dt><dd th:text="${counts.feedbackPeople}"></dd>
+      <dt>有效反馈条数</dt><dd th:text="${counts.feedbackEntries}"></dd>
+      <dt>当前评价均分</dt><dd th:text="${counts.averageRating ?: '暂无'}"></dd>
+      <dt>预约截止前登记上门</dt><dd th:text="|${counts.onTime}／${counts.punctualitySamples} 个有记录的预约|"></dd>
+      <th:block th:each="metric : ${quality.metrics}">
+        <dt th:text="${metric.indicator.label}"></dt><dd th:text="${metric.count()}"></dd>
+      </th:block>
+    </dl>
+    <p class="secondary">同一公共问题的反馈人数与维修工单分开统计。待核查投诉可触发关注，核查结论单独登记。</p>
+    <form method="post" th:if="${partner.status != null}" th:action="@{${base + '/evaluate'}}">
+      <button type="submit">评估并登记预警</button>
+    </form>
+  </section>
+  <section class="panel" th:unless="${quality.issueFeedback.empty}">
+    <h2>按工单查看居民反馈</h2>
+    <ul class="record-list">
+      <li th:each="item : ${quality.issueFeedback}">
+        <a th:href="@{/admin/repairs/{id}(id=${item.orderId})}" th:text="|工单 #${item.orderId}|"></a>
+        <span th:text="|${item.feedbackPeople} 位居民 · ${item.feedbackEntries} 条有效反馈 · ${item.pendingComplaints} 条待核查投诉|"></span>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>质量预警</h2>
+    <p th:if="${quality.warnings.empty}">暂无已登记预警。</p>
+    <ul class="record-list">
+      <li th:each="item : ${quality.warnings}">
+        <a th:href="@{${base + '/' + item.id}}" th:text="|预警 #${item.id} · ${item.indicator.label}|"></a>
+        <span class="status" th:text="${item.status.label}"></span>
+        <p th:text="|负责人 · ${item.handler}|"></p>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>当前待交接工单</h2>
+    <p th:if="${quality.activeOrders.empty}">没有该人员负责的未完工单。</p>
+    <ul class="record-list">
+      <li th:each="item : ${quality.activeOrders}">
+        <a th:href="@{/admin/repairs/{id}(id=${item.id})}"
+           th:text="|工单 #${item.id} · ${item.category.label} · ${item.status.label}|"></a>
+      </li>
+    </ul>
+    <p class="secondary">需要暂停派单时先保存合作状态，再逐条确认未完工单的交接。</p>
+  </section>
+</main>
+</html>

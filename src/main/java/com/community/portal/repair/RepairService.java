@@ -34,6 +34,8 @@ public class RepairService implements CalendarSource {
   private final RepairBookings bookings;
   private final RepairFees fees;
   private final RepairFeedback feedback;
+  private final PublicRepairTracking publicTracking;
+  private final RepairHandoffs handoffs;
 
   public RepairService(
       RepairOrderRepository orders,
@@ -42,7 +44,9 @@ public class RepairService implements CalendarSource {
       PartnerDirectory directory,
       RepairBookings bookings,
       RepairFees fees,
-      RepairFeedback feedback) {
+      RepairFeedback feedback,
+      PublicRepairTracking publicTracking,
+      RepairHandoffs handoffs) {
     this.orders = orders;
     this.jdbc = jdbc;
     this.storage = storage;
@@ -50,6 +54,8 @@ public class RepairService implements CalendarSource {
     this.bookings = bookings;
     this.fees = fees;
     this.feedback = feedback;
+    this.publicTracking = publicTracking;
+    this.handoffs = handoffs;
   }
 
   public record Facility(long id, String code, String location, String serviceCategory) {}
@@ -59,7 +65,8 @@ public class RepairService implements CalendarSource {
       String location,
       RepairCategory category,
       RepairStatus status,
-      OffsetDateTime updatedAt) {}
+      OffsetDateTime updatedAt,
+      Long mergedInto) {}
 
   public record Event(
       String actorName,
@@ -113,8 +120,9 @@ public class RepairService implements CalendarSource {
     }
     return jdbc.sql(
             """
-        SELECT r.id, f.location, r.service_category AS category, r.status, r.updated_at
+        SELECT r.id, f.location, r.service_category AS category, r.status, r.updated_at, m.primary_id AS merged_into
         FROM repair_order r LEFT JOIN repair_facility f ON f.id = r.facility_id
+        LEFT JOIN repair_public_merge m ON m.original_id = r.id
         LEFT JOIN repair_booking b ON b.order_id = r.id
         LEFT JOIN household h ON h.id = b.household_id
         WHERE r.community_id = :community AND (
@@ -238,7 +246,11 @@ public class RepairService implements CalendarSource {
             && (!privateService || reporter || bookings.allowed(order, actor, true));
     boolean completed = order.getStatus() == RepairStatus.COMPLETED;
     var entries =
-        actor.role() == Role.PARTNER ? List.<RepairFeedback.Entry>of() : feedback.history(id);
+        switch (actor.role()) {
+          case ADMIN -> feedback.history(id);
+          case RESIDENT -> feedback.history(id, actor.accountId());
+          default -> List.<RepairFeedback.Entry>of();
+        };
     return new Detail(
         order,
         privateService ? null : facility(order.getFacilityId(), actor),
@@ -350,7 +362,41 @@ public class RepairService implements CalendarSource {
     order.requireStatus(RepairStatus.ACCEPTED);
     var assignee = directory.lockCandidate(order, assigneeId, actor);
     order.assignTo(assignee.id(), Instant.now());
+    handoffs.record(order, assignee.id(), null, "社区派单。", actor);
     event(order, previous, actor, "派给 " + assignee.displayName() + "。");
+  }
+
+  @Transactional
+  public void handoff(long id, long previous, long assignee, String note, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    RepairOrder order = visibleOrder(id, actor, true);
+    if (!Objects.equals(order.getAssigneeAccountId(), previous) || previous == assignee) {
+      throw PublicRepairTracking.conflict("原处理人已变化，请重新打开工单确认交接。");
+    }
+    String reason = FormText.required(note, "交接原因及当前进度", 500);
+    var next = directory.lockCandidate(order, assignee, actor);
+    var priorStatus = order.getStatus();
+    order.handoff(assignee, Instant.now());
+    if (order.getCategory().privateService) {
+      jdbc.sql("UPDATE repair_booking SET started_round = 0 WHERE order_id = :id")
+          .param("id", id)
+          .update();
+    }
+    handoffs.record(order, next.id(), previous, reason, actor);
+    event(order, priorStatus, actor, "原人员已交接，新处理人：" + next.displayName() + "。", "任务交接");
+  }
+
+  @Transactional
+  public void publicReport(
+      long id, RepairFeedback.Kind kind, Integer rating, String note, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    var order = orders.lockInCommunity(id, actor.communityId()).orElseThrow(this::missingOrder);
+    if (order.getCategory().privateService
+        || publicTracking.canonical(id) != id
+        || !publicTracking.participant(id, actor)) {
+      throw missingOrder();
+    }
+    registerFeedback(order, kind, rating, note, actor);
   }
 
   @Transactional
@@ -420,6 +466,11 @@ public class RepairService implements CalendarSource {
         && (kind == RepairFeedback.Kind.REVIEW || !bookings.allowed(order, actor, true))) {
       throw new AccessDeniedException("当前账号无权提交此类反馈。");
     }
+    registerFeedback(order, kind, rating, note, actor);
+  }
+
+  private void registerFeedback(
+      RepairOrder order, RepairFeedback.Kind kind, Integer rating, String note, Actor actor) {
     if (kind != RepairFeedback.Kind.COMPLAINT) {
       order.requireStatus(RepairStatus.COMPLETED);
     }
@@ -428,10 +479,18 @@ public class RepairService implements CalendarSource {
   }
 
   @Transactional
-  public void respond(long orderId, long entryId, String note, boolean reopen, Actor actor) {
+  public void respond(
+      long orderId,
+      long entryId,
+      String note,
+      boolean reopen,
+      RepairFeedback.Conclusion conclusion,
+      Actor actor) {
     actor.requireRole(Role.ADMIN);
     RepairOrder order = visibleOrder(orderId, actor, true);
-    var kind = feedback.respond(order, entryId, note, actor);
+    var kind =
+        feedback.respond(
+            order, entryId, note, reopen ? RepairFeedback.Conclusion.CONFIRMED : conclusion, actor);
     if (reopen) {
       if (kind != RepairFeedback.Kind.REOPEN) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择待复核的重新处理申请。");
@@ -498,6 +557,9 @@ public class RepairService implements CalendarSource {
         };
     if (!visible) {
       throw missingOrder();
+    }
+    if (lock && publicTracking.canonical(id) != id) {
+      throw PublicRepairTracking.conflict("此工单已合并，请从主工单继续处理。");
     }
     return order;
   }

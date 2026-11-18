@@ -23,6 +23,17 @@ class RepairFeedback {
     }
   }
 
+  public enum Conclusion {
+    CONFIRMED("核查确认"),
+    UNSUBSTANTIATED("现有资料未证实");
+
+    public final String label;
+
+    Conclusion(String label) {
+      this.label = label;
+    }
+  }
+
   public record Entry(
       long id,
       int roundNo,
@@ -35,7 +46,8 @@ class RepairFeedback {
       OffsetDateTime supersededAt,
       String response,
       String responder,
-      OffsetDateTime respondedAt) {}
+      OffsetDateTime respondedAt,
+      Conclusion conclusion) {}
 
   private final JdbcClient jdbc;
 
@@ -44,17 +56,22 @@ class RepairFeedback {
   }
 
   List<Entry> history(long order) {
+    return history(order, null);
+  }
+
+  List<Entry> history(long order, Long author) {
     return jdbc.sql(
             """
         SELECT f.id, f.round_no, f.kind, f.rating, author.display_name AS author,
           assignee.display_name AS assignee, f.note, f.created_at, f.superseded_at,
-          f.response, responder.display_name AS responder, f.responded_at
+          f.response, responder.display_name AS responder, f.responded_at, f.conclusion
         FROM repair_feedback f JOIN portal_account author ON author.id = f.author_account_id
         LEFT JOIN portal_account assignee ON assignee.id = f.assignee_account_id
         LEFT JOIN portal_account responder ON responder.id = f.responded_by
-        WHERE f.order_id = :order ORDER BY f.id DESC
+        WHERE f.order_id = :order AND (:author IS NULL OR f.author_account_id = :author) ORDER BY f.id DESC
         """)
         .param("order", order)
+        .param("author", author, Types.BIGINT)
         .query(Entry.class)
         .list();
   }
@@ -95,15 +112,17 @@ class RepairFeedback {
     }
   }
 
-  Kind respond(RepairOrder order, long id, String note, Actor actor) {
+  Kind respond(RepairOrder order, long id, String note, Conclusion conclusion, Actor actor) {
     return jdbc.sql(
             """
-        UPDATE repair_feedback SET response = :note, responded_at = CURRENT_TIMESTAMP, responded_by = :actor
+        UPDATE repair_feedback SET response = :note, responded_at = CURRENT_TIMESTAMP,
+          responded_by = :actor, conclusion = :conclusion
         WHERE order_id = :order AND id = :id AND kind IN ('COMPLAINT', 'REOPEN')
           AND responded_at IS NULL
         RETURNING kind
         """)
         .param("note", FormText.required(note, "社区核查答复", 1200))
+        .param("conclusion", conclusion == null ? null : conclusion.name(), Types.VARCHAR)
         .param("actor", actor.accountId())
         .param("order", order.getId())
         .param("id", id)

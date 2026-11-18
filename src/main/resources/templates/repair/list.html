@@ -19,9 +19,16 @@
     <ul class="record-list" th:unless="${orders.empty}">
       <li th:each="order : ${orders}">
         <a th:href="@{${repairBase + '/' + order.id}}" th:text="|#${order.id} · ${order.location ?: order.category.label}|"></a>
-        <span class="status" th:text="${order.status.label}"></span>
+        <span class="status" th:text="${order.mergedInto == null ? order.status.label : '已并入 #' + order.mergedInto}"></span>
         <p class="secondary" th:text="|更新于 ${#temporals.format(order.updatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>
+    </ul>
+  </section>
+  <section class="panel" th:unless="${followedPublicRepairs.empty}">
+    <h2>我关注的公共报修</h2>
+    <ul class="record-list">
+      <li th:each="item : ${followedPublicRepairs}"><a th:href="@{/resident/repairs/{id}/public(id=${item.id})}"
+          th:text="|工单 #${item.id} · ${item.location} · ${item.status.label}|"></a></li>
     </ul>
   </section>
 </main>

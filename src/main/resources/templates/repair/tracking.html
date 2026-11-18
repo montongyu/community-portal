@@ -1,0 +1,53 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <section class="panel stack" th:fragment="related" th:if="${!order.category.privateService && actingRole != 'PARTNER'}">
+    <h2>公共报修进度与合并</h2>
+    <p th:if="${archived}" th:text="|本工单已并入主工单 #${primaryRepair}，原提交、附件和处理历史保留。|"></p>
+    <p th:if="${actingRole == 'RESIDENT'}"><a class="button quiet" th:href="@{/resident/repairs/{id}/public(id=${primaryRepair})}"
+       th:text="${archived ? '查看主工单公开进度' : '查看公开进度与关注'}"></a></p>
+    <ul class="record-list" th:unless="${mergedReports.empty}">
+      <li th:each="merge : ${mergedReports}">
+        <a th:href="@{/admin/repairs/{id}(id=${merge.originalId})}" th:text="|原工单 #${merge.originalId}|"></a>
+        <a th:href="@{/admin/repairs/{id}(id=${merge.primaryId})}" th:text="|主工单 #${merge.primaryId}|"></a>
+        <p th:text="|合并依据 · ${merge.reason}|"></p>
+        <p class="secondary" th:text="|${merge.operator} · ${#temporals.format(merge.mergedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+      </li>
+    </ul>
+    <div th:unless="${similarPublicRepairs.empty}">
+      <h3>相似未结报修</h3>
+      <ul class="record-list">
+        <li th:each="item : ${similarPublicRepairs}"><a th:href="@{${(actingRole == 'ADMIN' ? '/admin' : '/resident') + '/repairs/' + item.id + (actingRole == 'ADMIN' ? '' : '/public')}}"
+            th:text="|工单 #${item.id} · ${item.location} · ${item.status.label}|"></a></li>
+      </ul>
+      <form class="stack" method="post" th:if="${actingRole == 'ADMIN' && !archived && (status == 'SUBMITTED' || status == 'ACCEPTED')}"
+            th:action="@{/admin/repairs/{id}/merge(id=${order.id})}">
+        <label>确认同一问题后选择主工单<select name="primaryId" required>
+          <option value="">请选择</option>
+          <option th:each="item : ${similarPublicRepairs}" th:value="${item.id}" th:text="|#${item.id} · ${item.location}|"></option>
+        </select></label>
+        <label>合并核实依据<textarea name="note" maxlength="500" required></textarea></label>
+        <button class="quiet" type="submit">确认合并</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="panel stack" th:fragment="handoffs" th:if="${!handoffCandidates.empty || !handoffHistory.empty}">
+    <h2>未完工单交接</h2>
+    <form class="stack" method="post" th:unless="${handoffCandidates.empty}"
+          th:action="@{/admin/repairs/{id}/handoff(id=${order.id})}">
+      <input type="hidden" name="previousId" th:value="${order.assigneeAccountId}">
+      <label>新处理人员<select name="assigneeId" required>
+        <option value="">请选择</option>
+        <option th:each="p : ${handoffCandidates}" th:value="${p.id}" th:text="${p.displayName}"></option>
+      </select></label>
+      <label>交接原因、当前进度与待办<textarea name="note" maxlength="500" required></textarea></label>
+      <button type="submit">确认交接并通知居民</button>
+    </form>
+    <ul class="record-list" th:unless="${handoffHistory.empty}">
+      <li th:each="item : ${handoffHistory}">
+        <strong th:text="|${item.previous} → ${item.assignee}|"></strong>
+        <p th:text="${item.note}"></p>
+        <p class="secondary" th:text="|第 ${item.roundNo} 轮 · ${item.operator} · ${#temporals.format(item.assignedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+      </li>
+    </ul>
+  </section>
+</th:block>

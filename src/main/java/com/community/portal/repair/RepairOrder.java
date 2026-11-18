@@ -92,6 +92,17 @@ public class RepairOrder {
     assigneeAccountId = accountId;
   }
 
+  void handoff(long account, Instant now) {
+    if (status == RepairStatus.AWAITING_INSPECTION) {
+      roundNo++;
+    } else {
+      requireStatus(RepairStatus.ASSIGNED);
+    }
+    status = RepairStatus.ASSIGNED;
+    assigneeAccountId = account;
+    touch(now);
+  }
+
   void reopen(Instant now) {
     requireStatus(RepairStatus.COMPLETED);
     status = RepairStatus.ACCEPTED;

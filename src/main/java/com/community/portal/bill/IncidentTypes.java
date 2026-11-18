@@ -32,7 +32,13 @@ public final class IncidentTypes {
         case MEAL -> List.of(Category.NO_RECIPIENT, Category.DELIVERY_FAILED, Category.SOLD_OUT);
         case PET -> List.of(Category.SUPPLIES_LOW, Category.CARER_ABSENT, Category.CARE_ISSUE);
         case REPAIR ->
-            List.of(Category.SERVICE_ABSENT, Category.ISSUE_UNRESOLVED, Category.QUOTE_DISPUTE);
+            List.of(
+                Category.SERVICE_ABSENT,
+                Category.ISSUE_UNRESOLVED,
+                Category.QUOTE_DISPUTE,
+                Category.REPAIR_COMPLAINT,
+                Category.REPAIR_REWORK,
+                Category.PARTNER_UNAVAILABLE);
         case RECURRING -> List.of(Category.GENERATION_FAILED);
       };
     }
@@ -52,6 +58,9 @@ public final class IncidentTypes {
     SERVICE_ABSENT("服务未到场"),
     ISSUE_UNRESOLVED("问题未解决"),
     QUOTE_DISPUTE("报价争议"),
+    REPAIR_COMPLAINT("服务投诉待核查"),
+    REPAIR_REWORK("返工需跟进"),
+    PARTNER_UNAVAILABLE("合作人员无法继续处理"),
     GENERATION_FAILED("生成失败");
 
     public final String label;

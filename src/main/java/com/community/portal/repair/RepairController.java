@@ -1,7 +1,9 @@
 package com.community.portal.repair;
 
 import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
 import java.math.BigDecimal;
+import java.util.List;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -21,15 +23,28 @@ import org.springframework.web.server.ResponseStatusException;
 @Controller
 public class RepairController {
   private final RepairService repairs;
+  private final PublicRepairTracking tracking;
+  private final RepairHandoffs handoffs;
+  private final PartnerDirectory directory;
 
-  public RepairController(RepairService repairs) {
+  public RepairController(
+      RepairService repairs,
+      PublicRepairTracking tracking,
+      RepairHandoffs handoffs,
+      PartnerDirectory directory) {
     this.repairs = repairs;
+    this.tracking = tracking;
+    this.handoffs = handoffs;
+    this.directory = directory;
   }
 
   @GetMapping({"/resident/repairs", "/admin/repairs", "/partner/repairs"})
   String list(@ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("repairBase", base(actor));
     model.addAttribute("orders", repairs.list(actor));
+    model.addAttribute(
+        "followedPublicRepairs",
+        actor.role() == Role.RESIDENT ? tracking.followed(actor) : List.of());
     return "repair/list";
   }
 
@@ -37,10 +52,18 @@ public class RepairController {
   String form(
       @ModelAttribute("currentActor") Actor actor,
       jakarta.servlet.http.HttpServletRequest request,
+      @RequestParam(required = false) Long facilityId,
       Model model) {
     boolean drainage = request.getServletPath().endsWith("/public-drainage");
     model.addAttribute("publicDrainage", drainage);
-    model.addAttribute("facilities", repairs.facilities(actor, drainage));
+    var facilities = repairs.facilities(actor, drainage);
+    if (facilityId != null && facilities.stream().noneMatch(f -> f.id() == facilityId)) {
+      throw PublicRepairTracking.missing();
+    }
+    model.addAttribute("facilities", facilities);
+    model.addAttribute("selectedFacility", facilityId);
+    model.addAttribute(
+        "publicSuggestions", facilityId == null ? List.of() : tracking.similar(facilityId, actor));
     return "repair/new";
   }
 
@@ -80,9 +103,90 @@ public class RepairController {
 
   @GetMapping({"/resident/repairs/{id}", "/admin/repairs/{id}", "/partner/repairs/{id}"})
   String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("detail", repairs.detail(id, actor));
+    var detail = repairs.detail(id, actor);
+    var order = detail.order();
+    long primary = tracking.canonical(id);
+    boolean admin = actor.role() == Role.ADMIN;
+    model.addAttribute("detail", detail);
+    model.addAttribute("primaryRepair", primary);
+    model.addAttribute(
+        "similarPublicRepairs",
+        order.getCategory().privateService ? List.of() : tracking.similar(order, actor));
+    model.addAttribute("mergedReports", admin ? tracking.merges(id, actor) : List.of());
+    model.addAttribute("handoffHistory", admin ? handoffs.history(id) : List.of());
+    model.addAttribute(
+        "handoffCandidates",
+        admin
+                && primary == id
+                && order.getAssigneeAccountId() != null
+                && (order.getStatus() == RepairStatus.ASSIGNED
+                    || order.getStatus() == RepairStatus.AWAITING_INSPECTION)
+            ? directory.candidates(order, actor).stream()
+                .filter(p -> p.id() != order.getAssigneeAccountId())
+                .toList()
+            : List.of());
+    model.addAttribute("feedbackConclusions", RepairFeedback.Conclusion.values());
     model.addAttribute("repairBase", base(actor));
     return "repair/detail";
+  }
+
+  @GetMapping("/resident/repairs/{id}/public")
+  String publicDetail(
+      @PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+    var detail = tracking.detail(id, actor);
+    if (detail.order().id() != id) {
+      return publicRedirect(detail.order().id());
+    }
+    model.addAttribute("publicRepair", detail);
+    return "repair/public";
+  }
+
+  @PostMapping("/resident/repairs/{id}/public/follow")
+  String follow(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+    return publicRedirect(tracking.follow(id, actor));
+  }
+
+  @PostMapping("/resident/repairs/{id}/public/notes")
+  String addNote(
+      @PathVariable long id,
+      @RequestParam String note,
+      @ModelAttribute("currentActor") Actor actor) {
+    return publicRedirect(tracking.addNote(id, note, actor));
+  }
+
+  @PostMapping("/resident/repairs/{id}/public/feedback")
+  String publicFeedback(
+      @PathVariable long id,
+      @RequestParam RepairFeedback.Kind kind,
+      @RequestParam(required = false) Integer rating,
+      @RequestParam String note,
+      @ModelAttribute("currentActor") Actor actor) {
+    repairs.publicReport(id, kind, rating, note, actor);
+    return publicRedirect(id);
+  }
+
+  @PostMapping("/admin/repairs/{id}/merge")
+  String merge(
+      @PathVariable long id,
+      @RequestParam long primaryId,
+      @RequestParam String note,
+      @ModelAttribute("currentActor") Actor actor) {
+    return redirect(tracking.merge(id, primaryId, note, actor), actor);
+  }
+
+  @PostMapping("/admin/repairs/{id}/handoff")
+  String handoff(
+      @PathVariable long id,
+      @RequestParam long previousId,
+      @RequestParam long assigneeId,
+      @RequestParam String note,
+      @ModelAttribute("currentActor") Actor actor) {
+    repairs.handoff(id, previousId, assigneeId, note, actor);
+    return redirect(id, actor);
+  }
+
+  private String publicRedirect(long id) {
+    return "redirect:/resident/repairs/" + id + "/public";
   }
 
   @PostMapping("/admin/repairs/{id}/accept")
@@ -169,8 +273,9 @@ public class RepairController {
       @PathVariable long entry,
       @RequestParam String note,
       @RequestParam(defaultValue = "false") boolean reopen,
+      @RequestParam(required = false) RepairFeedback.Conclusion conclusion,
       @ModelAttribute("currentActor") Actor actor) {
-    repairs.respond(id, entry, note, reopen, actor);
+    repairs.respond(id, entry, note, reopen, conclusion, actor);
     return redirect(id, actor);
   }
 

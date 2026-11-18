@@ -11,7 +11,7 @@
       <p th:if="${incidentId != null}"><a class="button quiet"
          th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 #${incidentId}|"></a></p>
     </th:block>
-    <th:block th:if="${!message.meal() && !message.manual() && !message.expired()}">
+    <th:block th:if="${!message.repair() && !message.meal() && !message.manual() && !message.expired()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span>
         <span class="status" th:if="${message.sample}">样例</span></p>
       <p th:if="${message.overdue(today)}">已过截止日期，缴费情况待确认</p>
@@ -25,6 +25,11 @@
         <dt>提醒节点日期</dt><dd th:text="${message.scheduledFor}"></dd>
       </dl>
       <p class="secondary">请在原渠道办理。社区核对状态以平台的登记记录为准。</p>
+    </th:block>
+    <th:block th:if="${message.repair()}">
+      <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
+      <p>社区已为此工单安排新的处理人员，可打开工单查看进度。</p>
+      <a class="button quiet" th:href="@{${'/resident/repairs/' + message.repairOrderId + (message.publicRepair ? '/public' : '')}}">查看工单进度</a>
     </th:block>
     <th:block th:if="${message.meal()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
@@ -49,7 +54,7 @@
         <button type="submit">标记已读</button>
       </form>
       <a th:if="${message.canViewBill}" class="button quiet" th:href="@{/resident/bills/{id}(id=${message.billId})}">查看账单详情</a>
-      <p th:if="${!message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
+      <p th:if="${!message.repair() && !message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
     </div>
   </section>
   <section class="panel" th:if="${message.manual()}">

@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('公共报修进度', ~{::main})}">
+<main th:with="item=${publicRepair.order}, path=${'/resident/repairs/' + item.id + '/public'}">
+  <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回报修与便民</a></p>
+  <section class="panel stack">
+    <h1 th:text="|公共报修 #${item.id} · ${item.location}|"></h1>
+    <p><span class="status" th:text="${item.status.label}"></span>
+       <span class="secondary" th:text="|${publicRepair.reportCount} 条原报修|"></span></p>
+    <p th:if="${publicRepair.worker != null}" th:text="|当前处理人 · ${publicRepair.worker}|"></p>
+    <ul class="record-list" th:unless="${publicRepair.ownOriginals.empty}">
+      <li th:each="original : ${publicRepair.ownOriginals}"><a th:href="@{/resident/repairs/{id}(id=${original})}"
+          th:text="|我的原工单 #${original}|"></a></li>
+    </ul>
+    <form method="post" th:unless="${publicRepair.following}" th:action="@{${path + '/follow'}}">
+      <button type="submit">关注此工单</button>
+    </form>
+    <p th:if="${publicRepair.following}" class="status">已关注</p>
+  </section>
+  <section class="panel stack">
+    <h2>公开补充</h2>
+    <ul class="record-list">
+      <li th:each="note : ${publicRepair.notes}">
+        <p th:text="${note.note}"></p>
+        <span class="secondary" th:text="${#temporals.format(note.addedAt.atZoneSameInstant(@portalZone), 'MM-dd HH:mm')}"></span>
+      </li>
+    </ul>
+    <form class="stack" method="post" th:if="${publicRepair.canFeedback}" th:action="@{${path + '/notes'}}">
+      <label>补充公开设施情况<textarea name="note" maxlength="600" required placeholder="请只填写公共区域情况，私人地址与联系方式不公开。"></textarea></label>
+      <button class="quiet" type="submit">提交公开补充</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>公开进度</h2>
+    <ol class="timeline">
+      <li th:each="entry : ${publicRepair.progress}">
+        <strong th:text="${entry.status.label}"></strong>
+        <span th:if="${entry.operator != null}" th:text="${entry.operator}"></span>
+        <span class="secondary" th:text="${#temporals.format(entry.occurredAt.atZoneSameInstant(@portalZone), 'MM-dd HH:mm')}"></span>
+      </li>
+    </ol>
+  </section>
+  <section class="panel stack" th:if="${publicRepair.canFeedback}">
+    <h2>评价与问题反馈</h2>
+    <form class="stack" method="post" th:action="@{${path + '/feedback'}}">
+      <label>反馈类别<select name="kind" required>
+        <option value="REVIEW" th:if="${item.status.name() == 'COMPLETED'}">服务评价</option>
+        <option value="COMPLAINT">投诉</option>
+        <option value="REOPEN" th:if="${publicRepair.canReopen}">问题仍存在</option>
+      </select></label>
+      <label th:if="${item.status.name() == 'COMPLETED'}">评价分数（仅服务评价）
+        <select name="rating">
+          <option value="">请选择</option>
+          <option th:each="n : ${#numbers.sequence(1,5)}" th:value="${n}" th:text="|${n} 分|"></option>
+        </select>
+      </label>
+      <label>反馈说明<textarea name="note" maxlength="1200" required></textarea></label>
+      <button type="submit">保存我的反馈</button>
+    </form>
+    <ul class="record-list">
+      <li th:each="entry : ${publicRepair.ownFeedback}">
+        <strong th:text="${entry.kind.label}"></strong>
+        <span th:if="${entry.supersededAt != null}" class="status">旧评价</span>
+        <p th:text="${entry.note}"></p>
+        <p th:if="${entry.respondedAt != null}" th:text="${entry.response}"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

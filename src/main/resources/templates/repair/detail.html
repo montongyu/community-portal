@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('报修工单详情', ~{::main})}">
-<main th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}">
+<main th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}, archived=${primaryRepair != detail.order.id}">
   <p><a class="button quiet back-link" th:href="@{${repairBase}}">返回工单列表</a></p>
   <div class="page-heading">
     <h1 th:text="|工单 #${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
@@ -14,6 +14,7 @@
     <span class="status" th:text="${order.status.label}"></span>
     <span class="secondary" th:text="|第 ${order.roundNo} 轮|"></span>
   </div>
+  <th:block th:replace="~{repair/tracking :: related}"></th:block>
   <section class="panel">
     <h2>工单信息</h2>
     <dl class="details">
@@ -51,14 +52,14 @@
     </div>
   </section>
 
-  <section class="panel" th:if="${actingRole == 'ADMIN' && status == 'SUBMITTED'}">
+  <section class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'SUBMITTED'}">
     <h2>受理工单</h2>
     <form class="stack" method="post" th:action="@{/admin/repairs/{id}/accept(id=${order.id})}">
       <label>受理说明<textarea name="note" maxlength="1200" required></textarea></label>
       <button type="submit">确认受理</button>
     </form>
   </section>
-  <section class="panel" th:if="${actingRole == 'ADMIN' && status == 'ACCEPTED'}">
+  <section class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'ACCEPTED'}">
     <h2>分派合作人员</h2>
     <p th:if="${detail.partners.empty}">本社区暂无可承接该设施类别的合作人员。</p>
     <form class="stack" method="post" th:unless="${detail.partners.empty}"
@@ -97,7 +98,10 @@
     </form>
   </section>
 
-  <th:block th:replace="~{repair/feedback :: section}"></th:block>
+  <th:block th:unless="${archived}">
+    <th:block th:replace="~{repair/feedback :: section}"></th:block>
+  </th:block>
+  <th:block th:replace="~{repair/tracking :: handoffs}"></th:block>
   <section class="panel">
     <h2>处理时间线</h2>
     <ol class="timeline">
