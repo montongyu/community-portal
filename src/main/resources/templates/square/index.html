@@ -23,9 +23,10 @@
           </select>
         </label>
         <label>标签
-          <select name="tag">
+          <select name="tag" data-tag-choice>
             <option value="">全部标签</option>
-            <option th:each="item : ${tags}" th:value="${item}" th:text="${item}" th:selected="${item == tag}"></option>
+            <option th:each="item : ${tags}" th:value="${item.value}" th:text="${item.label()}"
+                    th:aria-label="${item.value}" th:selected="${item.value == tag}"></option>
           </select>
         </label>
         </div>
@@ -39,7 +40,7 @@
   <p class="filter-summary secondary" th:if="${!q.empty || !category.empty || !tag.empty}">
     <span th:if="${!q.empty}" th:text="|搜索：${q}|"></span>
     <span th:if="${!category.empty}" th:text="|分类：${category}|"></span>
-    <span th:if="${!tag.empty}" th:text="|标签：${tag}|"></span>
+    <span th:if="${!tag.empty}" th:title="${tag}" th:text="|标签：${selectedTag.label()}|"></span>
     <span th:text="|${topics.size()} 个话题|"></span>
   </p>
   <span class="sr-only" th:unless="${!q.empty || !category.empty || !tag.empty}" th:text="|${topics.size()} 个话题|"></span>

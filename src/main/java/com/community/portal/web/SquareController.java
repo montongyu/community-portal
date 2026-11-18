@@ -5,6 +5,7 @@ import com.community.portal.web.SquareActivity.Comment;
 import com.community.portal.web.SquareActivity.Snapshot;
 import com.community.portal.web.SquarePosts.Post;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
@@ -43,6 +44,17 @@ class SquareController {
 
   public record Person(String name, String initial, long accountId, String avatar) {}
 
+  public record Tag(String value) {
+    public String label() {
+      int limit = SquarePosts.TAG_LENGTH;
+      return value.codePointCount(0, value.length()) > limit
+          ? value.substring(0, value.offsetByCodePoints(0, limit)) + "…"
+          : value;
+    }
+  }
+
+  public record TopicInput(String title, String body, String category, String tags) {}
+
   public record Reply(
       String id,
       Person author,
@@ -76,6 +88,10 @@ class SquareController {
 
     public long heat() {
       return 2L * votes + replyCount();
+    }
+
+    public List<Tag> displayTags() {
+      return tags.stream().map(Tag::new).toList();
     }
   }
 
@@ -122,7 +138,13 @@ class SquareController {
     model.addAttribute("category", category);
     model.addAttribute("tag", tag);
     model.addAttribute(
-        "tags", available.stream().flatMap(topic -> topic.tags().stream()).distinct().toList());
+        "tags",
+        available.stream()
+            .flatMap(topic -> topic.tags().stream())
+            .distinct()
+            .map(Tag::new)
+            .toList());
+    model.addAttribute("selectedTag", new Tag(tag));
     rail(model, available, actor);
     return "square/index";
   }
@@ -182,6 +204,8 @@ class SquareController {
   @GetMapping("/new")
   String compose(Model model) {
     model.addAttribute("categories", SquarePosts.CATEGORIES);
+    model.addAttribute("tagLength", SquarePosts.TAG_LENGTH);
+    model.addAttribute("tagFieldLength", SquarePosts.TAG_FIELD_LENGTH);
     return "square/publish";
   }
 
@@ -199,29 +223,47 @@ class SquareController {
   String revise(
       @PathVariable String slug,
       @RequestParam int version,
-      @RequestParam String title,
-      @RequestParam String body,
-      @RequestParam String category,
-      @RequestParam(defaultValue = "") String tags,
+      @ModelAttribute("topicInput") TopicInput input,
       @ModelAttribute("currentActor") Actor actor,
-      RedirectAttributes redirect) {
+      RedirectAttributes redirect,
+      Model model,
+      HttpServletResponse response) {
     if (!slug.matches("post-[0-9]{1,19}")) throw SquarePosts.notFound();
-    posts.revise(postId(slug), version, title, body, category, tags, actor);
+    long id = postId(slug);
+    try {
+      posts.revise(id, version, input.title(), input.body(), input.category(), input.tags(), actor);
+    } catch (ResponseStatusException failure) {
+      if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
+      model.addAttribute("draft", posts.ownerPost(id, actor));
+      model.addAttribute("submittedVersion", version);
+      return invalidTopic(failure, model, response);
+    }
     redirect.addFlashAttribute("posted", "已提交新版本，等待管理员审核");
     return "redirect:/resident/square/mine";
   }
 
   @PostMapping("/new")
   String publish(
-      @RequestParam(defaultValue = "") String title,
-      @RequestParam(defaultValue = "") String body,
-      @RequestParam(defaultValue = "") String category,
-      @RequestParam(defaultValue = "") String tags,
+      @ModelAttribute("topicInput") TopicInput input,
       @ModelAttribute("currentActor") Actor actor,
-      RedirectAttributes redirect) {
-    posts.publish(title, body, category, tags, actor);
+      RedirectAttributes redirect,
+      Model model,
+      HttpServletResponse response) {
+    try {
+      posts.publish(input.title(), input.body(), input.category(), input.tags(), actor);
+    } catch (ResponseStatusException failure) {
+      if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
+      return invalidTopic(failure, model, response);
+    }
     redirect.addFlashAttribute("posted", "已提交，等待管理员审核");
     return "redirect:/resident/square/mine";
+  }
+
+  private String invalidTopic(
+      ResponseStatusException failure, Model model, HttpServletResponse response) {
+    response.setStatus(HttpStatus.BAD_REQUEST.value());
+    model.addAttribute("topicError", failure.getReason());
+    return compose(model);
   }
 
   @GetMapping("/mine")

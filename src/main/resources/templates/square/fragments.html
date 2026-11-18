@@ -20,7 +20,8 @@
   </th:block>
   <div th:fragment="tags(topic)" class="topic-tags">
     <a class="button topic-tag" th:href="@{/resident/square(category=${topic.category})}" th:text="${topic.category}"></a>
-    <a class="button topic-tag" th:each="item : ${topic.tags}" th:href="@{/resident/square(tag=${item})}" th:text="|#${item}|"></a>
+    <a class="button topic-tag" th:each="item : ${topic.displayTags()}" th:href="@{/resident/square(tag=${item.value})}"
+       th:title="${item.value}" th:aria-label="|标签：${item.value}|" th:text="|#${item.label()}|"></a>
   </div>
   <article th:fragment="reply(item)" class="topic-reply" th:id="${item.id}">
     <th:block th:replace="~{square/fragments :: personAvatar(${item.author})}"></th:block>

@@ -1,7 +1,9 @@
 package com.community.portal.web;
 
 import com.community.portal.identity.Actor;
+import com.community.portal.identity.IdentityService;
 import com.community.portal.identity.Role;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.core.io.Resource;
@@ -35,7 +37,8 @@ class AccountAppearanceController {
 
   record Avatar(String id, String label) {}
 
-  record Appearance(long accountId, String mode, Integer hue, String avatarId) {}
+  record Appearance(
+      long accountId, String mode, Integer hue, String avatarId, String displayName) {}
 
   private static final List<Avatar> AVATARS =
       List.of(
@@ -50,20 +53,51 @@ class AccountAppearanceController {
   private final JdbcClient jdbc;
   private final AccountAvatars avatars;
   private final ImageStorage images;
+  private final IdentityService identities;
 
-  AccountAppearanceController(JdbcClient jdbc, AccountAvatars avatars, ImageStorage images) {
+  AccountAppearanceController(
+      JdbcClient jdbc, AccountAvatars avatars, ImageStorage images, IdentityService identities) {
     this.jdbc = jdbc;
     this.avatars = avatars;
     this.images = images;
+    this.identities = identities;
   }
 
   @GetMapping({"/resident/profile", "/account/profile"})
   String profile(
-      Authentication authentication, @ModelAttribute("currentActor") Actor actor, Model model) {
+      @RequestParam(defaultValue = "false") boolean editName,
+      Authentication authentication,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     requireActive(actor);
+    if (editName) actor.requireRole(Role.RESIDENT);
     model.addAttribute("username", authentication.getName());
     model.addAttribute("avatars", AVATARS);
+    model.addAttribute("editName", editName);
+    model.addAttribute("displayNameLength", IdentityService.DISPLAY_NAME_LENGTH);
     return "resident/profile";
+  }
+
+  @PostMapping("/resident/profile/name")
+  String rename(
+      @RequestParam(defaultValue = "") String displayName,
+      Authentication authentication,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model,
+      RedirectAttributes redirect,
+      HttpServletResponse response) {
+    requireActive(actor);
+    try {
+      identities.renameResident(actor, displayName);
+    } catch (ResponseStatusException failure) {
+      if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
+      response.setStatus(HttpStatus.BAD_REQUEST.value());
+      model.addAttribute("nameInput", displayName);
+      model.addAttribute("nameError", failure.getReason());
+      return profile(true, authentication, actor, model);
+    }
+    redirect.addFlashAttribute("nameSaved", "姓名已保存。");
+    return "redirect:/resident/profile";
   }
 
   @PostMapping("/account/appearance")
@@ -93,7 +127,11 @@ class AccountAppearanceController {
   Appearance appearance(@ModelAttribute("currentActor") Actor actor) {
     requireActive(actor);
     return new Appearance(
-        actor.accountId(), actor.appearanceMode(), actor.themeHue(), actor.avatarId());
+        actor.accountId(),
+        actor.appearanceMode(),
+        actor.themeHue(),
+        actor.avatarId(),
+        actor.displayName());
   }
 
   @PostMapping("/account/avatar")

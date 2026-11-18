@@ -5,9 +5,28 @@
   <section class="panel">
     <h1>个人信息</h1>
     <div class="profile-avatar"><span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span></div>
+    <p class="notice" role="status" th:if="${nameSaved}" th:text="${nameSaved}"></p>
     <dl class="details">
       <dt>账号</dt><dd th:text="${username}"></dd>
-      <dt>姓名</dt><dd th:text="${currentActor.displayName}"></dd>
+      <dt>姓名</dt>
+      <dd th:unless="${editName}" class="profile-name">
+        <span th:text="${currentActor.displayName}"></span>
+        <a th:if="${currentActor.role.name() == 'RESIDENT'}" class="button quiet"
+           th:href="@{/resident/profile(editName=true)}" aria-label="编辑姓名">编辑</a>
+      </dd>
+      <dd th:if="${editName}" class="profile-name">
+        <form class="stack" method="post" th:action="@{/resident/profile/name}">
+          <label class="sr-only" for="display-name">姓名</label>
+          <input id="display-name" name="displayName" type="text" autocomplete="name" required
+                 th:maxlength="${displayNameLength}" th:value="${nameInput == null ? currentActor.displayName : nameInput}"
+                 th:aria-invalid="${nameError != null}" th:aria-describedby="${nameError != null ? 'display-name-error' : null}">
+          <p id="display-name-error" class="notice error" role="alert" th:if="${nameError}" th:text="${nameError}"></p>
+          <div class="action-row">
+            <button type="submit">保存</button>
+            <a class="button quiet" th:href="@{/resident/profile}">取消</a>
+          </div>
+        </form>
+      </dd>
       <dt>社区</dt><dd th:text="${currentActor.communityName}"></dd>
       <dt>身份</dt><dd th:text="${currentActor.role.identityName}"></dd>
     </dl>

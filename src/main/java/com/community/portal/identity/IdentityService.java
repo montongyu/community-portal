@@ -1,7 +1,9 @@
 package com.community.portal.identity;
 
+import com.community.portal.web.FormText;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class IdentityService implements UserDetailsService {
+  public static final int DISPLAY_NAME_LENGTH = 80;
   private static final String ENABLED_ACCOUNTS =
       """
       SELECT r.id AS membership_id, a.id AS account_id, a.display_name,
@@ -73,5 +76,27 @@ public class IdentityService implements UserDetailsService {
         .param("account", accountId)
         .query(Actor.class)
         .optional();
+  }
+
+  static String validateDisplayName(String value) {
+    return FormText.required(FormText.trimWhitespace(value), "姓名", DISPLAY_NAME_LENGTH);
+  }
+
+  public void renameResident(Actor actor, String value) {
+    actor.requireRole(Role.RESIDENT);
+    int updated =
+        jdbc.sql(
+                """
+        UPDATE portal_account a SET display_name = :name
+        WHERE a.id = :account AND a.account_status = 'ENABLED'
+          AND EXISTS (SELECT 1 FROM community_role r WHERE r.account_id = a.id
+            AND r.id = :membership AND r.community_id = :community AND r.role = 'RESIDENT')
+        """)
+            .param("name", validateDisplayName(value))
+            .param("account", actor.accountId())
+            .param("membership", actor.membershipId())
+            .param("community", actor.communityId())
+            .update();
+    if (updated != 1) throw new AccessDeniedException("当前账号无法修改姓名。");
   }
 }

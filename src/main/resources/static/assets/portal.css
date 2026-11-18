@@ -310,6 +310,9 @@ details[open] summary { margin-bottom: 12px; }
 .account-avatar { overflow: hidden; }
 .account-avatar :is(svg,img) { display: block; width: 100%; height: 100%; object-fit: cover; }
 .avatar-settings > form + form { margin-top: 20px; }
+.profile-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; white-space: normal; }
+.profile-name form { flex: 1 1 240px; min-width: 0; max-width: 400px; gap: 8px; }
+.profile-name .button { padding: 3px 9px; }
 .upload-preview { width: 52px; height: 52px; }
 .line-icon { width: 20px; height: 20px; flex: none; display: inline-block; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .portal-shell { padding-block: 17px 48px; }
@@ -447,7 +450,11 @@ a.topic-title-link[href]:not(.button):is(:hover, :focus-visible, :active) { colo
 .topic-excerpt { color: var(--muted); margin-bottom: 10px; }
 .topic-tags, .topic-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .topic-tags { margin-bottom: 12px; }
-a.topic-tag { --button-hover: var(--nav-hover); border-color: transparent; }
+a.topic-tag {
+  --button-hover: var(--nav-hover); border-color: transparent;
+  min-width: 0; max-width: min(100%, 14rem);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .topic-actions .button, .topic-actions button { font-size: .83rem; padding: 4px 9px; }
 .topic-metric { font-size: .83rem; padding: 4px 9px; border: 1px solid var(--control-border); border-radius: 7px; color: var(--subtle-ink); }
 .topic-actions .line-icon { width: 15px; height: 15px; margin-inline-end: 3px; }
@@ -474,12 +481,12 @@ a.topic-tag { --button-hover: var(--nav-hover); border-color: transparent; }
 .timeline-links a { font-size: .89rem; }
 .topic-reply { display: grid; grid-template-columns: 34px minmax(0,1fr); align-items: start; gap: 3px 11px; padding-block: 11px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .topic-reply :is(.sample-avatar,.account-avatar) { width: 34px; height: 34px; }
-.topic-like { display: inline-flex; align-items: center; gap: 4px; }
-.topic-like-group { display: inline-flex; align-items: center; gap: .5rem; }
-.topic-like-total { color: var(--subtle-ink); font-size: .83rem; font-variant-numeric: tabular-nums; }
+.topic-like { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.topic-like .line-icon { flex: none; margin: 0; }
 .topic-like[aria-pressed="true"] { color: var(--selection-ink); background: var(--selection-bg); border-color: var(--accent); }
 .topic-like[aria-pressed="true"] .line-icon { fill: currentColor; }
 .square-action-error { flex-basis: 100%; color: var(--error-border); margin: 3px 0; }
+.square-topic-error, #tag-error { overflow-wrap: anywhere; }
 .reply-byline { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: .87rem; margin-bottom: 3px; }
 .reply-byline time { color: var(--muted); font-size: .79rem; }
 .topic-reply p { margin-bottom: 3px; color: var(--subtle-ink); }
@@ -517,6 +524,9 @@ a.topic-tag { --button-hover: var(--nav-hover); border-color: transparent; }
   background: var(--surface); color: var(--ink); box-shadow: var(--panel-shadow);
 }
 .portal-choice-panel:popover-open { animation: portal-choice-in 150ms var(--button-easing) both; }
+.portal-tag-panel { overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior-y: contain; }
+.portal-tag-panel .portal-choice-options { grid-template-columns: minmax(0, 1fr); }
+.portal-tag-panel [role="option"] { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @keyframes portal-choice-in { from { opacity: 0; transform: translateY(4px); } }
 .portal-choice-panel button { padding: 4px 8px; }
 .portal-choice-options, .portal-choice-months, .portal-choice-days { display: grid; gap: 4px; margin-bottom: 4px; }

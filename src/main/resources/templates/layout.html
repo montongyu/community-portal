@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="frame(title, content)"
       th:replace="~{layout :: screen(${title}, ${content}, ~{})}"></html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="screen(title, content, rail)"
-      th:attr="data-appearance-mode=${currentActor?.appearanceMode},data-appearance-hue=${currentActor?.themeHue},data-appearance-account=${currentActor?.accountId}"
+      th:attr="data-appearance-mode=${currentActor?.appearanceMode},data-appearance-hue=${currentActor?.themeHue},data-appearance-account=${currentActor?.accountId},data-appearance-name=${currentActor?.displayName}"
       th:with="resident=${currentActor?.role?.name() == 'RESIDENT'}, squareSection=${portalPath == '/resident/square' || portalPath == '/resident/square/mine' || portalPath == '/resident/square/groups' || portalPath == '/resident/square/wishlist'}">
 <head>
   <meta charset="utf-8">
@@ -14,7 +14,7 @@
   <script defer th:src="@{/assets/portal-choices.js}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
   <script th:if="${squareSection}" defer th:src="@{/assets/square-tabs.js}"></script>
-  <script th:if="${squareSection || (portalPath != null && #strings.startsWith(portalPath,'/resident/square/topics/'))}"
+  <script th:if="${squareSection || portalPath == '/resident/square/new' || (portalPath != null && #strings.startsWith(portalPath,'/resident/square/topics/'))}"
           th:src="@{/assets/square-interactions.js}"></script>
 </head>
 <body>

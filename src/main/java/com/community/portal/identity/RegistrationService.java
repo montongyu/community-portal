@@ -72,7 +72,7 @@ class RegistrationService {
     if (!username.matches("[a-z][a-z0-9_.-]{2,39}")) {
       throw bad("账号须以字母开头，使用 3 至 40 位字母、数字、点、下划线或短横线。");
     }
-    String name = FormText.required(form.displayName(), "显示名称", 80);
+    String name = IdentityService.validateDisplayName(form.displayName());
     if (form.password() == null
         || form.password().length() < 8
         || form.password().getBytes(StandardCharsets.UTF_8).length > 72) {

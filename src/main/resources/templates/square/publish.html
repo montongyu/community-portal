@@ -5,19 +5,27 @@
   <h1 th:text="${draft == null ? '发布帖子' : '编辑帖子'}"></h1>
   <section class="panel">
     <p class="secondary" th:text="${draft == null ? '审核通过后，帖子将在本社区公开。' : '新版本需重新审核，已有公开内容继续展示。'}"></p>
+    <p class="notice error square-topic-error" role="alert" th:if="${topicError}" th:text="${topicError}"></p>
     <form class="stack" method="post" th:action="@{${draft == null ? '/resident/square/new' : '/resident/square/topics/' + draft.slug() + '/edit'}}">
-      <input type="hidden" name="version" th:if="${draft != null}" th:value="${draft.version}">
-      <label>标题<input name="title" maxlength="100" th:value="${draft?.title}" required></label>
+      <input type="hidden" name="version" th:if="${draft != null}" th:value="${submittedVersion ?: draft.version}">
+      <label>标题<input name="title" maxlength="100" th:value="${topicInput != null ? topicInput.title : draft?.title}" required></label>
       <div class="form-grid">
         <label>分类
           <select name="category" required>
             <option value="">选择分类</option>
-            <option th:each="item : ${categories}" th:value="${item}" th:text="${item}" th:selected="${draft?.category == item}"></option>
+            <option th:each="item : ${categories}" th:value="${item}" th:text="${item}"
+                    th:selected="${(topicInput != null ? topicInput.category : draft?.category) == item}"></option>
           </select>
         </label>
-        <label>标签（可选）<input name="tags" maxlength="80" th:value="${draft?.tags}" placeholder="例如：周末、读书"></label>
+        <label>标签（可选）
+          <input name="tags" th:maxlength="${tagFieldLength}" th:data-tag-limit="${tagLength}"
+                 th:value="${topicInput != null ? topicInput.tags : draft?.tags}" placeholder="例如：周末、读书"
+                 aria-describedby="tag-limit tag-error">
+          <small id="tag-limit" class="secondary" th:text="|每个标签最多 ${tagLength} 个字|"></small>
+          <small id="tag-error" class="square-action-error" role="status" hidden></small>
+        </label>
       </div>
-      <label>正文<textarea name="body" maxlength="1500" th:text="${draft?.body}" required></textarea></label>
+      <label>正文<textarea name="body" maxlength="1500" th:text="${topicInput != null ? topicInput.body : draft?.body}" required></textarea></label>
       <button type="submit">提交审核</button>
     </form>
   </section>

@@ -94,7 +94,10 @@ async function run() {
     }
     await open(desktop, "/resident/square/topics/book-swap");
     assert.match(new URL(desktop.url()).pathname, /\/topics\/post-\d+$/);
-    assert.equal(await desktop.locator("[data-square-like] button[aria-pressed]").count(), 1);
+    const like = desktop.locator("[data-square-like] button[aria-pressed]");
+    assert.equal(await like.count(), 1);
+    assert.match((await like.innerText()).trim(), /^\d+$/);
+    assert.match(await like.getAttribute("aria-label"), /点赞，总赞数 \d+/);
     assert.equal(await desktop.locator("[data-square-reply]").count() > 0, true);
     await open(desktop, "/resident/square/mine");
     const subtabOrigin = await desktop.evaluate(() => performance.timeOrigin);

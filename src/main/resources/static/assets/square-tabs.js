@@ -70,7 +70,7 @@
     }
   }
 
-  function render(page, url) {
+  function render(page, url, anchor) {
     const next = page.getElementById("square-tab-content");
     const nextSearch = page.querySelector(".portal-search");
     if (!next || !nextSearch || page.documentElement.dataset.appearanceAccount !==
@@ -81,6 +81,19 @@
     const subgroup = content.querySelector("[data-square-subcontent]");
     const nextSubgroup = next.querySelector("[data-square-subcontent]");
     if (results && nextResults) {
+      const button = anchor?.likeButton;
+      if (button && results.contains(button)) {
+        const updated = nextResults.querySelector(`[data-topic-card="${CSS.escape(anchor.slug)}"] .topic-like`);
+        if (updated) {
+          if (!button.disabled) {
+            button.value = updated.value;
+            button.setAttribute("aria-pressed", updated.getAttribute("aria-pressed"));
+            button.setAttribute("aria-label", updated.getAttribute("aria-label"));
+            button.querySelector("[data-like-count]").textContent = updated.querySelector("[data-like-count]").textContent;
+          }
+          updated.replaceWith(button);
+        }
+      }
       results.replaceChildren(...nextResults.childNodes);
       updateLocal(next);
       const filter = content.querySelector("[data-square-filter]");
@@ -106,7 +119,7 @@
     });
   }
 
-  async function show(url, push, refresh = false) {
+  async function show(url, push, refresh = false, anchor) {
     const target = identify(url);
     if (!target) return;
     pending?.abort();
@@ -122,7 +135,7 @@
       if (!response.ok || response.redirected) throw new Error("Square requires a full page");
       const page = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request.signal.aborted) return;
-      render(page, url);
+      render(page, url, anchor);
       if (refresh) {
         const ranking = page.querySelector("[data-square-ranking]");
         if (ranking) document.querySelector("[data-square-ranking]")?.replaceWith(ranking);
@@ -170,7 +183,7 @@
   });
   addEventListener("popstate", () => void show(new URL(location.href), false));
   document.addEventListener("square:refresh", async event => {
-    if (await show(new URL(location.href), false, true)) {
+    if (await show(new URL(location.href), false, true, event.detail)) {
       document.dispatchEvent(new CustomEvent("square:refreshed", {detail: event.detail}));
     }
   });

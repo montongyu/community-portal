@@ -31,6 +31,7 @@
     const triggerLabel = document.createElement("span");
     trigger.append(triggerLabel);
     panel.className = "portal-choice-panel";
+    panel.classList.toggle("portal-tag-panel", field.hasAttribute("data-tag-choice"));
     panel.id = "portal-choice-" + ++serial;
     panel.popover = "manual";
     panel.setAttribute("role", "dialog");
@@ -49,10 +50,13 @@
     const control = {field, panel, trigger, render: isSelect ? list : calendar};
 
     function sync() {
-      const display = isSelect ? (field.selectedOptions[0]?.textContent.trim() || "请选择") :
+      const selected = isSelect ? field.selectedOptions[0] : null;
+      const display = isSelect ? (selected?.textContent.trim() || "请选择") :
         (field.value.replace("T", " ") || {date:"选择日期", month:"选择月份", time:"选择时间", "datetime-local":"选择日期和时间"}[field.type]);
+      const fullLabel = selected?.getAttribute("aria-label");
       triggerLabel.textContent = display;
-      trigger.setAttribute("aria-label", label + "：" + display);
+      trigger.setAttribute("aria-label", label + "：" + (fullLabel || display));
+      trigger.title = fullLabel && fullLabel !== display ? fullLabel : "";
       trigger.disabled = field.matches(":disabled");
       trigger.setAttribute("aria-invalid", String(!feedback.hidden && !field.validity.valid));
     }
@@ -84,6 +88,11 @@
           (field.required && option.value === "");
         entry.setAttribute("role", "option");
         entry.setAttribute("aria-selected", String(option.selected));
+        const fullLabel = option.getAttribute("aria-label");
+        if (fullLabel) {
+          entry.setAttribute("aria-label", fullLabel);
+          if (fullLabel !== entry.textContent) entry.title = fullLabel;
+        }
         options.append(entry);
       }
       panel.replaceChildren(options);

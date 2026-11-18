@@ -7,6 +7,27 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("[data-square-cancel]").forEach(button => { button.hidden = false; });
+    const tags = document.querySelector("[data-tag-limit]");
+    if (!tags) return;
+    const feedback = document.getElementById("tag-error");
+    const limit = Number(tags.dataset.tagLimit);
+    const validate = (show) => {
+      const labels = new Set(tags.value.split(/[、,，]/)
+        .map(tag => tag.replace(/^[\p{White_Space}\uFEFF]+|[\p{White_Space}\uFEFF]+$/gu, ""))
+        .filter(tag => [...tag].length > limit));
+      const error = labels.size
+        ? `每个标签最多 ${limit} 个字。请修改${[...labels].map(tag => `「${tag}」`).join("、")}。`
+        : "";
+      tags.setCustomValidity(error);
+      if (show) {
+        tags.setAttribute("aria-invalid", String(Boolean(error)));
+        feedback.textContent = error;
+        feedback.hidden = !error;
+      }
+    };
+    validate(false);
+    tags.addEventListener("input", () => validate(true));
+    tags.addEventListener("invalid", () => validate(true));
   });
   document.addEventListener("toggle", event => {
     const drawer = event.target;
@@ -135,7 +156,6 @@
     if (submitter.disabled) return;
     const params = new URLSearchParams(new FormData(form, submitter));
     const error = form.querySelector("[role=alert]");
-    const card = form.closest("[data-topic-card]");
     const focus = document.activeElement === submitter;
     error.hidden = true;
     submitter.disabled = true;
@@ -162,16 +182,18 @@
       }
       submitter.setAttribute("aria-pressed", String(result.liked));
       submitter.value = String(!result.liked);
-      submitter.querySelector("[data-like-text]").textContent = result.liked ? "取消点赞" : "点赞";
-      form.querySelector("[data-like-count]").textContent = result.count;
+      submitter.setAttribute("aria-label", `${result.liked ? "取消点赞" : "点赞"}，总赞数 ${result.count}`);
+      submitter.querySelector("[data-like-count]").textContent = result.count;
+      const card = submitter.closest("[data-topic-card]");
       const heat = card?.querySelector("[data-square-heat]");
       if (heat) heat.textContent = "热度 " + (result.count * 2 + Number(heat.dataset.replyCount));
       if (card && isFeed()) {
-        document.dispatchEvent(new CustomEvent("square:refresh", {detail: {...measure(card), focus}}));
+        document.dispatchEvent(new CustomEvent("square:refresh", {detail: {...measure(card), focus, likeButton: submitter}}));
       }
     } catch (failure) {
-      error.textContent = failure instanceof TypeError ? "网络暂时不可用，请重试。" : failure.message;
-      error.hidden = false;
+      const currentError = submitter.form?.querySelector("[role=alert]") || error;
+      currentError.textContent = failure instanceof TypeError ? "网络暂时不可用，请重试。" : failure.message;
+      currentError.hidden = false;
     } finally {
       submitter.disabled = false;
       if (focus) submitter.focus({preventScroll: true});

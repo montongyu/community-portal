@@ -1,10 +1,17 @@
 package com.community.portal.web;
 
+import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 public final class FormText {
+  private static final Pattern PADDING = Pattern.compile("(?U)^[\\s\\uFEFF]+|[\\s\\uFEFF]+$");
+
   private FormText() {}
+
+  public static String trimWhitespace(String value) {
+    return value == null ? "" : PADDING.matcher(value).replaceAll("");
+  }
 
   public static String required(String value, String label, int length) {
     String text = optional(value, label, length);

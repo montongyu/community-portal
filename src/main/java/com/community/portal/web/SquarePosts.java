@@ -14,6 +14,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class SquarePosts {
+  static final int TAG_FIELD_LENGTH = 80;
+  static final int TAG_LENGTH = 12;
   static final List<String> CATEGORIES = List.of("社区活动", "邻里交流", "邻里互助");
   private static final String SELECT =
       """
@@ -214,14 +216,22 @@ class SquarePosts {
     if (!CATEGORIES.contains(category)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择有效分类。");
     }
-    String tagList =
-        String.join(
-            "、",
-            Arrays.stream(FormText.optional(tags, "标签", 80).split("[、,，]"))
-                .map(String::strip)
-                .filter(tag -> !tag.isEmpty())
-                .distinct()
-                .toList());
+    var labels =
+        Arrays.stream(FormText.optional(tags, "标签", TAG_FIELD_LENGTH).split("[、,，]"))
+            .map(FormText::trimWhitespace)
+            .filter(tag -> !tag.isEmpty())
+            .distinct()
+            .toList();
+    var longLabels =
+        labels.stream()
+            .filter(tag -> tag.codePointCount(0, tag.length()) > TAG_LENGTH)
+            .map(tag -> "「" + tag + "」")
+            .toList();
+    if (!longLabels.isEmpty()) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "每个标签最多 " + TAG_LENGTH + " 个字。请修改" + String.join("、", longLabels) + "。");
+    }
     jdbc.sql(
             """
         INSERT INTO square_post_version (post_id, version, title, body, category, tags)
@@ -232,7 +242,7 @@ class SquarePosts {
         .param("title", FormText.required(title, "标题", 100))
         .param("body", FormText.required(body, "正文", 1500))
         .param("category", category)
-        .param("tags", tagList)
+        .param("tags", String.join("、", labels))
         .update();
   }
 

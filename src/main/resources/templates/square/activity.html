@@ -3,13 +3,11 @@
         th:action="@{/resident/square/posts/{id}/vote(id=${topic.post.id})}">
     <input type="hidden" name="fromFeed" th:value="${feed}">
     <th:block th:replace="~{square/activity :: filters}"></th:block>
-    <div class="topic-like-group">
-      <button class="quiet topic-like" type="submit" name="support" th:value="${!topic.liked}" th:aria-pressed="${topic.liked}">
-        <svg th:replace="~{portal-nav :: icon('heart')}"></svg>
-        <span data-like-text th:text="${topic.liked ? '取消点赞' : '点赞'}"></span>
-      </button>
-      <span class="topic-like-total" role="status">总赞数 <span data-like-count th:text="${topic.votes}"></span></span>
-    </div>
+    <button class="quiet topic-like" type="submit" name="support" th:value="${!topic.liked}" th:aria-pressed="${topic.liked}"
+            th:aria-label="|${topic.liked ? '取消点赞' : '点赞'}，总赞数 ${topic.votes}|">
+      <svg th:replace="~{portal-nav :: icon('heart')}"></svg>
+      <span data-like-count th:text="${topic.votes}"></span>
+    </button>
     <p class="square-action-error" role="alert" hidden></p>
   </form>
   <th:block th:fragment="filters">

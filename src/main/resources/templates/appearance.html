@@ -45,7 +45,7 @@
     </section>
   </form>
   <th:block th:fragment="avatar(id)">
-    <span th:replace="~{appearance :: face(${id},${#strings.substring(currentActor.displayName,0,1)},${currentActor.accountId})}"></span>
+    <span th:replace="~{appearance :: face(${id},${currentActor.initial()},${currentActor.accountId})}"></span>
   </th:block>
   <span th:fragment="face(id,initial,account)" class="account-avatar" aria-hidden="true"
         th:attr="data-avatar=${id}" th:with="uploaded=${#strings.startsWith(id,'upload-')}">

@@ -165,7 +165,8 @@
             location.reload();
             return;
           }
-          if (document.querySelector(".account-link .account-avatar")?.dataset.avatar !== account.avatarId) {
+          if (account.displayName !== root.dataset.appearanceName ||
+              document.querySelector(".account-link .account-avatar")?.dataset.avatar !== account.avatarId) {
             location.reload();
           } else if (!saving) {
             saved = desired = { mode: account.mode, hue: account.hue };
