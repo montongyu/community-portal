@@ -2,11 +2,12 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: screen('我的社区', ~{::main}, ~{square/fragments :: rail})}">
 <main>
-  <div th:replace="~{square/fragments :: intro('我的社区')}"></div>
+  <th:block th:replace="~{square/fragments :: sections}"></th:block>
+  <div id="square-tab-content">
+  <h1>我的社区</h1>
+  <p class="notice" role="status" th:if="${posted}" th:text="${posted}"></p>
   <section class="panel">
-    <nav th:replace="~{square/fragments :: sections}"></nav>
-    <p class="secondary my-sample">虚拟参与者 · 林晓禾</p>
-    <nav class="square-tabs" aria-label="参与记录">
+    <nav class="square-tabs" data-square-local aria-label="参与记录">
       <a class="button" th:href="@{/resident/square/mine(tab='posts')}" th:aria-current="${tab == 'posts' ? 'page' : null}">我的帖子</a>
       <a class="button" th:href="@{/resident/square/mine(tab='related')}" th:aria-current="${tab == 'related' ? 'page' : null}">相关话题</a>
       <a class="button" th:href="@{/resident/square/mine(tab='replies')}" th:aria-current="${tab == 'replies' ? 'page' : null}">收到的回复</a>
@@ -14,32 +15,33 @@
   </section>
   <section class="panel" th:if="${tab == 'posts'}">
     <h2>我的帖子</h2>
-    <ul class="record-list">
-      <li><a th:href="@{/resident/square/topics/{slug}(slug=${mine.slug})}" th:text="${mine.title}"></a>
-        <p><span class="preview-badge">样例已公开</span></p>
-        <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${mine.slug})}">编辑预览</a>
-      </li>
-      <li><strong>周末活动公告草稿</strong> <span class="preview-badge">样例审核中</span>
-        <p class="secondary">审核状态示意。正式审核流程待排期。</p>
+    <p class="empty-state" th:if="${posts.empty}">你还没有发布帖子。</p>
+    <ul class="record-list" th:unless="${posts.empty}">
+      <li th:each="post : ${posts}">
+        <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${post.slug()})}" th:text="${post.title}"></a>
+        <span class="status" th:text="${post.status.label()}"></span>
+        <p class="secondary" th:if="${post.status.name() == 'REJECTED'}" th:text="|驳回原因 · ${post.reason}|"></p>
       </li>
     </ul>
   </section>
   <section class="panel" th:if="${tab == 'related'}">
     <h2>相关话题</h2>
     <ul class="record-list">
-      <li th:each="item : ${recommended}" th:unless="${item.slug == mine.slug}">
-        <a th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
+      <li th:each="item : ${recommended}">
+        <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
       </li>
     </ul>
   </section>
   <section class="panel" th:if="${tab == 'replies'}">
     <h2>收到的回复</h2>
+    <p class="secondary">以下为样例回复。</p>
     <ul class="record-list">
       <li th:each="item : ${received}">
-        <a th:href="@{/resident/square/topics/{slug}(slug=${mine.slug})} + |#${item.id}|" th:text="|${item.author.name} · ${item.date}|"></a>
+        <a th:href="@{/resident/square/topics/{slug}(slug=${sampleTopic.slug})} + |#${item.id}|" th:text="|${item.author.name} · ${item.date}|"></a>
         <p th:text="${item.body}"></p>
       </li>
     </ul>
   </section>
+  </div>
 </main>
 </html>

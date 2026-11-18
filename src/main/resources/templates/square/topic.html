@@ -4,12 +4,15 @@
 <main class="square-thread">
   <div class="square-toolbar thread-toolbar">
     <a class="button quiet back-link" th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a>
-    <span class="preview-badge">界面预览</span>
+    <span class="preview-badge" th:if="${topic.post == null}">样例话题</span>
+    <a th:if="${topic.post != null}" class="button quiet" th:href="@{/resident/square/mine}">我的帖子</a>
   </div>
   <section id="original" class="panel topic-card" data-preview-scope>
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date},${topic.pinned ? '置顶' : null})}"></div>
     <h1 th:text="${topic.title}"></h1>
-    <p class="topic-review secondary">审核状态 · 样例已公开</p>
+    <p class="topic-review secondary" th:text="${topic.post == null ? '审核状态 · 样例已公开' : '审核状态 · ' + topic.post.status.label()}"></p>
+    <p class="notice" th:if="${topic.post != null && topic.post.status.name() == 'REJECTED'}"
+       th:text="|驳回原因 · ${topic.post.reason}|"></p>
     <p class="square-body" th:text="${topic.body}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions">
@@ -17,7 +20,7 @@
         <svg th:replace="~{portal-nav :: icon('heart')}"></svg><span th:text="|投票 · ${topic.votes}|"></span>
       </button>
       <a class="button quiet" href="#replies"><svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span></a>
-      <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑预览</a>
+      <a class="button quiet" th:if="${topic.post == null}" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑预览</a>
     </div>
     <p class="notice preview-message" role="status"></p>
   </section>
@@ -47,7 +50,7 @@
     <h2>相关话题</h2>
     <ul class="record-list">
       <li th:each="item : ${related}">
-        <a th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
+        <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
         <p class="secondary" th:text="${item.category}"></p>
       </li>
     </ul>

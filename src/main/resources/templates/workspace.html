@@ -8,6 +8,10 @@
   </div>
   <div class="grid" th:case="'ADMIN'">
     <section class="panel">
+      <h2>邻里广场审核</h2>
+      <a class="button" th:href="@{/admin/square/reviews}">查看帖子审核</a>
+    </section>
+    <section class="panel">
       <h2>异常中心</h2>
       <a class="button quiet" th:if="${@environment.getProperty('app.demo.enabled', T(java.lang.Boolean), false)}"
          th:href="@{/admin/service-follow-ups}">课程业务通知扫描</a>

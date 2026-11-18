@@ -22,71 +22,95 @@
   systemDark.addEventListener("change", () => apply(preview));
 
   document.addEventListener("DOMContentLoaded", () => {
-    const toggle = document.querySelector("#appearance-toggle");
-    const panel = document.querySelector("#appearance-panel");
     const form = document.querySelector("#appearance-form");
+    const controls = [...form.querySelectorAll("[data-appearance-toggle]")].map(button => ({
+      button,
+      panel: document.getElementById(button.getAttribute("aria-controls")),
+    }));
     const slider = document.querySelector("#theme-hue");
     const value = document.querySelector("#theme-value");
-    const status = form.querySelector("[data-appearance-status]");
+    let opened;
 
     function syncControls() {
       form.elements.mode.value = preview.mode;
+      form.querySelectorAll("[data-mode-icon]").forEach(icon => {
+        icon.hidden = icon.dataset.modeIcon !== preview.mode;
+      });
       slider.value = preview.hue ?? 220;
       value.textContent = preview.hue === null ? "默认" : `${preview.hue}°`;
       slider.setAttribute("aria-valuetext", preview.hue === null ? "默认色" : `${preview.hue} 度`);
     }
 
-    function openPanel(open, restoreFocus = false) {
-      panel.hidden = !open;
-      toggle.setAttribute("aria-expanded", String(open));
-      if (open) form.querySelector("input:checked").focus();
-      else if (restoreFocus) toggle.focus();
+    function closePanel(restoreFocus = false) {
+      if (!opened) return;
+      opened.panel.hidden = true;
+      opened.button.setAttribute("aria-expanded", "false");
+      if (restoreFocus) opened.button.focus();
+      opened = undefined;
+    }
+
+    function setStatus(message) {
+      form.querySelectorAll("[data-appearance-status]").forEach(status => {
+        status.textContent = message;
+      });
     }
 
     async function save(theme) {
       desired = theme;
       if (saving) return;
       saving = true;
-      status.textContent = "正在保存…";
+      setStatus("正在保存…");
       try {
         while (desired !== saved) {
           const next = desired;
           const body = new URLSearchParams(new FormData(form));
           body.set("mode", next.mode);
           if (next.hue !== null) body.set("hue", next.hue);
+          else body.delete("hue");
           const response = await fetch(form.action, { method: "POST", body, keepalive: true, redirect: "error" });
           if (response.status !== 204) throw new Error("Appearance preference was not saved");
           saved = next;
         }
-        status.textContent = "已保存";
+        setStatus("已保存");
       } catch {
         desired = saved;
         apply(saved);
         syncControls();
-        status.textContent = "保存失败，已还原。请重试。";
+        setStatus("保存失败，已还原。请重试。");
       } finally {
         saving = false;
       }
     }
 
     syncControls();
-    toggle.addEventListener("click", () => openPanel(panel.hidden));
-    panel.querySelector("[data-close-appearance]").addEventListener("click", () => openPanel(false, true));
+    controls.forEach(control => {
+      control.button.addEventListener("click", () => {
+        const wasOpen = opened === control;
+        closePanel(wasOpen);
+        if (wasOpen) return;
+        opened = control;
+        control.panel.hidden = false;
+        control.button.setAttribute("aria-expanded", "true");
+        control.panel.querySelector("input:checked, input[type=range]").focus();
+      });
+      control.panel.querySelector("[data-close-appearance]").addEventListener("click", () => closePanel(true));
+    });
     document.addEventListener("keydown", (event) => {
-      if (!panel.hidden && event.key === "Escape") {
+      if (opened && event.key === "Escape") {
         event.preventDefault();
-        openPanel(false, true);
+        closePanel(true);
       }
     });
     document.addEventListener("click", (event) => {
-      if (!panel.hidden && !toggle.parentElement.contains(event.target)) {
-        openPanel(false, document.activeElement === document.body || panel.contains(document.activeElement));
+      if (opened && !form.contains(event.target)) {
+        closePanel(document.activeElement === document.body || opened.panel.contains(document.activeElement));
       }
     });
     form.addEventListener("submit", (event) => event.preventDefault());
     form.addEventListener("change", (event) => {
       if (event.target.name !== "mode") return;
       apply({ ...preview, mode: event.target.value });
+      syncControls();
       void save(preview);
     });
     slider.addEventListener("input", () => {
@@ -95,7 +119,7 @@
     });
     slider.addEventListener("change", () => void save(preview));
     form.querySelector("[data-reset-appearance]").addEventListener("click", () => {
-      apply({ mode: "LIGHT", hue: null });
+      apply({ ...preview, hue: null });
       syncControls();
       void save(preview);
     });

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('帖子审核详情', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/square/reviews}">返回审核列表</a></p>
+  <h1 th:text="|#${post.id} · ${post.title}|"></h1>
+  <section class="panel">
+    <p class="secondary" th:text="|${post.author} · ${post.category} · ${#temporals.format(post.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+    <span class="status" th:text="${post.status.label()}"></span>
+    <p class="secondary" th:unless="${post.tags.empty}" th:text="${post.tags}"></p>
+    <p class="square-body" th:text="${post.body}"></p>
+  </section>
+  <section class="panel" th:if="${post.status.name() == 'PENDING'}">
+    <h2>审核操作</h2>
+    <form class="stack" method="post" th:action="@{/admin/square/reviews/{id}(id=${post.id})}">
+      <label>审核说明（驳回必填）<textarea name="reason" maxlength="500"></textarea></label>
+      <div class="action-row">
+        <button type="submit" name="decision" value="APPROVED">通过</button>
+        <button type="submit" class="quiet" name="decision" value="REJECTED">驳回</button>
+      </div>
+    </form>
+  </section>
+  <section class="panel" th:if="${post.reviewedAt != null}">
+    <h2>审核记录</h2>
+    <dl class="details">
+      <dt>管理员</dt><dd th:text="${post.reviewer}"></dd>
+      <dt>审核时间</dt><dd th:text="${#temporals.format(post.reviewedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
+      <dt>结论</dt><dd th:text="${post.status.label()}"></dd>
+      <dt>原因</dt><dd th:text="${post.reason.empty ? '未填写' : post.reason}"></dd>
+    </dl>
+  </section>
+</main>
+</html>

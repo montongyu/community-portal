@@ -1,11 +1,9 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('话题表单预览', ~{::main})}">
 <main>
-  <p th:if="${topic == null}"><a class="button quiet back-link" th:href="@{/resident/square}">返回话题列表</a></p>
-  <p th:if="${topic != null}"><a class="button quiet back-link" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug})}">返回话题详情</a></p>
-  <div th:replace="~{square/fragments :: intro(${topic == null ? '发帖预览' : '编辑话题预览'})}"></div>
+  <p><a class="button quiet back-link" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug})}">返回话题详情</a></p>
+  <div th:replace="~{square/fragments :: intro('编辑话题预览')}"></div>
   <section class="panel">
-    <p class="secondary">审核状态 · <span th:text="${topic == null ? '样例待审核' : '样例已公开'}"></span></p>
     <form class="stack preview-form" data-preview-form>
       <label>标题<input maxlength="100" required th:value="${topic?.title}" placeholder="输入虚拟话题的标题"></label>
       <div class="form-grid">
@@ -18,7 +16,7 @@
         <label>标签<input maxlength="80" th:value="${topic == null ? '' : #strings.listJoin(topic.tags, '、')}" placeholder="例如：周末、邻里互助"></label>
       </div>
       <label>正文<textarea maxlength="1500" required th:text="${topic?.body}" placeholder="填写虚拟内容"></textarea></label>
-      <button type="submit" th:text="${topic == null ? '预览发帖操作' : '预览保存操作'}"></button>
+      <button type="submit">预览保存操作</button>
       <p class="notice preview-message" role="status"></p>
     </form>
   </section>

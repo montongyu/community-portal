@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('发布帖子', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/resident/square}">返回话题列表</a></p>
+  <h1>发布帖子</h1>
+  <section class="panel">
+    <p class="secondary">审核通过后，帖子将在本社区公开。</p>
+    <form class="stack" method="post" th:action="@{/resident/square/new}">
+      <label>标题<input name="title" maxlength="100" required></label>
+      <div class="form-grid">
+        <label>分类
+          <select name="category" required>
+            <option value="">选择分类</option>
+            <option th:each="item : ${categories}" th:value="${item}" th:text="${item}"></option>
+          </select>
+        </label>
+        <label>标签（可选）<input name="tags" maxlength="80" placeholder="例如：周末、读书"></label>
+      </div>
+      <label>正文<textarea name="body" maxlength="1500" required></textarea></label>
+      <button type="submit">提交审核</button>
+    </form>
+  </section>
+</main>
+</html>

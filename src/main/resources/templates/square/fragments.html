@@ -4,12 +4,18 @@
     <h1 th:text="${title}"></h1>
     <p class="secondary">以下为虚拟社区内容，可浏览样例及预览操作。</p>
   </div>
-  <nav th:fragment="sections" class="square-tabs square-sections" aria-label="广场导航">
+  <div th:fragment="sections" class="square-section-bar">
+  <nav class="square-tabs square-sections" data-square-tabs aria-label="广场导航">
+    <span class="square-tab-indicator" aria-hidden="true"></span>
     <a class="button" th:href="@{/resident/square}" th:aria-current="${portalPath == '/resident/square' ? 'page' : null}">话题</a>
     <a class="button" th:href="@{/resident/square/mine}" th:aria-current="${portalPath == '/resident/square/mine' ? 'page' : null}">我的社区</a>
     <a class="button" th:href="@{/resident/square/groups}" th:aria-current="${portalPath == '/resident/square/groups' ? 'page' : null}">群组</a>
     <a class="button" th:href="@{/resident/square/wishlist}" th:aria-current="${portalPath == '/resident/square/wishlist' ? 'page' : null}">愿望清单</a>
   </nav>
+    <a class="button square-publish" th:href="@{/resident/square/new}">
+      <svg th:replace="~{portal-nav :: icon('plus')}"></svg>发布帖子
+    </a>
+  </div>
   <div th:fragment="byline(person,date,marker)" class="topic-meta">
     <span class="sample-avatar" aria-hidden="true" th:data-tone="${person.tone}" th:text="${person.initial}"></span>
     <span><strong th:text="${person.name}"></strong><time th:datetime="${date}" th:text="${date}"></time></span>
@@ -74,7 +80,7 @@
   </aside>
   <th:block th:fragment="extras">
     <section class="panel">
-      <h2>社区统计 <span class="preview-badge">样例</span></h2>
+      <h2>社区统计 <span class="preview-badge">含样例</span></h2>
       <dl class="square-stats">
         <div><dt>话题</dt><dd th:text="${topicCount}"></dd></div>
         <div><dt>回复</dt><dd th:text="${replyCount}"></dd></div>
@@ -85,7 +91,7 @@
       <h2>推荐话题</h2>
       <ul class="record-list">
         <li th:each="item : ${recommended}">
-          <a th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
+          <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${item.slug})}" th:text="${item.title}"></a>
         </li>
       </ul>
     </section>

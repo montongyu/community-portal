@@ -3,7 +3,7 @@
       th:replace="~{layout :: screen(${title}, ${content}, ~{})}"></html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="screen(title, content, rail)"
       th:attr="data-appearance-mode=${currentActor?.appearanceMode},data-appearance-hue=${currentActor?.themeHue},data-appearance-account=${currentActor?.accountId}"
-      th:with="resident=${currentActor?.role?.name() == 'RESIDENT'}, squareHome=${portalPath == '/resident/square'}, squarePage=${portalPath != null && #strings.startsWith(portalPath, '/resident/square')}">
+      th:with="resident=${currentActor?.role?.name() == 'RESIDENT'}, squareSection=${portalPath == '/resident/square' || portalPath == '/resident/square/mine' || portalPath == '/resident/square/groups' || portalPath == '/resident/square/wishlist'}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,13 +12,14 @@
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
+  <script th:if="${squareSection}" defer th:src="@{/assets/square-tabs.js}"></script>
 </head>
 <body>
   <a class="skip-link" href="#portal-content">跳到主要内容</a>
   <header class="site-header portal-header" th:classappend="${resident ? 'resident-header' : ''}">
     <div class="portal-wrap header-inner">
       <a class="brand" th:href="@{/}">社区一站式服务平台</a>
-      <form th:if="${squareHome}" role="search" class="portal-search" method="get" th:action="@{/resident/square}">
+      <form th:if="${squareSection}" role="search" class="portal-search" method="get" th:action="@{/resident/square}">
         <label class="sr-only" for="header-search">搜索话题</label>
         <span th:replace="~{portal-nav :: icon('search')}"></span>
         <input id="header-search" type="search" name="q" th:value="${q}" maxlength="80" placeholder="搜索话题、分类或标签">
@@ -28,9 +29,6 @@
         <button class="quiet search-submit" type="submit" aria-label="搜索"><svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></button>
       </form>
       <div class="portal-header-actions" th:if="${currentActor != null}">
-        <a class="button quiet header-compose" th:if="${squarePage}" th:href="@{/resident/square/new}" aria-label="发帖预览" title="发帖预览">
-          <svg th:replace="~{portal-nav :: icon('plus')}"></svg>
-        </a>
         <th:block th:replace="~{appearance :: settings}"></th:block>
         <a class="button account-link" th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
            th:aria-label="|${currentActor.displayName} · 个人信息|" th:title="|${currentActor.displayName} · 个人信息|"
