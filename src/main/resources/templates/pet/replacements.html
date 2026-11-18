@@ -1,0 +1,50 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="changes">
+  <section class="panel stack" th:if="${!replacementCandidates.empty || !replacements.empty}">
+    <h2>更换照护者</h2>
+    <form class="stack" method="post" th:if="${pendingReplacement == null && !replacementCandidates.empty}"
+          th:action="@{${route + '/replacements'}}">
+      <label>同社区合格照护者
+        <select name="candidateId" required>
+          <option value="">请选择</option>
+          <option th:each="option : ${replacementCandidates}" th:value="${option.id}" th:text="${option.name}"></option>
+        </select>
+      </label>
+      <label>原需求窗口内的到访时间<input name="startTime" type="time" required></label>
+      <label>换人原因<textarea name="reason" required maxlength="300"></textarea></label>
+      <label>线下交接与未完成事项
+        <textarea name="handover" required maxlength="350" placeholder="记录实体钥匙和未完成事项。无事项时填「无」。住址和门锁信息使用原交接流程。"></textarea>
+      </label>
+      <button type="submit">提出换人</button>
+    </form>
+    <article class="stack" th:each="history : ${replacements}"
+             th:with="entry=${history.proposal}, next=${history.nextAgreement}, old=${history.oldAgreement},
+                      target=${route + '/replacements/' + entry.id}, effective=${entry.effectiveAt != null}">
+      <h3 th:text="|换人 #${entry.id} · ${entry.pending() ? '待双方确认' : effective ? '已生效' : '已撤回'}|"></h3>
+      <p th:text="|新候选人 · ${entry.candidate}|"></p>
+      <p th:if="${currentActor.role.name() == 'RESIDENT'}" th:text="|原照护者 · ${entry.former} · ${entry.reason}|"></p>
+      <p th:text="|新约定第 ${next.version} 版 · ${#temporals.format(next.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(next.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
+      <p th:text="|清单 · ${next.checklistSnapshot} · ¥${next.fee}（模拟 · ${next.feeBasis.label}）|"></p>
+      <th:block th:if="${currentActor.role.name() == 'RESIDENT'}">
+        <p th:text="|原约定第 ${old.version} 版 · ${#temporals.format(old.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(old.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
+        <p th:text="|线下交接与未完成事项 · ${entry.handover}|"></p>
+        <p th:if="${entry.keyFollowup != null}" th:text="|交接结果 · ${entry.keyFollowup}|"></p>
+      </th:block>
+      <p class="secondary" th:text="|由 ${entry.proposer} 提出 · ${#temporals.format(entry.proposedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+      <p th:text="|主人${entry.ownerAt == null ? '待确认' : '已确认'} · 新照护者${entry.candidateAt == null ? '待确认' : '已确认'}|"></p>
+      <p th:if="${entry.pending()}">双方登记会面并确认前，原约定继续有效。</p>
+      <form method="post" th:if="${entry.pending() && (state == 'CONFIRMED' || state == 'ARRIVED') &&
+            ((owner && entry.ownerAt == null) || (currentActor.accountId == entry.candidateAccount && entry.candidateAt == null))}"
+            th:action="@{${target + '/confirm'}}">
+        <button type="submit">确认换人新约定</button>
+      </form>
+      <form method="post" th:if="${owner && entry.pending()}" th:action="@{${target + '/withdraw'}}">
+        <button class="quiet" type="submit">撤回换人</button>
+      </form>
+      <form class="stack" method="post" th:if="${owner && effective && entry.keyFollowup == null}"
+            th:action="@{${target + '/handover'}}">
+        <label>线下交接结果<textarea name="note" maxlength="350" required></textarea></label>
+        <button class="quiet" type="submit">登记线下交接结果</button>
+      </form>
+    </article>
+  </section>
+</th:block>

@@ -47,8 +47,10 @@
   <p class="notice" th:if="${open && currentActor.role.name() == 'CARER' && detail.entries.empty && !detail.canApply}">
     须通过该宠物类型的接单资格审核。<a th:href="@{/staff/carer/qualification}">查看接单资格</a>
   </p>
+  <th:block th:replace="~{pet/replacements :: changes}"></th:block>
   <section class="panel" th:each="entry : ${detail.entries}" th:with="a=${entry.application},
-      thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id}">
+      thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id},
+      meetingOpen=${open || (pendingReplacement != null && pendingReplacement.candidateId == a.id && (state == 'CONFIRMED' || state == 'ARRIVED'))}">
     <h2 th:text="|${a.displayName}的申请|"></h2>
     <p th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
     <p th:text="${a.note}"></p>
@@ -73,10 +75,10 @@
       <p th:text="${a.meetingNote}"></p>
       <p th:text="|${a.ownerMet ? '主人已登记' : '主人待登记'} · ${a.carerMet ? '照护者已登记' : '照护者待登记'}|"></p>
       <p th:if="${a.trialAllowed}" class="secondary">试照护仅在所选时段授权给这位申请者。</p>
-      <form method="post" th:if="${open && ((owner && !a.ownerMet) || (currentActor.role.name() == 'CARER' && !a.carerMet))}"
+      <form method="post" th:if="${meetingOpen && ((owner && !a.ownerMet) || (currentActor.role.name() == 'CARER' && !a.carerMet))}"
             th:action="@{${thread + '/met'}}"><button class="quiet">登记见面已完成</button></form>
     </div>
-    <details th:if="${open && owner && !a.ownerMet && !a.carerMet}" th:open="${a.meetingKind == null}">
+    <details th:if="${meetingOpen && owner && !a.ownerMet && !a.carerMet}" th:open="${a.meetingKind == null}">
       <summary>安排首次见面或试照护</summary>
       <form class="stack" method="post" th:action="@{${thread + '/meeting'}}">
         <label>会面方式<select name="kind" required><option th:each="kind : ${meetingKinds}" th:value="${kind.name()}" th:text="${kind.label}"></option></select></label>

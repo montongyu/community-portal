@@ -20,10 +20,12 @@ import org.springframework.web.multipart.MultipartFile;
 class PetController {
   private final PetCare pets;
   private final PetDossier dossier;
+  private final PetReplacements replacements;
 
-  PetController(PetCare pets, PetDossier dossier) {
+  PetController(PetCare pets, PetDossier dossier, PetReplacements replacements) {
     this.pets = pets;
     this.dossier = dossier;
+    this.replacements = replacements;
   }
 
   public record Audit(PetDossier.Qualification qualification, List<PetDossier.Review> reviews) {}
@@ -52,11 +54,62 @@ class PetController {
 
   @GetMapping({"/resident/pets/{id}", "/staff/carer/pets/{id}"})
   String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("detail", pets.detail(id, actor));
+    var detail = pets.detail(id, actor);
+    model.addAttribute("detail", detail);
+    var changes = replacements.visible(detail, actor);
+    model.addAttribute("replacements", changes);
+    model.addAttribute(
+        "pendingReplacement",
+        changes.stream()
+            .map(PetReplacements.History::proposal)
+            .filter(PetReplacements.Proposal::pending)
+            .findFirst()
+            .orElse(null));
+    model.addAttribute("replacementCandidates", replacements.candidates(detail, actor));
     model.addAttribute("petBase", base(actor));
     model.addAttribute("meetingKinds", PetTypes.Meeting.values());
     model.addAttribute("keySteps", PetTypes.KeyStep.values());
     return "pet/detail";
+  }
+
+  @PostMapping("/resident/pets/{id}/replacements")
+  String replace(
+      @PathVariable long id,
+      PetReplacements.Form form,
+      @ModelAttribute("currentActor") Actor actor) {
+    replacements.propose(id, form, actor);
+    return redirect(id, actor);
+  }
+
+  @PostMapping({
+    "/resident/pets/{id}/replacements/{replacement}/confirm",
+    "/staff/carer/pets/{id}/replacements/{replacement}/confirm"
+  })
+  String confirmReplacement(
+      @PathVariable long id,
+      @PathVariable long replacement,
+      @ModelAttribute("currentActor") Actor actor) {
+    replacements.confirm(id, replacement, actor);
+    return redirect(id, actor);
+  }
+
+  @PostMapping("/resident/pets/{id}/replacements/{replacement}/withdraw")
+  String withdrawReplacement(
+      @PathVariable long id,
+      @PathVariable long replacement,
+      @ModelAttribute("currentActor") Actor actor) {
+    replacements.withdraw(id, replacement, actor);
+    return redirect(id, actor);
+  }
+
+  @PostMapping("/resident/pets/{id}/replacements/{replacement}/handover")
+  String replacementHandover(
+      @PathVariable long id,
+      @PathVariable long replacement,
+      @RequestParam String note,
+      @ModelAttribute("currentActor") Actor actor) {
+    replacements.recordHandover(id, replacement, note, actor);
+    return redirect(id, actor);
   }
 
   @PostMapping("/staff/carer/pets/{id}/apply")

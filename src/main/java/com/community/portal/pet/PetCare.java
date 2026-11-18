@@ -170,7 +170,8 @@ public class PetCare implements CalendarSource {
       BigDecimal fee,
       FeeBasis feeBasis) {}
 
-  public record KeyRecord(KeyStep step, String side, String name, OffsetDateTime occurredAt) {}
+  public record KeyRecord(
+      int handoverRound, KeyStep step, String side, String name, OffsetDateTime occurredAt) {}
 
   public record AccessInfo(String address, String contact, String handover, String title) {}
 
@@ -246,7 +247,7 @@ public class PetCare implements CalendarSource {
     return residentCanView(task.id(), actor);
   }
 
-  private void ownerAction(Task task, Actor actor) {
+  void ownerAction(Task task, Actor actor) {
     actor.requireRole(Role.RESIDENT);
     if (!allowed(task, Action.CONFIRM, actor)) {
       throw new AccessDeniedException("当前账号没有该宠物的确认权限。");
@@ -507,7 +508,7 @@ public class PetCare implements CalendarSource {
   public void planMeeting(long id, long candidate, MeetingForm form, Actor actor) {
     Task task = task(id, actor, true);
     ownerAction(task, actor);
-    requireState(task, State.OPEN);
+    requireMeetingStage(task, candidate);
     Application application = application(task, candidate);
     if (form.kind() == null
         || form.start() == null
@@ -541,7 +542,7 @@ public class PetCare implements CalendarSource {
   @Transactional
   public void meetingDone(long id, long candidate, Actor actor) {
     Task task = task(id, actor, true);
-    requireState(task, State.OPEN);
+    requireMeetingStage(task, candidate);
     Application app = application(task, candidate);
     ownThread(task, app, actor);
     if (app.meetingKind() == null || OffsetDateTime.now(zone).isBefore(app.meetingStart())) {
@@ -624,11 +625,11 @@ public class PetCare implements CalendarSource {
     }
   }
 
-  private void checkAppointment(Task task, Application app, Actor actor) {
+  void checkAppointment(Task task, Application app, Actor actor) {
     checkAppointment(task, app.carerId(), app.startsAt(), app.endsAt(), actor);
   }
 
-  private void checkAppointment(
+  void checkAppointment(
       Task task, long carer, OffsetDateTime start, OffsetDateTime end, Actor actor) {
     dossier.requireQualified(carer, actor.communityId(), task.petType());
     if (!start.isAfter(OffsetDateTime.now(zone))) {
@@ -728,15 +729,16 @@ public class PetCare implements CalendarSource {
       throw conflict("当前状态无法登记钥匙交接。");
     }
     if (step == KeyStep.RETURN
-        && keys(id).stream().filter(k -> k.step() == KeyStep.RECEIVE).count() != 2) {
+        && currentKeys(id).stream().filter(k -> k.step() == KeyStep.RECEIVE).count() != 2) {
       throw conflict("双方确认领取后方可登记归还。");
     }
     if (jdbc.sql(
                 """
-        INSERT INTO pet_key_event (task_id, step, side, actor_id) VALUES (:id, :step, :side, :actor)
-        ON CONFLICT (task_id, step, side) DO NOTHING
+        INSERT INTO pet_key_event (task_id, handover_round, step, side, actor_id)
+        VALUES (:id, :round, :step, :side, :actor) ON CONFLICT DO NOTHING
         """)
             .param("id", id)
+            .param("round", handoverRound(id))
             .param("step", step.name())
             .param("side", resident ? "OWNER" : "CARER")
             .param("actor", actor.accountId())
@@ -752,7 +754,7 @@ public class PetCare implements CalendarSource {
     Task task = task(id, actor, true);
     ownerAction(task, actor);
     requireState(task, State.LEFT);
-    List<KeyRecord> records = keys(id);
+    List<KeyRecord> records = currentKeys(id);
     if (!records.isEmpty()
         && records.stream().filter(k -> k.step() == KeyStep.RETURN).count() != 2) {
       throw conflict("双方确认实体钥匙归还后可验收。");
@@ -926,6 +928,26 @@ public class PetCare implements CalendarSource {
     throw missing();
   }
 
+  private void requireMeetingStage(Task task, long application) {
+    if (task.state() != State.OPEN && !pendingReplacementCandidate(task, application)) {
+      throw conflict("照护状态或换人提案已变化，请刷新后重试。");
+    }
+  }
+
+  private boolean pendingReplacementCandidate(Task task, long application) {
+    return (task.state() == State.CONFIRMED || task.state() == State.ARRIVED)
+        && jdbc.sql(
+                """
+            SELECT EXISTS (SELECT 1 FROM pet_replacement
+              WHERE task_id = :task AND candidate_application_id = :app
+                AND effective_at IS NULL AND withdrawn_at IS NULL)
+            """)
+            .param("task", task.id())
+            .param("app", application)
+            .query(Boolean.class)
+            .single();
+  }
+
   private AccessInfo accessInfo(Task task, boolean resident, boolean selected, Application own) {
     if ((!task.state().closed() && resident) || (selected && task.state().liveVisit())) {
       return new AccessInfo(
@@ -933,7 +955,7 @@ public class PetCare implements CalendarSource {
     }
     OffsetDateTime now = OffsetDateTime.now(zone);
     if (own != null
-        && task.state() == State.OPEN
+        && (task.state() == State.OPEN || pendingReplacementCandidate(task, own.id()))
         && own.trialAllowed()
         && !now.isBefore(own.meetingStart())
         && now.isBefore(own.meetingEnd())
@@ -943,7 +965,7 @@ public class PetCare implements CalendarSource {
     return null;
   }
 
-  private Task task(long id, Actor actor, boolean lock) {
+  Task task(long id, Actor actor, boolean lock) {
     return jdbc.sql(
             """
         SELECT id, pet_id, publisher_id, pet_name, pet_type, pet_notes, care_card, window_start, window_end,
@@ -959,7 +981,7 @@ public class PetCare implements CalendarSource {
         .orElseThrow(this::missing);
   }
 
-  private Application application(Task task, long id) {
+  Application application(Task task, long id) {
     return jdbc.sql(APPLICATIONS + " AND p.id = :application")
         .param("id", task.id())
         .param("application", id)
@@ -979,7 +1001,7 @@ public class PetCare implements CalendarSource {
         .list();
   }
 
-  private Agreement agreement(long id) {
+  Agreement agreement(long id) {
     return jdbc.sql(
             """
         SELECT version, starts_at, ends_at, care_snapshot, checklist_snapshot, fee, fee_basis
@@ -998,10 +1020,23 @@ public class PetCare implements CalendarSource {
         .list();
   }
 
+  private int handoverRound(long id) {
+    return jdbc.sql(
+            "SELECT 1 + count(*) FROM pet_replacement WHERE task_id = :id AND effective_at IS NOT NULL")
+        .param("id", id)
+        .query(Integer.class)
+        .single();
+  }
+
+  private List<KeyRecord> currentKeys(long id) {
+    int round = handoverRound(id);
+    return keys(id).stream().filter(record -> record.handoverRound() == round).toList();
+  }
+
   private List<KeyRecord> keys(long id) {
     return jdbc.sql(
             """
-        SELECT k.step, k.side, a.display_name AS name, k.occurred_at FROM pet_key_event k
+        SELECT k.handover_round, k.step, k.side, a.display_name AS name, k.occurred_at FROM pet_key_event k
         JOIN portal_account a ON a.id = k.actor_id WHERE k.task_id = :id ORDER BY k.occurred_at
         """)
         .param("id", id)
@@ -1017,7 +1052,7 @@ public class PetCare implements CalendarSource {
         .list();
   }
 
-  private void event(long id, Actor actor, String note) {
+  void event(long id, Actor actor, String note) {
     jdbc.sql(
             """
         INSERT INTO pet_event (task_id, actor_id, actor_name, note) VALUES (:id, :actor, :name, :note)
@@ -1029,11 +1064,11 @@ public class PetCare implements CalendarSource {
         .update();
   }
 
-  private OffsetDateTime zoned(LocalDateTime value) {
+  OffsetDateTime zoned(LocalDateTime value) {
     return value.atZone(zone).toOffsetDateTime();
   }
 
-  private ResponseStatusException missing() {
+  ResponseStatusException missing() {
     return new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到可访问的照护记录。");
   }
 
