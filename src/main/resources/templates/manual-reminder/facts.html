@@ -1,0 +1,15 @@
+<dl class="details" xmlns:th="http://www.thymeleaf.org" th:fragment="facts(entry)">
+  <dt>提醒类型</dt><dd th:text="${entry.category.label}"></dd>
+  <dt>户号</dt><dd th:text="|${entry.kind.label} · ${entry.accountNumber}|"></dd>
+  <dt>原因</dt><dd th:text="${entry.reason}"></dd>
+  <dt th:if="${!entry.note.empty}">说明</dt><dd th:if="${!entry.note.empty}" th:text="${entry.note}"></dd>
+  <dt>核实或反馈时间</dt><dd th:text="${#temporals.format(entry.informationAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}"></dd>
+  <dt>资料来源</dt><dd th:text="${entry.source}"></dd>
+  <dt>余额</dt><dd th:text="${entry.balance == null ? '未提供' : '¥' + entry.balance}"></dd>
+  <th:block th:if="${entry.balance != null}">
+    <dt>余额时点</dt><dd th:text="${#temporals.format(entry.balanceAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}"></dd>
+    <dt>余额来源</dt><dd th:text="${entry.balanceSource}"></dd>
+  </th:block>
+  <dt>社区处理状态</dt><dd th:text="${entry.status.label}"></dd>
+  <dt>负责人</dt><dd th:text="${entry.handler}"></dd>
+</dl>

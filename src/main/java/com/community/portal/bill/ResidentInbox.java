@@ -15,9 +15,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Repository
 public class ResidentInbox {
-  private static final String BILL_LINK =
+  private static final String SOURCE_LINK =
       """
-      JOIN portal_message m ON m.bill_id = b.id
+      LEFT JOIN utility_bill b ON b.id = m.bill_id
+      LEFT JOIN utility_manual_reminder n ON n.id = m.manual_reminder_id
+      JOIN utility_account u ON u.id = COALESCE(b.utility_account_id, n.utility_account_id)
+      """;
+  private static final String INBOX_FROM =
+      " FROM portal_message m "
+          + SOURCE_LINK
+          + """
       JOIN portal_account a ON a.id = m.recipient_id AND a.account_status = 'ENABLED'
       JOIN community_role r ON r.account_id = a.id AND r.role = 'RESIDENT'
         AND r.community_id = u.community_id
@@ -27,14 +34,16 @@ public class ResidentInbox {
           + BillQueries.residentScope(":actor", "'RECEIVE_BILL'");
   private static final String SELECT_MESSAGE =
       """
-      SELECT m.id, m.kind AS type, m.bill_id, m.bill_version, m.reminder_offset,
+      SELECT m.id, m.bill_id, m.manual_reminder_id, n.category AS manual_category, u.id AS utility_id,
              m.scheduled_for, m.generated_at, m.delivered_at, m.read_at, m.invalidated_at,
              u.kind, u.account_number, b.period_start, b.period_end, v.due_date, v.amount_due,
-             v.sample, %s, (m.invalidated_at IS NULL AND %s) AS can_view_bill
+             COALESCE(v.sample, false) AS sample, %s,
+             (b.id IS NOT NULL AND m.invalidated_at IS NULL AND %s) AS can_view_bill
       """
               .formatted(BillQueries.STATUS, BillQueries.residentScope(":actor", "'VIEW_BILL'"))
-          + BillQueries.JOIN_CURRENT_VERSION
-          + BILL_LINK
+          + INBOX_FROM
+          + " LEFT JOIN "
+          + BillQueries.CURRENT_VERSION_DETAILS
           + " WHERE "
           + INBOX_SCOPE;
 
@@ -52,10 +61,10 @@ public class ResidentInbox {
 
   public record Message(
       long id,
-      String type,
-      long billId,
-      int billVersion,
-      int reminderOffset,
+      Long billId,
+      Long manualReminderId,
+      ManualUtilityReminders.Category manualCategory,
+      long utilityId,
       LocalDate scheduledFor,
       OffsetDateTime generatedAt,
       OffsetDateTime deliveredAt,
@@ -80,7 +89,14 @@ public class ResidentInbox {
     }
 
     public String title() {
+      if (manual()) {
+        return "社区人工提醒 · " + manualCategory.label;
+      }
       return expired() ? "水电账单到期提醒（已失效）" : kind.label + "账单到期提醒";
+    }
+
+    public boolean manual() {
+      return manualReminderId != null;
     }
 
     public boolean overdue(LocalDate today) {
@@ -96,8 +112,8 @@ public class ResidentInbox {
 
   public long unreadCount(Actor actor) {
     return scoped(
-            "SELECT COUNT(*) FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id "
-                + BILL_LINK
+            "SELECT COUNT(*) "
+                + INBOX_FROM
                 + " WHERE "
                 + INBOX_SCOPE
                 + " AND m.invalidated_at IS NULL AND m.read_at IS NULL",
@@ -131,13 +147,13 @@ public class ResidentInbox {
         scoped(
                 """
                 UPDATE portal_message m SET read_at = COALESCE(m.read_at, clock_timestamp())
-                FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
-                JOIN community_role r ON r.community_id = u.community_id AND r.role = 'RESIDENT'
-                JOIN portal_account a ON a.id = r.account_id AND a.account_status = 'ENABLED'
-                WHERE m.id = :id AND m.bill_id = b.id AND a.id = m.recipient_id
-                  AND m.invalidated_at IS NULL AND
+                WHERE m.id = (
+                  SELECT m.id
                 """
-                    + INBOX_SCOPE,
+                    + INBOX_FROM
+                    + " WHERE m.id = :id AND m.invalidated_at IS NULL AND "
+                    + INBOX_SCOPE
+                    + ") AND m.invalidated_at IS NULL",
                 actor)
             .param("id", id)
             .update();
@@ -151,7 +167,7 @@ public class ResidentInbox {
     return jdbc.sql(sql).param("actor", actor.accountId()).param("community", actor.communityId());
   }
 
-  private static ResponseStatusException notFound() {
+  static ResponseStatusException notFound() {
     return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到可操作的站内消息。");
   }
 }

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('登记人工提醒', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/utility-reminders}">返回人工提醒</a></p>
+  <h1>登记人工提醒</h1>
+  <section class="panel">
+    <form method="post" th:action="@{/admin/utility-reminders}" class="stack">
+      <div class="form-grid">
+        <label>户号<select name="accountId" required><option value="">请选择本社区户号</option>
+          <option th:each="account : ${accounts}" th:value="${account.id}"
+                  th:text="|${account.kind.label} · ${account.accountNumber}|"></option></select></label>
+        <label>提醒类型<select name="category" required><option value="">请选择</option>
+          <option th:each="entry : ${categories}" th:value="${entry}" th:text="${entry.label}"></option></select></label>
+        <label>原因<input name="reason" maxlength="120" required></label>
+        <label>核实或反馈时间<input name="informationAt" type="datetime-local" th:value="${now}" required></label>
+      </div>
+      <label>说明（可选）<textarea name="note" maxlength="600" rows="3"></textarea></label>
+      <label>资料来源<textarea name="source" maxlength="400" rows="2" required></textarea></label>
+      <p class="secondary">原因不明的停电请选择「停电待核实」。余额未知时将以下三项留空。</p>
+      <div class="form-grid">
+        <label>余额（元）<input name="balance" type="number" step="0.01"></label>
+        <label>余额时点<input name="balanceAt" type="datetime-local"></label>
+      </div>
+      <label>余额来源<input name="balanceSource" maxlength="400"></label>
+      <button type="submit">登记并预览接收范围</button>
+    </form>
+  </section>
+</main>
+</html>

@@ -5,7 +5,11 @@
   <section class="panel">
     <h1 th:text="${message.title()}"></h1>
     <p class="notice" th:if="${message.expired()}">账单已更正，本条提醒已失效。</p>
-    <th:block th:unless="${message.expired()}">
+    <th:block th:if="${message.manual()}">
+      <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
+      <dl th:replace="~{manual-reminder/facts :: facts(${manualReminder})}"></dl>
+    </th:block>
+    <th:block th:if="${!message.manual() && !message.expired()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span>
         <span class="status" th:if="${message.sample}">样例</span></p>
       <p th:if="${message.overdue(today)}">已过截止日期，缴费情况待确认</p>
@@ -36,8 +40,26 @@
         <button type="submit">标记已读</button>
       </form>
       <a th:if="${message.canViewBill}" class="button quiet" th:href="@{/resident/bills/{id}(id=${message.billId})}">查看账单详情</a>
-      <p th:if="${!message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
+      <p th:if="${!message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
     </div>
+  </section>
+  <section class="panel" th:if="${message.manual()}">
+    <h2>反馈人工提醒</h2>
+    <form class="stack" method="post" th:action="@{/resident/messages/{id}/feedback(id=${message.id})}">
+      <input type="hidden" name="filter" th:value="${filter.name()}">
+      <label>反馈结果<select name="outcome" required>
+        <option value="">请选择</option>
+        <option th:each="entry : ${outcomes}" th:value="${entry}" th:text="${entry.label}"></option>
+      </select></label>
+      <label>反馈说明<textarea name="note" required maxlength="600" rows="3"></textarea></label>
+      <button type="submit">提交反馈</button>
+    </form>
+    <ul class="record-list" th:unless="${feedback.empty}">
+      <li th:each="item : ${feedback}">
+        <strong th:text="|${item.outcome.label} · ${item.sender} · ${#temporals.format(item.submittedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></strong>
+        <p th:text="${item.note}"></p>
+      </li>
+    </ul>
   </section>
 </main>
 </html>

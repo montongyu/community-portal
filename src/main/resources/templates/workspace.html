@@ -8,6 +8,11 @@
   </div>
   <div class="grid" th:case="'ADMIN'">
     <section class="panel">
+      <h2>水电人工提醒</h2>
+      <p>登记并发送本社区水电提醒，查看反馈和核查记录。</p>
+      <a class="button" th:href="@{/admin/utility-reminders}">管理水电人工提醒</a>
+    </section>
+    <section class="panel">
       <h2>水电账单</h2>
       <p>录入本社区账单，核对居民反馈，查询更正记录。</p>
       <a class="button" th:href="@{/admin/bills}">管理水电账单</a>

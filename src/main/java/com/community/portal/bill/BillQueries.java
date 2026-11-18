@@ -53,10 +53,9 @@ class BillQueries {
         ELSE 'WAITING'
       END AS status
       """;
-  static final String JOIN_CURRENT_VERSION =
+  static final String CURRENT_VERSION_DETAILS =
       """
-      FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id
-      JOIN LATERAL (
+      LATERAL (
         SELECT * FROM utility_bill_version WHERE bill_id = b.id
         ORDER BY version_no DESC LIMIT 1
       ) v ON true
@@ -65,6 +64,9 @@ class BillQueries {
         ORDER BY id DESC LIMIT 1
       ) p ON true
       """;
+  static final String JOIN_CURRENT_VERSION =
+      "FROM utility_bill b JOIN utility_account u ON u.id = b.utility_account_id JOIN "
+          + CURRENT_VERSION_DETAILS;
   private static final String CURRENT_BILL =
       """
       SELECT b.id, u.kind, u.account_number, u.address, b.period_start, b.period_end,

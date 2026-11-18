@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('人工提醒详情', ~{::main})}">
+<main th:with="entry=${detail.reminder}">
+  <p><a class="button quiet back-link" th:href="@{/admin/utility-reminders}">返回人工提醒</a></p>
+  <h1 th:text="|人工提醒 #${entry.id} · ${entry.category.label}|"></h1>
+  <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
+  <section class="panel">
+    <dl th:replace="~{manual-reminder/facts :: facts(${entry})}"></dl>
+    <p class="secondary" th:text="|${entry.creator} 登记于 ${#temporals.format(entry.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+  </section>
+  <section class="panel">
+    <h2>接收范围预览</h2>
+    <p class="empty-state" th:if="${detail.preview.empty}">当前没有符合条件的接收人。</p>
+    <ul th:unless="${detail.preview.empty}">
+      <li th:each="person : ${detail.preview}" th:text="|${person.displayName}（${person.username}）|"></li>
+    </ul>
+    <p class="secondary">发送时重新校验户号关联和接收权限。</p>
+    <form method="post" th:action="@{/admin/utility-reminders/{id}/send(id=${entry.id})}">
+      <button type="submit">发送站内提醒</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>发送记录</h2>
+    <p class="empty-state" th:if="${detail.dispatches.empty}">尚未发送。</p>
+    <ul class="record-list" th:unless="${detail.dispatches.empty}">
+      <li th:each="dispatch : ${detail.dispatches}">
+        <p th:text="|${dispatch.sender} · ${#temporals.format(dispatch.sentAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')} · 符合条件 ${dispatch.eligibleCount} 位 · 新增 ${dispatch.deliveredCount} 条|"></p>
+        <p th:each="item : ${detail.deliveries}" th:if="${item.dispatchId == dispatch.id}"
+           th:text="|${item.recipient}（${item.username}） · 消息 #${item.messageId} · ${#temporals.format(item.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')} · ${item.readAt == null ? '未读' : '已读'}|"></p>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>居民反馈</h2>
+    <p class="empty-state" th:if="${detail.feedback.empty}">暂无居民反馈。</p>
+    <ul class="record-list" th:unless="${detail.feedback.empty}">
+      <li th:each="item : ${detail.feedback}">
+        <strong th:text="|${item.outcome.label} · ${item.sender} · ${#temporals.format(item.submittedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></strong>
+        <p th:text="${item.note}"></p>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>登记社区核查</h2>
+    <form class="stack" method="post" th:action="@{/admin/utility-reminders/{id}/checks(id=${entry.id})}">
+      <div class="form-grid">
+        <label>处理状态<select name="status" required>
+          <option th:each="option : ${statuses}" th:value="${option}" th:selected="${option == entry.status}" th:text="${option.label}"></option></select></label>
+        <label>负责人<select name="handlerId" required>
+          <option th:each="person : ${handlers}" th:value="${person.id}" th:selected="${person.id == entry.handlerId}" th:text="${person.displayName}"></option></select></label>
+      </div>
+      <label>核查依据<textarea name="basis" required maxlength="400" rows="2"></textarea></label>
+      <label>处理记录<textarea name="note" required maxlength="600" rows="3"></textarea></label>
+      <label>结果或阶段结论<textarea name="result" required maxlength="400" rows="2"></textarea></label>
+      <button type="submit">保存核查记录</button>
+    </form>
+    <h3>核查历史</h3>
+    <p class="empty-state" th:if="${detail.checks.empty}">暂无核查记录。</p>
+    <ul class="record-list" th:unless="${detail.checks.empty}">
+      <li th:each="item : ${detail.checks}">
+        <strong th:text="|${item.status.label} · ${#temporals.format(item.recordedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></strong>
+        <p th:text="|负责人 ${item.handler} · ${item.recorder} 登记|"></p>
+        <dl class="details">
+          <dt>核查依据</dt><dd th:text="${item.basis}"></dd>
+          <dt>处理记录</dt><dd th:text="${item.note}"></dd>
+          <dt>结论</dt><dd th:text="${item.result}"></dd>
+        </dl>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>
