@@ -38,7 +38,7 @@ async function keyboardTo(page, locator) {
   assert.fail("Keyboard could not reach " + await locator.innerText());
 }
 
-async function checkButton(page, selector) {
+async function checkButton(page, selector, backgroundOnly = false) {
   const button = page.locator(selector).first();
   await button.hover();
   await page.waitForFunction(sel => {
@@ -47,8 +47,9 @@ async function checkButton(page, selector) {
   }, selector);
   const box = await button.boundingBox();
   await page.mouse.down();
-  await page.waitForFunction(sel =>
-    getComputedStyle(document.querySelector(sel)).transform.startsWith("matrix(0.95,"), selector);
+  await page.waitForFunction(({selector, backgroundOnly}) =>
+    getComputedStyle(document.querySelector(selector), backgroundOnly ? "::before" : null)
+      .transform.startsWith(backgroundOnly ? "matrix(0.94," : "matrix(0.95,"), {selector, backgroundOnly});
   await page.mouse.move(box.x - 4, box.y + box.height + 4);
   await page.mouse.up();
   await page.waitForFunction(sel => {
@@ -59,7 +60,7 @@ async function checkButton(page, selector) {
 
 async function run() {
   const endpoint = new URL(baseURL);
-  assert.ok(endpoint.hostname === "127.0.0.1" && ["18080", "18081"].includes(endpoint.port));
+  assert.ok(endpoint.hostname === "127.0.0.1" && ["8080", "18080", "18081"].includes(endpoint.port));
   fs.mkdirSync(output, { recursive: true });
   const browser = await chromium.launch({ executablePath: browserPath, headless: true });
   try {
@@ -78,11 +79,11 @@ async function run() {
     await desktop.waitForURL("**/resident/households");
 
     const pages = [
-      ["/resident/square", "界面预览"],
+      ["/resident/square", "样例话题"],
       ["/resident/square/topics/book-swap", "最佳答案"],
       ["/resident/square/mine", "我的社区"],
-      ["/resident/square/groups", "周末阅读小组"],
-      ["/resident/square/wishlist", "图书交换角"]
+      ["/resident/square/groups", "本社区群组"],
+      ["/resident/square/wishlist", "提交建议"]
     ];
     for (const [route, text] of pages) {
       await open(desktop, route);
@@ -102,10 +103,13 @@ async function run() {
     assert.ok(bounds.nav > 0 && bounds.main > bounds.nav && bounds.right > 0 && bounds.rightOfMain);
     await desktop.screenshot({path: path.join(output, "desktop-square.png")});
     const service = desktop.locator('nav[aria-label="居民导航"] a[href="/resident/meals"]');
-    await checkButton(desktop, 'nav[aria-label="居民导航"] a[href="/resident/meals"]');
-    await checkButton(desktop, 'nav.square-tabs a[href*="sort=popular"]');
-    await desktop.locator("details.square-filter-menu summary").click();
-    await checkButton(desktop, "form.square-filters button");
+    await checkButton(desktop, 'nav[aria-label="居民导航"] a[href="/resident/meals"]', true);
+    const documentStart = await desktop.evaluate(() => performance.timeOrigin);
+    await desktop.getByRole("link", {name: "热门", exact: true}).click();
+    await desktop.waitForURL(url => url.searchParams.get("sort") === "popular");
+    assert.equal(await desktop.evaluate(() => performance.timeOrigin), documentStart);
+    assert.equal(await desktop.locator('[data-square-slider] [aria-current="page"]').innerText(), "热门");
+    await checkButton(desktop, "form[data-square-filter] button[type=submit]");
     await open(desktop, "/resident/square/topics/book-swap");
     const desktopReturn = desktop.locator("main a.back-link").first();
     assert.equal(await desktopReturn.evaluate(el => getComputedStyle(el).textDecorationLine), "none");
@@ -133,7 +137,7 @@ async function run() {
     const result = { browser: browser.version(), url: baseURL, viewport: [1440, 390],
       reducedMotion: "Chrome context simulation", sections: routes, squareRoutes: pages.map(row => row[0]),
       keyboard: "Tab to service link, focus-visible, Enter navigation",
-      hoverAndPress: "Chrome computed CSS for primary button, return, left navigation, square tab", bounds };
+      hoverAndPress: "Chrome computed CSS for primary button, return and left navigation", bounds };
     fs.writeFileSync(path.join(output, "result.json"), JSON.stringify(result, null, 2) + "\n");
     console.log("PASS real Chromium pages and keyboard, simulated reduced motion", JSON.stringify(result));
   } finally {

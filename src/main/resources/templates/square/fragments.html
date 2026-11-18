@@ -64,7 +64,9 @@
     </div>
   </section>
   <section th:fragment="ranking" class="panel">
-    <h2>邻里排行榜 <span class="preview-badge">样例</span></h2>
+    <h2>邻里排行榜</h2>
+    <p class="secondary" th:text="|课程演示 · 近 ${rankingDays} 天|"></p>
+    <p th:if="${rankings.empty}" class="empty-state">暂无有效互动。</p>
     <ol class="ranking-podium">
       <li th:each="entry, rank : ${rankings}" th:if="${rank.index < 3}" th:classappend="|rank-${rank.count}|">
         <span class="ranking-emblem">
@@ -83,7 +85,7 @@
       </li>
     </ol>
   </section>
-  <aside th:fragment="rail" class="portal-rail square-rail" aria-label="广场样例信息">
+  <aside th:fragment="rail" class="portal-rail square-rail" aria-label="广场信息">
     <section th:replace="~{square/fragments :: profile}"></section>
     <section th:replace="~{square/fragments :: ranking}"></section>
     <th:block th:replace="~{square/fragments :: extras}"></th:block>

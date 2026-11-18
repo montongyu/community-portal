@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class SquareActivity {
+  static final int COURSE_RANKING_DAYS = 30;
   private static final String REPORTS =
       """
       SELECT g.id, g.post_id, g.version, g.reply_id, v.title, reply.body AS reply_body,
@@ -43,6 +44,33 @@ class SquareActivity {
       boolean best) {}
 
   record Vote(long postId, long voterId) {}
+
+  record Score(String name, int points) {}
+
+  List<Score> ranking(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return scoped(
+            """
+        WITH events AS (
+          SELECT p.author_id AS account, 2 AS points
+          FROM square_vote v JOIN square_post p ON p.id = v.post_id
+          WHERE p.community_id = :community AND p.published_version IS NOT NULL
+            AND v.voter_id <> p.author_id AND v.created_at >= now() - :days * interval '1 day'
+          UNION ALL
+          SELECT r.author_id AS account, 1 AS points
+          FROM square_reply r JOIN square_post p ON p.id = r.post_id
+          WHERE p.community_id = :community AND p.published_version IS NOT NULL
+            AND r.created_at >= now() - :days * interval '1 day'
+        )
+        SELECT a.display_name AS name, sum(e.points)::integer AS points
+        FROM events e JOIN portal_account a ON a.id = e.account
+        GROUP BY a.id, a.display_name ORDER BY points DESC, a.id LIMIT 10
+        """,
+            actor)
+        .param("days", COURSE_RANKING_DAYS)
+        .query(Score.class)
+        .list();
+  }
 
   record Snapshot(List<Comment> comments, List<Vote> votes) {}
 

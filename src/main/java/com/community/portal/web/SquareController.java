@@ -28,11 +28,14 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class SquareController {
   private final SquarePosts posts;
   private final SquareActivity activity;
+  private final SquareCommunity community;
   private final ZoneId portalZone;
 
-  SquareController(SquarePosts posts, SquareActivity activity, ZoneId portalZone) {
+  SquareController(
+      SquarePosts posts, SquareActivity activity, SquareCommunity community, ZoneId portalZone) {
     this.posts = posts;
     this.activity = activity;
+    this.community = community;
     this.portalZone = portalZone;
   }
 
@@ -180,13 +183,15 @@ class SquareController {
     public long replyCount() {
       return replies.stream().flatMap(Reply::tree).count();
     }
+
+    public long heat() {
+      return 2L * votes + replyCount();
+    }
   }
 
   public record Recent(Topic topic, Reply reply) {}
 
   public record Ranking(Person person, int points) {}
-
-  public record Sample(String title, String description, String status) {}
 
   @GetMapping
   String index(
@@ -202,7 +207,12 @@ class SquareController {
     String term = query.toLowerCase(Locale.ROOT);
     Comparator<Topic> order = Comparator.comparing(Topic::date).reversed();
     if (tab.equals("popular")) {
-      order = Comparator.comparingInt(Topic::votes).reversed().thenComparing(order);
+      order =
+          Comparator.comparing((Topic topic) -> topic.post() == null)
+              .thenComparing(Comparator.comparingLong(Topic::heat).reversed())
+              .thenComparing(order);
+    } else {
+      order = Comparator.comparing(Topic::pinned).reversed().thenComparing(order);
     }
     model.addAttribute(
         "topics",
@@ -221,7 +231,7 @@ class SquareController {
                             String.join(" ", topic.tags()))
                         .toLowerCase(Locale.ROOT)
                         .contains(term))
-            .sorted(Comparator.comparing(Topic::pinned).reversed().thenComparing(order))
+            .sorted(order)
             .toList());
     model.addAttribute("sort", tab);
     model.addAttribute("q", query);
@@ -229,7 +239,7 @@ class SquareController {
     model.addAttribute("tag", tag);
     model.addAttribute(
         "tags", available.stream().flatMap(topic -> topic.tags().stream()).distinct().toList());
-    rail(model, available);
+    rail(model, available, actor);
     return "square/index";
   }
 
@@ -249,7 +259,7 @@ class SquareController {
             ? live(posts.residentPost(postId(slug), draft, actor), snapshot)
             : find(slug);
     List<Topic> available = available(actor, snapshot);
-    rail(model, available);
+    rail(model, available, actor);
     model.addAttribute("topic", selected);
     model.addAttribute(
         "timeline",
@@ -391,32 +401,41 @@ class SquareController {
             .filter(reply -> published.containsKey(reply.postId()))
             .map(reply -> new Recent(published.get(reply.postId()), reply(reply, List.of())))
             .toList());
-    rail(model, available);
+    rail(model, available, actor);
     return "square/mine";
   }
 
   @GetMapping("/groups")
-  String groups(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("section", "群组");
-    model.addAttribute(
-        "samples",
-        List.of(
-            new Sample("周末阅读小组", "一起交换读物、分享推荐卡。", "样例成员 12 人"),
-            new Sample("花园观察小组", "记录花园中常见的植物和季节变化。", "样例成员 7 人")));
-    rail(model, available(actor));
-    return "square/section";
+  String groups(
+      @RequestParam(defaultValue = "false") boolean mine,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    model.addAttribute("mine", mine);
+    model.addAttribute("groups", community.groups(mine, actor));
+    rail(model, available(actor), actor);
+    return "square/groups";
+  }
+
+  @GetMapping("/groups/{id}")
+  String group(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+    model.addAttribute("group", community.group(id, actor));
+    rail(model, available(actor), actor);
+    return "square/group";
   }
 
   @GetMapping("/wishlist")
   String wishlist(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("section", "愿望清单");
-    model.addAttribute(
-        "samples",
-        List.of(
-            new Sample("在活动室增加一个图书交换角", "便于邻居轮流分享读完的书。", "样例状态 · 待讨论"),
-            new Sample("为亲子步道增设植物介绍牌", "孩子散步时可以识别常见树木。", "样例状态 · 讨论中")));
-    rail(model, available(actor));
-    return "square/section";
+    model.addAttribute("wishes", community.wishes(actor));
+    rail(model, available(actor), actor);
+    return "square/wishes";
+  }
+
+  @GetMapping("/wishlist/{id}")
+  String wish(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+    model.addAttribute("wish", community.wish(id, actor));
+    model.addAttribute("events", community.wishHistory(id, actor));
+    rail(model, available(actor), actor);
+    return "square/wish";
   }
 
   private static Topic find(String slug) {
@@ -506,9 +525,10 @@ class SquareController {
         name, name.isEmpty() ? "邻" : name.substring(0, name.offsetByCodePoints(0, 1)), "blue");
   }
 
-  private static void rail(Model model, List<Topic> available) {
+  private void rail(Model model, List<Topic> available, Actor actor) {
     model.addAttribute("categories", SquarePosts.CATEGORIES);
-    model.addAttribute("topicCount", available.size());
+    model.addAttribute(
+        "topicCount", available.stream().filter(topic -> topic.post() != null).count());
     model.addAttribute(
         "replyCount",
         available.stream()
@@ -530,10 +550,9 @@ class SquareController {
             .toList());
     model.addAttribute(
         "rankings",
-        List.of(
-            new Ranking(ZHOU, 48),
-            new Ranking(LIN, 32),
-            new Ranking(GU, 19),
-            new Ranking(CHEN, 11)));
+        activity.ranking(actor).stream()
+            .map(score -> new Ranking(person(score.name()), score.points()))
+            .toList());
+    model.addAttribute("rankingDays", SquareActivity.COURSE_RANKING_DAYS);
   }
 }

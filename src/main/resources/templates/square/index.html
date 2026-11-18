@@ -32,7 +32,6 @@
           <a class="button quiet" data-square-reset th:href="@{/resident/square(sort=${sort})}">清除筛选</a>
         </div>
       </form>
-    <span class="preview-badge">部分功能为界面预览</span>
   </div>
   <div id="square-feed-results">
   <p class="filter-summary secondary" th:if="${!q.empty || !category.empty || !tag.empty}">
@@ -50,6 +49,7 @@
     <p class="topic-excerpt" th:text="${topic.excerpt}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions">
+      <span class="status" th:if="${sort == 'popular' && topic.post != null}" th:text="|热度 ${topic.heat()}|"></span>
       <span class="topic-metric"><svg th:replace="~{portal-nav :: icon('heart')}"></svg><span th:text="|${topic.votes} 票|"></span></span>
       <a class="button quiet" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})} + '#replies'">
         <svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span>

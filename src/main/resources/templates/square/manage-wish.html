@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('建议处理', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/square/wishlist}">返回建议列表</a></p>
+  <h1 th:text="|#${wish.id} · ${wish.title}|"></h1>
+  <th:block th:replace="~{square/wish-details :: details}"></th:block>
+  <section class="panel" th:unless="${wish.status.finished()}">
+    <h2>更新进度</h2>
+    <form method="post" class="stack" th:action="@{/admin/square/wishlist/{id}(id=${wish.id})}">
+      <input type="hidden" name="revision" th:value="${wish.revision}">
+      <label>处理状态
+        <select name="status" required>
+          <option value="">选择处理状态</option>
+          <option th:each="state : ${wishStates}" th:value="${state}" th:text="${state.label()}"></option>
+        </select>
+      </label>
+      <label>处理说明或结果<textarea name="note" maxlength="1000" required></textarea></label>
+      <button type="submit">保存处理记录</button>
+    </form>
+  </section>
+</main>
+</html>

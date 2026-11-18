@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: screen('愿望清单', ~{::main}, ~{square/fragments :: rail})}">
+<main>
+  <th:block th:replace="~{square/fragments :: sections}"></th:block>
+  <div id="square-tab-content">
+    <h1>愿望清单</h1>
+    <details class="panel">
+      <summary class="button quiet">提交建议</summary>
+      <form class="stack" method="post" th:action="@{/resident/square/wishlist}">
+        <label>建议标题<input name="title" maxlength="100" required></label>
+        <label>建议内容<textarea name="description" maxlength="1200" required></textarea></label>
+        <button type="submit">登记建议</button>
+      </form>
+    </details>
+    <p class="panel empty-state" th:if="${wishes.empty}">本社区暂无建议。</p>
+    <article class="panel" th:each="wish : ${wishes}">
+      <h2><a class="topic-title-link" th:href="@{/resident/square/wishlist/{id}(id=${wish.id})}" th:text="${wish.title}"></a></h2>
+      <span class="status" th:text="${wish.status.label()}"></span>
+      <span class="status" th:text="|${wish.supporters} 人支持|"></span>
+      <p class="square-body" th:text="${wish.description}"></p>
+    </article>
+  </div>
+</main>
+</html>

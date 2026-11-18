@@ -1,0 +1,19 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="details">
+  <section class="panel">
+    <p class="square-body" th:text="${wish.description}"></p>
+    <p class="secondary" th:text="|${wish.author} · ${#temporals.format(wish.createdAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd')}|"></p>
+    <span class="status" th:text="${wish.status.label()}"></span>
+    <span class="status" data-wish-support th:text="|${wish.supporters} 人支持|"></span>
+  </section>
+  <section class="panel">
+    <h2>处理记录</h2>
+    <p class="secondary" th:if="${events.empty}">等待社区处理。</p>
+    <ul class="record-list" th:unless="${events.empty}">
+      <li th:each="event : ${events}">
+        <strong th:text="${event.status.label()}"></strong>
+        <p class="square-body" th:text="${event.note}"></p>
+        <p class="secondary" th:text="|${event.editor} · ${#temporals.format(event.createdAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm:ss')}|"></p>
+      </li>
+    </ul>
+  </section>
+</th:block>
