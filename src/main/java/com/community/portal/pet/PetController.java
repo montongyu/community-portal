@@ -21,11 +21,17 @@ class PetController {
   private final PetCare pets;
   private final PetDossier dossier;
   private final PetReplacements replacements;
+  private final PetRescheduling rescheduling;
 
-  PetController(PetCare pets, PetDossier dossier, PetReplacements replacements) {
+  PetController(
+      PetCare pets,
+      PetDossier dossier,
+      PetReplacements replacements,
+      PetRescheduling rescheduling) {
     this.pets = pets;
     this.dossier = dossier;
     this.replacements = replacements;
+    this.rescheduling = rescheduling;
   }
 
   public record Audit(PetDossier.Qualification qualification, List<PetDossier.Review> reviews) {}
@@ -56,6 +62,7 @@ class PetController {
   String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
     var detail = pets.detail(id, actor);
     model.addAttribute("detail", detail);
+    model.addAttribute("rescheduling", rescheduling.panel(detail, actor));
     var changes = replacements.visible(detail, actor);
     model.addAttribute("replacements", changes);
     model.addAttribute(
@@ -70,6 +77,29 @@ class PetController {
     model.addAttribute("meetingKinds", PetTypes.Meeting.values());
     model.addAttribute("keySteps", PetTypes.KeyStep.values());
     return "pet/detail";
+  }
+
+  @PostMapping({"/resident/pets/{id}/reschedule", "/staff/carer/pets/{id}/reschedule"})
+  String proposeReschedule(
+      @PathVariable long id,
+      PetRescheduling.Form form,
+      @ModelAttribute("currentActor") Actor actor) {
+    rescheduling.propose(id, form, actor);
+    return redirect(id, actor);
+  }
+
+  @PostMapping({
+    "/resident/pets/{id}/reschedule/{change}",
+    "/staff/carer/pets/{id}/reschedule/{change}"
+  })
+  String decideReschedule(
+      @PathVariable long id,
+      @PathVariable long change,
+      @RequestParam PetRescheduling.Decision decision,
+      @RequestParam String note,
+      @ModelAttribute("currentActor") Actor actor) {
+    rescheduling.decide(id, change, decision, note, actor);
+    return redirect(id, actor);
   }
 
   @PostMapping("/resident/pets/{id}/replacements")

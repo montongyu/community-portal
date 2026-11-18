@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('照护评价与争议', ~{::main})}">
+<main th:with="admin=${currentActor.role.name() == 'ADMIN'}">
+  <p><a class="button quiet back-link" th:href="@{${returnUrl}}">返回来源详情</a></p>
+  <h1 th:text="|照护 #${recordPage.taskId} · 评价与争议|"></h1>
+  <section class="panel stack" th:if="${recordPage.receipt != null || recordPage.hasReceiptPhoto}">
+    <h2>履约回执</h2>
+    <p th:text="${recordPage.receipt}"></p>
+    <a th:if="${recordPage.hasReceiptPhoto}" th:href="@{${admin ? recordBase + '/receipt' : returnUrl + '/photo'}}">查看原回执照片</a>
+  </section>
+  <section class="panel stack">
+    <h2>验收评价</h2>
+    <p class="secondary" th:if="${recordPage.reviews.empty && !recordPage.canReview}">暂无评价。</p>
+    <form class="stack" method="post" th:if="${recordPage.canReview}" th:action="@{${recordBase + '/review'}}">
+      <label>评价分数<select name="rating" required>
+        <option value="">请选择</option><option th:each="n : ${#numbers.sequence(1,5)}" th:value="${n}" th:text="|${n} 分|"></option>
+      </select></label>
+      <label>评价说明<textarea name="note" required maxlength="1000"></textarea></label>
+      <button type="submit">保存验收评价</button>
+    </form>
+    <article th:each="item : ${recordPage.reviews}">
+      <strong th:text="|${item.rating} 分 · ${item.writer}|"></strong><p th:text="${item.note}"></p>
+    </article>
+  </section>
+  <section class="panel stack">
+    <h2>订单举报与争议</h2>
+    <p class="secondary" th:if="${recordPage.reports.empty}">暂无登记。</p>
+    <form class="stack" method="post" enctype="multipart/form-data" th:if="${recordPage.canWrite}" th:action="@{${recordBase + '/report'}}">
+      <label>事项类型<select name="kind"><option th:each="kind : ${kinds}" th:value="${kind}" th:text="${kind.label}"></option></select></label>
+      <label>事实与诉求<textarea name="note" required maxlength="1000"></textarea></label>
+      <label>可选图片<input name="attachment" type="file" accept="image/png,image/jpeg"></label>
+      <button type="submit">提交举报或争议</button>
+    </form>
+  </section>
+  <section class="panel stack" th:each="thread : ${recordPage.reports}" th:with="item=${thread.report}, status=${T(com.community.portal.bill.IncidentTypes.Status).valueOf(item.status)}">
+    <h2 th:text="|${item.kind.label} #${item.id} · ${status.label}|"></h2>
+    <p th:if="${!admin && currentActor.role.name() == 'RESIDENT'}"><a th:href="@{/resident/incidents/{id}(id=${item.incidentId})}" th:text="|异常 #${item.incidentId}|"></a></p>
+    <p th:if="${!item.result.empty}" th:text="|社区核查结论 · ${item.result}|"></p>
+    <ul class="record-list">
+      <li th:each="entry : ${thread.entries}">
+        <strong th:text="|${entry.kind.label} · ${entry.author}|"></strong>
+        <span class="secondary" th:text="${#temporals.format(entry.recordedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></span>
+        <p th:text="${entry.note}"></p>
+        <a th:if="${entry.hasPhoto}" th:href="@{${recordBase + '/' + entry.id + '/photo'}}">查看材料图片</a>
+        <form class="stack" method="post" th:if="${admin && entry.kind.name() == 'APPEAL' && !entry.reviewed}"
+              th:action="@{${recordBase + '/' + entry.id + '/review'}}">
+          <label>复核依据与结论<textarea name="note" required maxlength="1000"></textarea></label>
+          <button type="submit">登记申诉复核</button>
+        </form>
+      </li>
+    </ul>
+    <form class="stack" method="post" enctype="multipart/form-data"
+          th:if="${recordPage.canWrite && (!item.resolved() || item.canAppeal)}" th:action="@{${recordBase + '/' + item.id}}">
+      <label>补充说明<textarea name="note" required maxlength="1000"></textarea></label>
+      <label>可选材料<input name="attachment" type="file" accept="image/png,image/jpeg"></label>
+      <button type="submit" name="kind" value="EVIDENCE" th:if="${!item.resolved()}">补充材料</button>
+      <button type="submit" name="kind" value="APPEAL" th:if="${item.resolved() && item.canAppeal}">提交申诉</button>
+    </form>
+  </section>
+</main>
+</html>

@@ -281,6 +281,24 @@ public class IncidentCases {
         .id();
   }
 
+  @Transactional
+  public long reportPet(long id, Actor actor) {
+    if (!sources.petParticipant(id, actor)) {
+      throw notFound();
+    }
+    return createCase(
+            Source.PET,
+            id,
+            new Registration(
+                Category.CARE_ISSUE,
+                LocalDateTime.now(zone),
+                "订单参与者提交了照护举报或争议。请在照护材料中核查。",
+                Severity.NORMAL),
+            null,
+            actor)
+        .id();
+  }
+
   private Created createCase(
       Source source, long sourceId, Registration form, MultipartFile attachment, Actor actor) {
     boolean manual = source == Source.UTILITY_MANUAL;

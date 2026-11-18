@@ -123,6 +123,10 @@ class IncidentSources {
     }
   }
 
+  boolean petParticipant(long id, Actor actor) {
+    return pets.caseParticipant(id, actor);
+  }
+
   boolean visiblePlan(long planId, Actor actor) {
     if (actor.role() != Role.RESIDENT) {
       return false;

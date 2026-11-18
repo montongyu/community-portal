@@ -1,0 +1,32 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="panel" class="panel stack"
+         th:if="${rescheduling.canPropose || !rescheduling.history.empty}" th:with="path=${route + '/reschedule'}">
+  <h2>单次照护改约</h2>
+  <form class="stack" method="post" th:if="${rescheduling.canPropose}" th:action="@{${path}}">
+    <div class="form-grid">
+      <label>新到访开始<input name="start" type="datetime-local" required></label>
+      <label>新窗口结束<input name="end" type="datetime-local" required></label>
+    </div>
+    <label>改约原因<textarea name="reason" required maxlength="300"></textarea></label>
+    <button type="submit">提出单次改约</button>
+  </form>
+  <article class="stack" th:each="item : ${rescheduling.history}">
+    <h3 th:text="|改约 #${item.id} · ${item.decision == null ? '待另一方确认' : item.decision.label}|"></h3>
+    <dl class="details">
+      <dt>原照护约定</dt><dd th:text="|${#temporals.format(item.oldStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(item.oldEnd.atZoneSameInstant(@portalZone),'HH:mm')}|"></dd>
+      <dt>拟议新时段</dt><dd th:text="|${#temporals.format(item.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(item.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></dd>
+      <dt>提出人及原因</dt><dd th:text="|${item.proposer} · ${#temporals.format(item.proposedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')} · ${item.reason}|"></dd>
+      <th:block th:if="${item.decidedAt != null}">
+        <dt>处理记录</dt><dd th:text="|${item.responder} · ${#temporals.format(item.decidedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')} · ${item.decisionNote}|"></dd>
+      </th:block>
+    </dl>
+    <form class="stack" method="post" th:if="${item.decision == null && (rescheduling.canDecide || rescheduling.canWithdraw)}"
+          th:action="@{${path + '/' + item.id}}">
+      <label>处理说明<textarea name="note" maxlength="300" required></textarea></label>
+      <div class="action-row">
+        <button type="submit" name="decision" value="ACCEPTED" th:if="${rescheduling.canDecide}">确认新时段</button>
+        <button class="quiet" type="submit" name="decision" value="REJECTED" th:if="${rescheduling.canDecide}">拒绝改约</button>
+        <button class="quiet" type="submit" name="decision" value="WITHDRAWN" th:if="${rescheduling.canWithdraw}">撤回改约</button>
+      </div>
+    </form>
+  </article>
+</section>

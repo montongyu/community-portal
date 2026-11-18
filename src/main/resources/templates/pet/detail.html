@@ -47,6 +47,10 @@
   <p class="notice" th:if="${open && currentActor.role.name() == 'CARER' && detail.entries.empty && !detail.canApply}">
     须通过该宠物类型的接单资格审核。<a th:href="@{/staff/carer/qualification}">查看接单资格</a>
   </p>
+  <p th:if="${detail.agreement != null && (currentActor.role.name() == 'RESIDENT' || carer)}">
+    <a class="button quiet" th:href="@{${route + '/records'}}">评价、举报及争议</a>
+  </p>
+  <th:block th:replace="~{pet/reschedule :: panel}"></th:block>
   <th:block th:replace="~{pet/replacements :: changes}"></th:block>
   <section class="panel" th:each="entry : ${detail.entries}" th:with="a=${entry.application},
       thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id},

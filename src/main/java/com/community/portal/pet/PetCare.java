@@ -221,7 +221,7 @@ public class PetCare implements CalendarSource {
         .param("action", action.name());
   }
 
-  private boolean allowed(Task task, Action action, Actor actor) {
+  boolean allowed(Task task, Action action, Actor actor) {
     return actor.role() == Role.RESIDENT
         && petAccess(PETS + " AND i.id = :pet", action, actor)
             .param("pet", task.petId())
@@ -835,28 +835,59 @@ public class PetCare implements CalendarSource {
     if (confirmed) {
       var app = application(task, task.selectedId());
       checkAppointment(task, app.carerId(), start, visitEnd, resident);
-      jdbc.sql(
-              """
-          UPDATE pet_agreement SET starts_at = :start, ends_at = :end, version = version + 1
-          WHERE task_id = :id
-          """)
-          .param("id", id)
-          .param("start", start)
-          .param("end", visitEnd)
-          .update();
-      jdbc.sql("UPDATE pet_application SET starts_at = :start, ends_at = :end WHERE id = :id")
-          .param("id", app.id())
-          .param("start", start)
-          .param("end", visitEnd)
-          .update();
+      rescheduleAgreement(task, start, visitEnd, end);
+    } else {
+      setWindow(id, start, end);
     }
+    event(id, operator, "周期照护改约：" + reason);
+    return true;
+  }
+
+  void rescheduleAgreement(
+      Task task, OffsetDateTime start, OffsetDateTime end, OffsetDateTime windowEnd) {
+    jdbc.sql(
+            """
+        UPDATE pet_agreement SET starts_at = :start, ends_at = :end, version = version + 1 WHERE task_id = :id
+        """)
+        .param("id", task.id())
+        .param("start", start)
+        .param("end", end)
+        .update();
+    jdbc.sql("UPDATE pet_application SET starts_at = :start, ends_at = :end WHERE id = :id")
+        .param("id", task.selectedId())
+        .param("start", start)
+        .param("end", end)
+        .update();
+    setWindow(task.id(), start, windowEnd);
+  }
+
+  private void setWindow(long id, OffsetDateTime start, OffsetDateTime end) {
     jdbc.sql("UPDATE pet_task SET window_start = :start, window_end = :end WHERE id = :id")
         .param("id", id)
         .param("start", start)
         .param("end", end)
         .update();
-    event(id, operator, "周期照护改约：" + reason);
-    return true;
+  }
+
+  public boolean caseParticipant(long id, Actor actor) {
+    Task task = task(id, actor, false);
+    if (actor.role() == Role.RESIDENT) {
+      return ownerRead(task, actor);
+    }
+    return actor.role() == Role.CARER
+        && task.selectedId() != null
+        && application(task, task.selectedId()).carerId() == actor.accountId();
+  }
+
+  void requireCaseAction(Task task, Actor actor) {
+    if (actor.role() == Role.RESIDENT) {
+      ownerAction(task, actor);
+      if (!ownerRead(task, actor)) {
+        throw missing();
+      }
+    } else {
+      selected(task, actor);
+    }
   }
 
   @Transactional(readOnly = true)
@@ -886,7 +917,7 @@ public class PetCare implements CalendarSource {
     }
   }
 
-  private void selected(Task task, Actor actor) {
+  void selected(Task task, Actor actor) {
     actor.requireRole(Role.CARER);
     if (task.selectedId() == null
         || application(task, task.selectedId()).carerId() != actor.accountId()) {

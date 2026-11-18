@@ -4,6 +4,9 @@
   <p><a class="button quiet back-link" th:href="@{${base}}">返回异常列表</a></p>
   <h1 th:text="|异常 #${incident.id} · ${incident.category.label}|"></h1>
   <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
+  <p th:if="${currentActor.role.name() == 'ADMIN' && incident.source.name() == 'PET'}">
+    <a class="button quiet" th:href="@{/admin/incidents/{id}/pet-records(id=${incident.id})}">照护回执、举报资料与申诉</a>
+  </p>
   <section class="panel">
     <p><span class="status" th:text="${incident.status.label}"></span></p>
     <dl class="details">
