@@ -25,6 +25,10 @@
       </th:block>
       <th:block th:if="${origin != null}">
         <dt>原记录状态</dt><dd th:text="${origin.status}"></dd>
+        <th:block th:if="${origin.billId != null}">
+          <dt>相关账单</dt><dd th:text="|账单 #${origin.billId} · 第 ${origin.billVersion} 版|"></dd>
+          <dt>受影响户号</dt><dd th:text="${incident.accountNumber}"></dd>
+        </th:block>
         <th:block th:if="${origin.planId != null}">
           <dt>关联计划</dt><dd th:text="|计划 #${origin.planId}|"></dd>
           <dt>原定日期</dt><dd th:text="${origin.originalDate}"></dd>
@@ -72,7 +76,7 @@
       </form>
     </details>
   </section>
-  <section class="panel" th:if="${!admin && incident.status.name() == 'WAITING_RESIDENT'}">
+  <section class="panel" th:if="${!admin && feedbackAllowed && incident.status.name() == 'WAITING_RESIDENT'}">
     <h2>提交异常反馈</h2>
     <form class="stack" method="post" th:action="@{/resident/incidents/{id}/feedback(id=${incident.id})}">
       <input type="hidden" name="revision" th:value="${incident.revision}">

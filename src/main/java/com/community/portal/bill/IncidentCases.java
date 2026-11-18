@@ -37,7 +37,7 @@ public class IncidentCases {
       """
       SELECT c.id, c.source, c.manual_reminder_id, c.utility_account_id, u.account_number,
              COALESCE(c.manual_reminder_id, c.meal_order_id, c.pet_task_id, c.repair_order_id,
-                      c.recurring_occurrence_id) AS source_id, c.source_context,
+                      c.recurring_occurrence_id, c.utility_bill_issue_id) AS source_id, c.source_context,
              person.display_name AS related_person,
              c.category, c.detected_at, c.description, c.severity, c.status, c.handler_id,
              h.display_name AS handler, c.todo, c.result, c.revision, c.attachment_key,
@@ -299,11 +299,37 @@ public class IncidentCases {
         .id();
   }
 
+  @Transactional
+  public long openBillIssue(long billId, long issueId, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    var issue = sources.billIssue(issueId, actor, false);
+    if (issue.billId() != billId) {
+      throw notFound();
+    }
+    return createCase(
+            Source.UTILITY_BILL,
+            issueId,
+            new Registration(
+                Category.BILL_DISPUTE,
+                issue.reportedAt().atZoneSameInstant(zone).toLocalDateTime(),
+                "居民报告账单信息有误，请核对对应版本和原说明。",
+                Severity.NORMAL),
+            null,
+            actor)
+        .id();
+  }
+
+  boolean feedbackAllowed(Incident incident, Actor actor) {
+    return incident.source() != Source.UTILITY_BILL
+        || sources.billFeedbackAllowed(incident.sourceId(), actor);
+  }
+
   private Created createCase(
       Source source, long sourceId, Registration form, MultipartFile attachment, Actor actor) {
     boolean manual = source == Source.UTILITY_MANUAL;
     var reminder = manual ? reminders.adminReminder(sourceId, actor, true) : null;
     var business = manual ? null : sources.record(source, sourceId, actor, true);
+    var issue = source == Source.UTILITY_BILL ? sources.billIssue(sourceId, actor, false) : null;
     if (!manual && (form.category() == null || !source.categories().contains(form.category()))) {
       throw invalid("请选择与业务来源相符的异常类型。");
     }
@@ -337,15 +363,20 @@ public class IncidentCases {
                 """
         INSERT INTO incident_case (community_id, source, %s, utility_account_id,
           category, detected_at, description, severity, status, created_by, attachment_key,
-          attachment_type, source_context, related_account_id)
+          attachment_type, source_context, related_account_id, utility_bill_id, utility_bill_version)
         VALUES (:community, :kind, :source, :account, :category, :detected, :description,
-          :severity, 'PENDING', :actor, :attachment, :mediaType, :context, :related) RETURNING id
+          :severity, 'PENDING', :actor, :attachment, :mediaType, :context, :related, :bill, :version) RETURNING id
         """
                     .formatted(source.column))
             .param("community", actor.communityId())
             .param("kind", source.name())
             .param("source", sourceId)
-            .param("account", manual ? reminder.accountId() : null, Types.BIGINT)
+            .param(
+                "account",
+                manual ? reminder.accountId() : issue == null ? null : issue.accountId(),
+                Types.BIGINT)
+            .param("bill", issue == null ? null : issue.billId(), Types.BIGINT)
+            .param("version", issue == null ? null : issue.versionNo(), Types.INTEGER)
             .param("context", manual ? null : business.failure(), Types.VARCHAR)
             .param("related", manual ? null : business.relatedAccountId(), Types.BIGINT)
             .param("category", form.category().name())
@@ -447,6 +478,9 @@ public class IncidentCases {
       sources.lockGrants(incident.source(), incident.sourceId(), actor);
     }
     find(id, actor, false);
+    if (!feedbackAllowed(incident, actor)) {
+      throw new org.springframework.security.access.AccessDeniedException("当前账号没有此户号的反馈权限。");
+    }
     checkRevision(incident, revision);
     if (incident.status() != Status.WAITING_RESIDENT) {
       throw conflict("异常当前未在等待居民反馈，请刷新后查看最新进度。");

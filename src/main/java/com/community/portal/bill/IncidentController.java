@@ -86,6 +86,7 @@ class IncidentController {
       model.addAttribute("actions", detail.incident().status().available());
     } else {
       model.addAttribute("outcomes", Outcome.values());
+      model.addAttribute("feedbackAllowed", cases.feedbackAllowed(detail.incident(), actor));
     }
     return "incident/detail";
   }
@@ -144,6 +145,10 @@ class IncidentController {
     actor.requireRole(Role.ADMIN);
     if (source == Source.UTILITY_MANUAL) {
       return "redirect:/admin/utility-reminders/" + id;
+    }
+    if (source == Source.UTILITY_BILL) {
+      var issue = sources.billIssue(id, actor, false);
+      return "redirect:/admin/bills/" + issue.billId() + "#bill-issue-" + id;
     }
     var record = sources.record(source, id, actor, false);
     String path = "/admin/incidents/origins/" + source + "/" + id;

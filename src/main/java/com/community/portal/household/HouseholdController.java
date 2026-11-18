@@ -5,6 +5,7 @@ import com.community.portal.household.FamilyPermission.Area;
 import com.community.portal.household.FamilyPermission.ObjectKind;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,9 +17,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Controller
 public class HouseholdController {
   private final HouseholdService households;
+  private final FamilyHandoffs handoffs;
 
-  public HouseholdController(HouseholdService households) {
+  public HouseholdController(HouseholdService households, FamilyHandoffs handoffs) {
     this.households = households;
+    this.handoffs = handoffs;
   }
 
   @GetMapping("/resident/households")
@@ -89,6 +92,36 @@ public class HouseholdController {
       @ModelAttribute("currentActor") Actor actor) {
     households.revoke(id, grantId, actor);
     return detailUrl(id);
+  }
+
+  @GetMapping({"/resident/households/{home}/handoffs", "/admin/household-handoffs"})
+  String handoffList(
+      @PathVariable(required = false) Long home,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    boolean admin = actor.role() == Role.ADMIN;
+    model.addAttribute("handoffs", handoffs.list(home, actor));
+    model.addAttribute("base", handoffPath(home, actor));
+    model.addAttribute("back", admin ? "/admin" : "/resident/households/" + home);
+    model.addAttribute("admin", admin);
+    return "household/handoffs";
+  }
+
+  @PostMapping({"/resident/households/{home}/handoffs/{id}", "/admin/household-handoffs/{id}"})
+  String handleHandoff(
+      @PathVariable(required = false) Long home,
+      @PathVariable long id,
+      @RequestParam(defaultValue = "false") boolean complete,
+      @RequestParam(defaultValue = "") String result,
+      @ModelAttribute("currentActor") Actor actor) {
+    handoffs.handle(id, home, complete, result, actor);
+    return "redirect:" + handoffPath(home, actor);
+  }
+
+  private String handoffPath(Long home, Actor actor) {
+    return actor.role() == Role.ADMIN
+        ? "/admin/household-handoffs"
+        : "/resident/households/" + home + "/handoffs";
   }
 
   @GetMapping("/admin/utility-links")

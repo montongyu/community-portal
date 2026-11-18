@@ -20,9 +20,11 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class HouseholdService {
   private final JdbcClient jdbc;
+  private final FamilyHandoffs handoffs;
 
-  public HouseholdService(JdbcClient jdbc) {
+  public HouseholdService(JdbcClient jdbc, FamilyHandoffs handoffs) {
     this.jdbc = jdbc;
+    this.handoffs = handoffs;
   }
 
   public record Household(long id, long ownerAccountId, String name) {
@@ -336,6 +338,7 @@ public class HouseholdService {
         == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到生效的授权。");
     }
+    handoffs.recordRevocation(householdId, grantId);
   }
 
   public List<Household> adminList(Actor actor) {
@@ -405,7 +408,7 @@ public class HouseholdService {
         SELECT id, owner_account_id, name FROM household
         WHERE id = :household AND community_id = :community
         """
-                + (lock ? " FOR UPDATE" : ""))
+                + (lock ? " FOR NO KEY UPDATE" : ""))
         .param("household", householdId)
         .param("community", actor.communityId())
         .query(Household.class)

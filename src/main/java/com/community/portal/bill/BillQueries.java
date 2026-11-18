@@ -252,8 +252,9 @@ class BillQueries {
   List<Issue> issues(long id) {
     return jdbc.sql(
             """
-            SELECT i.version_no, i.note, a.display_name AS reporter, i.reported_at
+            SELECT i.id, i.version_no, i.note, a.display_name AS reporter, i.reported_at, c.id AS incident_id
             FROM utility_bill_issue i JOIN portal_account a ON a.id = i.reported_by
+            LEFT JOIN incident_case c ON c.utility_bill_issue_id = i.id
             WHERE i.bill_id = :id ORDER BY i.id DESC
             """)
         .param("id", id)

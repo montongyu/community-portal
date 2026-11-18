@@ -105,7 +105,7 @@
   <section class="panel">
     <h2>账单时间线</h2>
     <th:block th:each="entry : ${detail.history}">
-      <details th:open="${entry.version.versionNo == bill.versionNo}">
+      <details th:open="${entry.version.versionNo == bill.versionNo || entry.version.versionNo == sourceVersion}">
         <summary th:text="|第 ${entry.version.versionNo} 版 · ${entry.version.correctionReason == null ? '首次录入' : '社区更正'} · ¥${entry.version.amountDue}|"></summary>
         <span class="status" th:if="${entry.version.sample}">样例</span>
         <dl class="details">
@@ -140,9 +140,17 @@
         <th:block th:unless="${entry.issues.empty}">
           <h3>账单信息有误反馈</h3>
           <ul class="record-list">
-            <li th:each="issue : ${entry.issues}">
+            <li th:each="issue : ${entry.issues}" th:id="|bill-issue-${issue.id}|">
+              <strong th:text="|信息反馈 #${issue.id} · 账单第 ${issue.versionNo} 版|"></strong>
               <p th:text="${issue.note}"></p>
               <p class="secondary" th:text="|${issue.reporter} · ${#temporals.format(issue.reportedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+              <form method="post" th:if="${currentActor.role.name() == 'ADMIN' && issue.incidentId == null}"
+                    th:action="@{/admin/bills/{id}/issues/{issue}/incident(id=${bill.id},issue=${issue.id})}">
+                <button class="quiet" type="submit">将反馈转入异常中心</button>
+              </form>
+              <a th:if="${issue.incidentId != null}" class="button quiet"
+                 th:href="@{${(currentActor.role.name() == 'ADMIN' ? '/admin' : '/resident') + '/incidents/' + issue.incidentId}}"
+                 th:text="|查看处理 #${issue.incidentId}|"></a>
             </li>
           </ul>
         </th:block>

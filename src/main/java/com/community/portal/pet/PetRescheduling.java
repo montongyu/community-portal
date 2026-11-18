@@ -93,7 +93,7 @@ class PetRescheduling {
         history,
         eligible && pending == null,
         eligible && pending != null && pending.proposerRole() != actor.role(),
-        eligible && pending != null && pending.proposerId() == actor.accountId());
+        eligible && pending != null && canWithdraw(id, pending, actor));
   }
 
   @Transactional
@@ -146,7 +146,7 @@ class PetRescheduling {
       throw PetCare.conflict("此提案已处理。");
     }
     if (decision == Decision.WITHDRAWN
-        ? change.proposerId() != actor.accountId()
+        ? !canWithdraw(id, change, actor)
         : change.proposerRole() == actor.role()) {
       throw new AccessDeniedException("须由提案的另一方确认或拒绝。");
     }
@@ -155,7 +155,7 @@ class PetRescheduling {
       var agreement = editable(task);
       if (agreement.version() != change.versionNo()
           || !Objects.equals(task.selectedId(), change.applicationId())
-          || !stillAuthorized(change, task, actor)) {
+          || !stillAuthorized(change, task.id(), actor, true)) {
         throw PetCare.conflict("原参与者、确认权限或约定已变化，请重新提出。");
       }
       var worker = pets.application(task, task.selectedId());
@@ -213,9 +213,28 @@ class PetRescheduling {
         .list();
   }
 
-  private boolean stillAuthorized(Change change, PetCare.Task task, Actor actor) {
-    if (change.proposerRole() == Role.RESIDENT) {
-      lockResidentGrants(task.id(), change.proposerId());
+  private boolean canWithdraw(long task, Change change, Actor actor) {
+    if (change.proposerId() == actor.accountId()) {
+      return true;
+    }
+    return actor.role() == Role.RESIDENT
+        && change.proposerRole() == Role.RESIDENT
+        && jdbc.sql(
+                """
+          SELECT EXISTS (SELECT 1 FROM pet_task t JOIN household h ON h.id = t.household_id
+            WHERE t.id = :task AND h.community_id = :community AND h.owner_account_id = :actor)
+          """)
+            .param("task", task)
+            .param("community", actor.communityId())
+            .param("actor", actor.accountId())
+            .query(Boolean.class)
+            .single()
+        && !stillAuthorized(change, task, actor, false);
+  }
+
+  private boolean stillAuthorized(Change change, long task, Actor actor, boolean lock) {
+    if (lock && change.proposerRole() == Role.RESIDENT) {
+      lockResidentGrants(task, change.proposerId());
     }
     return jdbc.sql(
             """
@@ -227,7 +246,7 @@ class PetRescheduling {
                 AND g.grantee_account_id = a.id AND g.area = 'PET_CARE' AND g.action = 'RESCHEDULE'
                 AND g.revoked_at IS NULL)))
         """)
-        .param("task", task.id())
+        .param("task", task)
         .param("proposer", change.proposerId())
         .param("community", actor.communityId())
         .param("role", change.proposerRole().name())

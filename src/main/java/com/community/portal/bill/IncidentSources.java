@@ -32,6 +32,14 @@ class IncidentSources {
       String failure,
       Long relatedAccountId) {}
 
+  record BillIssue(
+      long id,
+      long billId,
+      int versionNo,
+      long accountId,
+      String note,
+      java.time.OffsetDateTime reportedAt) {}
+
   record Origin(
       Source source,
       long sourceId,
@@ -39,28 +47,37 @@ class IncidentSources {
       Long planId,
       LocalDate originalDate,
       String failure,
-      String url) {}
+      String url,
+      Long billId,
+      Integer billVersion) {}
 
   private final JdbcClient jdbc;
   private final MealOrders meals;
   private final PetCare pets;
   private final RepairService repairs;
   private final RecurringPlans plans;
+  private final BillQueries bills;
 
   IncidentSources(
       JdbcClient jdbc,
       MealOrders meals,
       PetCare pets,
       RepairService repairs,
-      RecurringPlans plans) {
+      RecurringPlans plans,
+      BillQueries bills) {
     this.jdbc = jdbc;
     this.meals = meals;
     this.pets = pets;
     this.repairs = repairs;
     this.plans = plans;
+    this.bills = bills;
   }
 
   BusinessRecord record(Source source, long id, Actor actor, boolean lock) {
+    if (source == Source.UTILITY_BILL) {
+      var issue = billIssue(id, actor, lock);
+      return new BusinessRecord(issue.id(), "已登记信息反馈", null, null, null, null, null, null);
+    }
     String query =
         switch (source) {
           case MEAL ->
@@ -90,7 +107,7 @@ class IncidentSources {
           FROM recurring_occurrence b JOIN recurring_plan p ON p.id = b.plan_id
           WHERE p.community_id = :community AND b.id = :id
           """;
-          case UTILITY_MANUAL ->
+          case UTILITY_MANUAL, UTILITY_BILL ->
               throw new IllegalArgumentException("Use the manual reminder source");
         };
     return jdbc.sql(query + (lock ? " FOR UPDATE OF b" : ""))
@@ -105,6 +122,10 @@ class IncidentSources {
     try {
       return switch (source) {
         case MEAL -> meals.visible(id, actor);
+        case UTILITY_BILL -> {
+          bills.current(billIssue(id, actor, false).billId(), actor);
+          yield true;
+        }
         case PET -> pets.residentCanView(id, actor);
         case REPAIR -> {
           repairs.requireVisible(id, actor);
@@ -142,7 +163,39 @@ class IncidentSources {
     }
   }
 
+  BillIssue billIssue(long id, Actor actor, boolean lock) {
+    return jdbc.sql(
+            """
+        SELECT i.id,i.bill_id,i.version_no,b.utility_account_id AS account_id,i.note,i.reported_at
+        FROM utility_bill_issue i JOIN utility_bill b ON b.id = i.bill_id
+        JOIN utility_account u ON u.id = b.utility_account_id
+        WHERE u.community_id = :community AND i.id = :id
+        """
+                + (lock ? " FOR UPDATE OF i" : ""))
+        .param("id", id)
+        .param("community", actor.communityId())
+        .query(BillIssue.class)
+        .optional()
+        .orElseThrow(IncidentCases::notFound);
+  }
+
+  boolean billFeedbackAllowed(long issueId, Actor actor) {
+    return bills.canFeedback(billIssue(issueId, actor, false).billId(), actor);
+  }
+
   void lockGrants(Source source, long id, Actor actor) {
+    if (source == Source.UTILITY_BILL) {
+      jdbc.sql(
+              """
+          SELECT g.id FROM family_grant g WHERE g.utility_account_id = :utility
+            AND g.grantee_account_id = :actor AND g.area = 'UTILITY' AND g.revoked_at IS NULL FOR SHARE
+          """)
+          .param("utility", billIssue(id, actor, false).accountId())
+          .param("actor", actor.accountId())
+          .query(Long.class)
+          .list();
+      return;
+    }
     Long item = record(source, id, actor, false).itemId();
     if (item != null) {
       jdbc.sql(
@@ -171,7 +224,7 @@ class IncidentSources {
     return switch (source) {
       case MEAL -> true;
       case RECURRING -> "FAILED".equals(record.status());
-      case PET, REPAIR -> true;
+      case PET, REPAIR, UTILITY_BILL -> true;
       case UTILITY_MANUAL -> false;
     };
   }
@@ -207,6 +260,25 @@ class IncidentSources {
 
   Origin origin(Source source, BusinessRecord record, Actor actor) {
     long id = record.id();
+    if (source == Source.UTILITY_BILL) {
+      var issue = billIssue(id, actor, false);
+      return new Origin(
+          source,
+          id,
+          record.status(),
+          null,
+          null,
+          null,
+          (actor.role() == Role.ADMIN ? "/admin" : "/resident")
+              + "/bills/"
+              + issue.billId()
+              + "?sourceVersion="
+              + issue.versionNo()
+              + "#bill-issue-"
+              + id,
+          issue.billId(),
+          issue.versionNo());
+    }
     String status =
         switch (source) {
           case MEAL ->
@@ -214,8 +286,8 @@ class IncidentSources {
           case PET -> PetTypes.State.valueOf(record.status()).label;
           case REPAIR -> RepairStatus.valueOf(record.status()).label;
           case RECURRING -> PlanTypes.State.valueOf(record.status()).label;
-          case UTILITY_MANUAL ->
-              throw new IllegalArgumentException("Use the manual reminder source");
+          case UTILITY_MANUAL, UTILITY_BILL ->
+              throw new IllegalArgumentException("Use the utility source");
         };
     String url =
         actor.role() == Role.ADMIN
@@ -228,11 +300,19 @@ class IncidentSources {
               case REPAIR -> "/resident/repairs/" + id;
               case RECURRING ->
                   "/resident/plans/" + record.planId() + "#occurrence-" + record.originalDate();
-              case UTILITY_MANUAL ->
-                  throw new IllegalArgumentException("Use the manual reminder source");
+              case UTILITY_MANUAL, UTILITY_BILL ->
+                  throw new IllegalArgumentException("Use the utility source");
             };
     return new Origin(
-        source, id, status, record.planId(), record.originalDate(), record.failure(), url);
+        source,
+        id,
+        status,
+        record.planId(),
+        record.originalDate(),
+        record.failure(),
+        url,
+        null,
+        null);
   }
 
   private static ResponseStatusException conflict(String reason) {

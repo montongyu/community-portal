@@ -35,6 +35,7 @@ class BillController {
   private final ImageStorage photos;
   private final ZoneId zone;
   private final BillReminders reminders;
+  private final IncidentCases incidents;
   private final boolean reminderDemo;
 
   BillController(
@@ -43,12 +44,14 @@ class BillController {
       ImageStorage photos,
       ZoneId zone,
       BillReminders reminders,
+      IncidentCases incidents,
       @Value("${app.demo.enabled:false}") boolean reminderDemo) {
     this.bills = bills;
     this.queries = queries;
     this.photos = photos;
     this.zone = zone;
     this.reminders = reminders;
+    this.incidents = incidents;
     this.reminderDemo = reminderDemo;
   }
 
@@ -76,8 +79,13 @@ class BillController {
   }
 
   @GetMapping({"/resident/bills/{id}", "/admin/bills/{id}"})
-  String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+  String detail(
+      @PathVariable long id,
+      @RequestParam(required = false) Integer sourceVersion,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     model.addAttribute("detail", bills.detail(id, actor));
+    model.addAttribute("sourceVersion", sourceVersion);
     model.addAttribute("billBase", base(actor));
     model.addAttribute("today", LocalDate.now(zone));
     model.addAttribute("reminderDemo", reminderDemo && actor.role() == Role.ADMIN);
@@ -112,6 +120,14 @@ class BillController {
       @ModelAttribute("currentActor") Actor actor) {
     bills.reportIssue(id, version, note, actor);
     return redirect(id, actor);
+  }
+
+  @PostMapping("/admin/bills/{id}/issues/{issue}/incident")
+  String openIssue(
+      @PathVariable long id,
+      @PathVariable long issue,
+      @ModelAttribute("currentActor") Actor actor) {
+    return "redirect:/admin/incidents/" + incidents.openBillIssue(id, issue, actor);
   }
 
   @PostMapping("/admin/bills/{id}/review")

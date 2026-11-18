@@ -119,7 +119,13 @@ final class BillTypes {
     }
   }
 
-  public record Issue(int versionNo, String note, String reporter, OffsetDateTime reportedAt) {}
+  public record Issue(
+      long id,
+      int versionNo,
+      String note,
+      String reporter,
+      OffsetDateTime reportedAt,
+      Long incidentId) {}
 
   public record History(Version version, List<Feedback> feedback, List<Issue> issues) {}
 

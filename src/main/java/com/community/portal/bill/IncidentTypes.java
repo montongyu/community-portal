@@ -11,6 +11,7 @@ public final class IncidentTypes {
 
   public enum Source {
     UTILITY_MANUAL("水电人工提醒", "manual_reminder_id"),
+    UTILITY_BILL("账单信息反馈", "utility_bill_issue_id"),
     MEAL("助餐订单", "meal_order_id"),
     PET("宠物照护", "pet_task_id"),
     REPAIR("报修与便民", "repair_order_id"),
@@ -29,6 +30,7 @@ public final class IncidentTypes {
       return switch (this) {
         case UTILITY_MANUAL ->
             List.of(Category.OUTAGE_CHECK, Category.DISPUTE, Category.ASSISTANCE, Category.OTHER);
+        case UTILITY_BILL -> List.of(Category.BILL_DISPUTE);
         case MEAL ->
             List.of(
                 Category.NO_RECIPIENT,
@@ -52,6 +54,7 @@ public final class IncidentTypes {
   public enum Category {
     OUTAGE_CHECK("停电待核实"),
     DISPUTE("信息争议"),
+    BILL_DISPUTE("账单信息争议"),
     ASSISTANCE("需要协助"),
     OTHER("其他异常"),
     NO_RECIPIENT("无人接收"),
