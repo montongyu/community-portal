@@ -33,13 +33,19 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 class IncidentController {
   private final IncidentCases cases;
+  private final IncidentSources sources;
   private final ManualUtilityReminders reminders;
   private final ImageStorage images;
   private final ZoneId zone;
 
   IncidentController(
-      IncidentCases cases, ManualUtilityReminders reminders, ImageStorage images, ZoneId zone) {
+      IncidentCases cases,
+      IncidentSources sources,
+      ManualUtilityReminders reminders,
+      ImageStorage images,
+      ZoneId zone) {
     this.cases = cases;
+    this.sources = sources;
     this.reminders = reminders;
     this.images = images;
     this.zone = zone;
@@ -54,6 +60,11 @@ class IncidentController {
     model.addAttribute("incidents", cases.list(filter, actor));
     if (admin) {
       model.addAttribute("sources", Source.values());
+      model.addAttribute(
+          "businessSources",
+          java.util.Arrays.stream(Source.values())
+              .filter(source -> source != Source.UTILITY_MANUAL)
+              .toList());
       model.addAttribute("severities", Severity.values());
       model.addAttribute("handlers", cases.historicalHandlers(actor));
       model.addAttribute("statuses", Status.values());
@@ -69,6 +80,7 @@ class IncidentController {
     model.addAttribute("base", base(actor));
     model.addAttribute("incident", detail.incident());
     model.addAttribute("events", detail.events());
+    model.addAttribute("origin", detail.origin());
     if (admin) {
       model.addAttribute("handlers", reminders.handlers(actor));
       model.addAttribute("actions", detail.incident().status().available());
@@ -87,14 +99,16 @@ class IncidentController {
     }
     cases.requireTransferable(reminder);
     model.addAttribute("reminder", reminder);
-    model.addAttribute("categories", Category.values());
-    model.addAttribute("severities", Severity.values());
-    model.addAttribute(
-        "defaultCategory",
+    registration(
+        model,
+        Source.UTILITY_MANUAL,
+        id,
+        "/admin/utility-reminders/" + id,
+        "/admin/utility-reminders/" + id + "/incident",
         reminder.category() == ManualUtilityReminders.Category.OUTAGE_CHECK
             ? Category.OUTAGE_CHECK
             : Category.ASSISTANCE);
-    model.addAttribute("now", LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES));
+    model.addAttribute("transferable", true);
     return "incident/new";
   }
 
@@ -105,7 +119,72 @@ class IncidentController {
       @RequestParam(required = false) MultipartFile attachment,
       @ModelAttribute("currentActor") Actor actor,
       RedirectAttributes redirect) {
-    var created = cases.create(id, form, attachment, actor);
+    return created(
+        cases.create(Source.UTILITY_MANUAL, id, form, attachment, actor), actor, redirect);
+  }
+
+  @GetMapping("/admin/incidents/origins")
+  String lookup(
+      @RequestParam Source source,
+      @RequestParam long sourceId,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return "redirect:"
+        + (source == Source.UTILITY_MANUAL
+            ? "/admin/utility-reminders/" + sourceId
+            : "/admin/incidents/origins/" + source + "/" + sourceId);
+  }
+
+  @GetMapping("/admin/incidents/origins/{source}/{id}")
+  String business(
+      @PathVariable Source source,
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    actor.requireRole(Role.ADMIN);
+    if (source == Source.UTILITY_MANUAL) {
+      return "redirect:/admin/utility-reminders/" + id;
+    }
+    var record = sources.record(source, id, actor, false);
+    String path = "/admin/incidents/origins/" + source + "/" + id;
+    registration(
+        model,
+        source,
+        id,
+        source == Source.REPAIR ? "/admin/repairs/" + id : "/admin/incidents",
+        path,
+        source.categories().getFirst());
+    model.addAttribute("origin", sources.origin(source, record, actor));
+    model.addAttribute("references", cases.references(source.name(), id, actor));
+    model.addAttribute("transferable", sources.transferable(source, record));
+    model.addAttribute("blockedReason", sources.blockedReason(source));
+    return "incident/new";
+  }
+
+  @PostMapping("/admin/incidents/origins/{source}/{id}")
+  String createBusiness(
+      @PathVariable Source source,
+      @PathVariable long id,
+      Registration form,
+      @RequestParam(required = false) MultipartFile attachment,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    return created(cases.create(source, id, form, attachment, actor), actor, redirect);
+  }
+
+  private void registration(
+      Model model, Source source, long id, String returnUrl, String formUrl, Category category) {
+    model.addAttribute("source", source);
+    model.addAttribute("sourceId", id);
+    model.addAttribute("returnUrl", returnUrl);
+    model.addAttribute("formUrl", formUrl);
+    model.addAttribute("categories", source.categories());
+    model.addAttribute("severities", Severity.values());
+    model.addAttribute("defaultCategory", category);
+    model.addAttribute("now", LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES));
+  }
+
+  private String created(IncidentCases.Created created, Actor actor, RedirectAttributes redirect) {
     redirect.addFlashAttribute(
         "notice", (created.existing() ? "已关联异常 #" : "已登记异常 #") + created.id());
     return redirect(created.id(), actor);

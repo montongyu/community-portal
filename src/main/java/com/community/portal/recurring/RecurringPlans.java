@@ -51,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class RecurringPlans {
+public class RecurringPlans {
   private final PlanRepository repository;
   private final MealCheckout meals;
   private final PetCare pets;
@@ -135,6 +135,10 @@ class RecurringPlans {
         repository.can(plan.itemId(), Action.CREATE_SERVICE, actor, false),
         repository.can(plan.itemId(), Action.RESCHEDULE, actor, false),
         repository.can(plan.itemId(), Action.CANCEL, actor, false));
+  }
+
+  public void requireVisible(long id, Actor actor) {
+    repository.plan(id, actor, false);
   }
 
   public record Impact(

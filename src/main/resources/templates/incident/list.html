@@ -3,6 +3,18 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{${admin ? '/admin' : '/resident'}}">返回工作台</a></p>
   <h1 th:text="${admin ? '异常中心' : '异常查询'}"></h1>
+  <section th:if="${admin}" class="panel">
+    <h2>按编号查找原业务</h2>
+    <form class="stack" method="get" th:action="@{/admin/incidents/origins}">
+      <div class="form-grid">
+        <label>业务来源<select name="source" required>
+          <option th:each="entry : ${businessSources}" th:value="${entry}" th:text="${entry.label}"></option>
+        </select></label>
+        <label>原记录编号<input type="number" name="sourceId" min="1" required></label>
+      </div>
+      <button class="quiet" type="submit">查找原记录</button>
+    </form>
+  </section>
   <section class="panel">
     <form th:if="${admin}" class="stack" method="get" th:action="@{/admin/incidents}">
       <div class="form-grid">
@@ -28,7 +40,7 @@
       <li th:each="entry : ${incidents}">
         <a th:href="@{${base + '/' + entry.id}}" th:text="|#${entry.id} · ${entry.category.label}|"></a>
         <span class="status" th:text="${entry.status.label}"></span>
-        <p th:text="|${entry.source.label} #${entry.manualReminderId} · ${entry.accountNumber} · ${entry.severity.label}|"></p>
+        <p th:text="|${entry.source.label} #${entry.sourceId} · ${entry.severity.label}|"></p>
         <p class="secondary" th:text="|发现 ${#temporals.format(entry.detectedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · 负责人 ${entry.handler == null ? '待分派' : entry.handler}|"></p>
       </li>
     </ul>

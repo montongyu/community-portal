@@ -8,13 +8,29 @@
     <p><span class="status" th:text="${incident.status.label}"></span></p>
     <dl class="details">
       <dt>来源</dt>
-      <dd>
+      <dd th:if="${origin == null}">
         <a th:if="${admin}" th:href="@{/admin/utility-reminders/{id}(id=${incident.manualReminderId})}"
            th:text="|人工提醒 #${incident.manualReminderId}|"></a>
         <a th:unless="${admin}" th:href="@{/resident/messages/{id}(id=${incident.messageId})}"
            th:text="|人工提醒 #${incident.manualReminderId}|"></a>
       </dd>
-      <dt>受影响户号</dt><dd th:text="${incident.accountNumber}"></dd>
+      <dd th:if="${origin != null}">
+        <a th:href="@{${origin.url}}" th:text="|${origin.source.label} #${origin.sourceId}|"></a>
+      </dd>
+      <th:block th:if="${origin == null}">
+        <dt>受影响户号</dt><dd th:text="${incident.accountNumber}"></dd>
+      </th:block>
+      <th:block th:if="${origin != null}">
+        <dt>原记录状态</dt><dd th:text="${origin.status}"></dd>
+        <th:block th:if="${origin.planId != null}">
+          <dt>关联计划</dt><dd th:text="|计划 #${origin.planId}|"></dd>
+          <dt>原定日期</dt><dd th:text="${origin.originalDate}"></dd>
+          <dt>登记时失败原因</dt><dd th:text="${incident.sourceContext}"></dd>
+        </th:block>
+        <th:block th:if="${admin && incident.relatedPerson != null}">
+          <dt>登记时照护者</dt><dd th:text="${incident.relatedPerson}"></dd>
+        </th:block>
+      </th:block>
       <dt>发现时间</dt><dd th:text="${#temporals.format(incident.detectedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}"></dd>
       <dt>严重程度</dt><dd th:text="${incident.severity.label}"></dd>
       <dt>问题描述</dt><dd th:text="${incident.description}"></dd>

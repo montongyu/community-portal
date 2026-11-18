@@ -19,7 +19,9 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -29,32 +31,39 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class IncidentCases {
+public class IncidentCases {
   private static final String CASES =
       """
       SELECT c.id, c.source, c.manual_reminder_id, c.utility_account_id, u.account_number,
+             COALESCE(c.manual_reminder_id, c.meal_order_id, c.pet_task_id, c.repair_order_id,
+                      c.recurring_occurrence_id) AS source_id, c.source_context,
+             person.display_name AS related_person,
              c.category, c.detected_at, c.description, c.severity, c.status, c.handler_id,
              h.display_name AS handler, c.todo, c.result, c.revision, c.attachment_key,
              c.attachment_type, origin.id AS message_id, c.created_at, a.display_name AS creator
-      FROM incident_case c JOIN utility_account u ON u.id = c.utility_account_id
+      FROM incident_case c LEFT JOIN utility_account u ON u.id = c.utility_account_id
       JOIN portal_account a ON a.id = c.created_by
       LEFT JOIN portal_account h ON h.id = c.handler_id
+      LEFT JOIN portal_account person ON person.id = c.related_account_id
       LEFT JOIN portal_message origin ON origin.manual_reminder_id = c.manual_reminder_id
         AND origin.recipient_id = :actor
       """;
   private static final String SCOPE =
       """
-      WHERE c.community_id = :community AND u.community_id = c.community_id
-        AND (:admin OR (origin.id IS NOT NULL AND %s))
+      WHERE c.community_id = :community AND (c.source <> 'UTILITY_MANUAL'
+        OR (u.community_id = c.community_id AND (:admin OR (origin.id IS NOT NULL AND %s))))
       """
           .formatted(BillQueries.residentScope(":actor", "'RECEIVE_BILL'"));
 
   record Incident(
       long id,
       Source source,
-      long manualReminderId,
-      long utilityAccountId,
+      Long manualReminderId,
+      Long utilityAccountId,
       String accountNumber,
+      long sourceId,
+      String sourceContext,
+      String relatedPerson,
       Category category,
       OffsetDateTime detectedAt,
       String description,
@@ -83,19 +92,27 @@ class IncidentCases {
       String internalNote,
       Outcome feedbackOutcome) {}
 
-  record Detail(Incident incident, List<Event> events) {}
+  record Detail(Incident incident, List<Event> events, IncidentSources.Origin origin) {}
+
+  public record Reference(long id, Category category) {}
 
   record Created(long id, boolean existing) {}
 
   private final JdbcClient jdbc;
   private final ManualUtilityReminders reminders;
+  private final IncidentSources sources;
   private final ImageStorage images;
   private final ZoneId zone;
 
   IncidentCases(
-      JdbcClient jdbc, ManualUtilityReminders reminders, ImageStorage images, ZoneId zone) {
+      JdbcClient jdbc,
+      ManualUtilityReminders reminders,
+      IncidentSources sources,
+      ImageStorage images,
+      ZoneId zone) {
     this.jdbc = jdbc;
     this.reminders = reminders;
+    this.sources = sources;
     this.images = images;
     this.zone = zone;
   }
@@ -111,6 +128,46 @@ class IncidentCases {
         .query(Long.class)
         .optional()
         .orElse(null);
+  }
+
+  public List<Reference> references(String kind, long sourceId, Actor actor) {
+    Source source = Source.valueOf(kind);
+    if (actor.role() != Role.ADMIN
+        && (actor.role() != Role.RESIDENT || !sources.visible(source, sourceId, actor))) {
+      return List.of();
+    }
+    return jdbc.sql(
+            "SELECT id, category FROM incident_case WHERE community_id = :community AND "
+                + source.column
+                + " = :source ORDER BY id")
+        .param("community", actor.communityId())
+        .param("source", sourceId)
+        .query(Reference.class)
+        .list();
+  }
+
+  public Map<Long, List<Reference>> planReferences(long planId, Actor actor) {
+    if (!sources.visiblePlan(planId, actor)) {
+      return Map.of();
+    }
+    record OccurrenceReference(long occurrenceId, long id, Category category) {}
+    return jdbc
+        .sql(
+            """
+        SELECT o.id AS occurrence_id, c.id, c.category FROM recurring_occurrence o
+        JOIN incident_case c ON c.recurring_occurrence_id = o.id
+        WHERE o.plan_id = :plan AND c.community_id = :community ORDER BY c.id
+        """)
+        .param("plan", planId)
+        .param("community", actor.communityId())
+        .query(OccurrenceReference.class)
+        .list()
+        .stream()
+        .collect(
+            Collectors.groupingBy(
+                OccurrenceReference::occurrenceId,
+                Collectors.mapping(
+                    row -> new Reference(row.id(), row.category()), Collectors.toList())));
   }
 
   List<Incident> list(Filter filter, Actor actor) {
@@ -142,7 +199,10 @@ class IncidentCases {
         .param("handler", filter.handlerId(), Types.BIGINT)
         .param("status", name(filter.status()), Types.VARCHAR)
         .query(Incident.class)
-        .list();
+        .list()
+        .stream()
+        .filter(entry -> canView(entry, actor))
+        .toList();
   }
 
   List<ManualUtilityReminders.Person> historicalHandlers(Actor actor) {
@@ -183,33 +243,67 @@ class IncidentCases {
             .param("actor", actor.accountId())
             .query(Event.class)
             .list();
-    return new Detail(incident, events);
+    var origin =
+        incident.source() == Source.UTILITY_MANUAL
+            ? null
+            : sources.origin(
+                incident.source(),
+                sources.record(incident.source(), incident.sourceId(), actor, false),
+                actor);
+    return new Detail(incident, events, origin);
   }
 
   @Transactional
-  public Created create(long reminderId, Registration form, MultipartFile attachment, Actor actor) {
-    var source = reminders.adminReminder(reminderId, actor, true);
-    Long existing = linked(reminderId, actor);
+  public Created create(
+      Source source, long sourceId, Registration form, MultipartFile attachment, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    boolean manual = source == Source.UTILITY_MANUAL;
+    var reminder = manual ? reminders.adminReminder(sourceId, actor, true) : null;
+    var business = manual ? null : sources.record(source, sourceId, actor, true);
+    if (!manual && (form.category() == null || !source.categories().contains(form.category()))) {
+      throw invalid("请选择与业务来源相符的异常类型。");
+    }
+    Long existing =
+        manual
+            ? linked(sourceId, actor)
+            : references(source.name(), sourceId, actor).stream()
+                .filter(entry -> entry.category() == form.category())
+                .map(Reference::id)
+                .findFirst()
+                .orElse(null);
     if (existing != null) {
       return new Created(existing, true);
     }
-    requireTransferable(source);
     if (form.category() == null || form.severity() == null || form.detectedAt() == null) {
       throw invalid("请填写异常类型、发现时间和严重程度。");
+    }
+    if (manual) {
+      requireTransferable(reminder);
+      if (!source.categories().contains(form.category())) {
+        throw invalid("请选择与人工提醒相符的异常类型。");
+      }
+    } else {
+      sources.requireTransferable(source, business);
+      sources.requireCategory(source, business, form.category());
     }
     String description = FormText.required(form.description(), "异常描述", 1000);
     StoredPhoto photo = attachment == null || attachment.isEmpty() ? null : images.save(attachment);
     long id =
         jdbc.sql(
                 """
-        INSERT INTO incident_case (community_id, source, manual_reminder_id, utility_account_id,
-          category, detected_at, description, severity, status, created_by, attachment_key, attachment_type)
-        VALUES (:community, 'UTILITY_MANUAL', :source, :account, :category, :detected, :description,
-          :severity, 'PENDING', :actor, :attachment, :mediaType) RETURNING id
-        """)
+        INSERT INTO incident_case (community_id, source, %s, utility_account_id,
+          category, detected_at, description, severity, status, created_by, attachment_key,
+          attachment_type, source_context, related_account_id)
+        VALUES (:community, :kind, :source, :account, :category, :detected, :description,
+          :severity, 'PENDING', :actor, :attachment, :mediaType, :context, :related) RETURNING id
+        """
+                    .formatted(source.column))
             .param("community", actor.communityId())
-            .param("source", reminderId)
-            .param("account", source.accountId())
+            .param("kind", source.name())
+            .param("source", sourceId)
+            .param("account", manual ? reminder.accountId() : null, Types.BIGINT)
+            .param("context", manual ? null : business.failure(), Types.VARCHAR)
+            .param("related", manual ? null : business.relatedAccountId(), Types.BIGINT)
             .param("category", form.category().name())
             .param("detected", form.detectedAt().atZone(zone).toOffsetDateTime())
             .param("description", description)
@@ -300,10 +394,14 @@ class IncidentCases {
     actor.requireRole(Role.RESIDENT);
     var incident = find(id, actor, true);
     // This lock serializes feedback with revocation of the utility account's receive grant.
-    jdbc.sql("SELECT id FROM utility_account WHERE id = :id FOR SHARE")
-        .param("id", incident.utilityAccountId())
-        .query(Long.class)
-        .single();
+    if (incident.source() == Source.UTILITY_MANUAL) {
+      jdbc.sql("SELECT id FROM utility_account WHERE id = :id FOR SHARE")
+          .param("id", incident.utilityAccountId())
+          .query(Long.class)
+          .single();
+    } else {
+      sources.lockGrants(incident.source(), incident.sourceId(), actor);
+    }
     find(id, actor, false);
     checkRevision(incident, revision);
     if (incident.status() != Status.WAITING_RESIDENT) {
@@ -339,7 +437,14 @@ class IncidentCases {
         .param("id", id)
         .query(Incident.class)
         .optional()
+        .filter(entry -> canView(entry, actor))
         .orElseThrow(IncidentCases::notFound);
+  }
+
+  private boolean canView(Incident incident, Actor actor) {
+    return actor.role() == Role.ADMIN
+        || incident.source() == Source.UTILITY_MANUAL
+        || sources.visible(incident.source(), incident.sourceId(), actor);
   }
 
   private boolean eligibleHandler(long account, Actor actor) {
@@ -437,7 +542,7 @@ class IncidentCases {
     return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
   }
 
-  private static ResponseStatusException notFound() {
+  static ResponseStatusException notFound() {
     return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到可访问的异常或附件。");
   }
 }

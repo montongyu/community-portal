@@ -5,6 +5,12 @@
   <p><a class="button quiet back-link" th:href="@{${repairBase}}">返回工单列表</a></p>
   <div class="page-heading">
     <h1 th:text="|工单 #${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
+    <div class="action-row" th:if="${currentActor.role.name() == 'ADMIN'}">
+      <a class="button quiet" th:href="@{/admin/incidents/origins/REPAIR/{id}(id=${order.id})}">转入异常中心</a>
+    </div>
+    <th:block th:if="${currentActor.role.name() == 'ADMIN' || currentActor.role.name() == 'RESIDENT'}">
+      <th:block th:replace="~{incident/source-links :: links(${@incidentCases.references('REPAIR', order.id, currentActor)}, ${currentActor.role.path + '/incidents'})}"></th:block>
+    </th:block>
     <span class="status" th:text="${order.status.label}"></span>
     <span class="secondary" th:text="|第 ${order.roundNo} 轮|"></span>
   </div>

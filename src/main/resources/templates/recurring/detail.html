@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期计划详情', ~{::main})}">
-<main th:with="plan=${detail.plan}, current=${detail.versions[0]}">
+<main th:with="plan=${detail.plan}, current=${detail.versions[0]}, exceptionLinks=${@incidentCases.planReferences(plan.id, currentActor)}">
   <p><a class="button quiet back-link" th:href="@{/resident/plans}">返回周期计划</a> · <a th:href="@{/resident/calendar}">家庭日历</a></p>
   <h1 th:text="|计划 #${plan.id} · ${plan.kind.label} · ${plan.name}|"></h1>
   <section class="panel">
@@ -38,6 +38,11 @@
         <p th:if="${o?.agreedStart != null}"
            th:text="|双方约定到访 ${#temporals.format(o.agreedStart.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}–${#temporals.format(o.agreedEnd.atZoneSameInstant(@portalZone), 'HH:mm')}|"></p>
         <p th:if="${o?.failure != null}" class="notice" th:text="${o.failure}"></p>
+        <p th:if="${o != null && (o.failure != null || exceptionLinks.containsKey(o.id))}"
+           class="secondary" th:text="|发生记录 #${o.id}|"></p>
+        <th:block th:if="${o != null && exceptionLinks.containsKey(o.id)}">
+          <th:block th:replace="~{incident/source-links :: links(${exceptionLinks.get(o.id)}, '/resident/incidents')}"></th:block>
+        </th:block>
         <p th:if="${!day.eligible && o != null && !o.linked() && !o.closed()}">这个日期已从后续规则移除。</p>
         <p th:if="${day.pending != null}" th:text="|${day.pending.kind.label}待对方确认，当前安排按原时段保留。|"></p>
         <form th:if="${detail.canCreate && day.eligible && o != null && o.state.name() == 'FAILED'

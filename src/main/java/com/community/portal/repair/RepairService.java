@@ -502,6 +502,10 @@ public class RepairService implements CalendarSource {
     return order;
   }
 
+  public void requireVisible(long id, Actor actor) {
+    visibleOrder(id, actor, false);
+  }
+
   private Facility facility(long id, Actor actor) {
     return jdbc.sql(
             """

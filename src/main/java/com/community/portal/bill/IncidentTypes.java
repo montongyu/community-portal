@@ -6,16 +6,35 @@ import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
 
-final class IncidentTypes {
+public final class IncidentTypes {
   private IncidentTypes() {}
 
   public enum Source {
-    UTILITY_MANUAL("水电人工提醒");
+    UTILITY_MANUAL("水电人工提醒", "manual_reminder_id"),
+    MEAL("助餐订单", "meal_order_id"),
+    PET("宠物照护", "pet_task_id"),
+    REPAIR("报修与便民", "repair_order_id"),
+    RECURRING("周期发生记录", "recurring_occurrence_id");
 
     public final String label;
 
-    Source(String label) {
+    final String column;
+
+    Source(String label, String column) {
       this.label = label;
+      this.column = column;
+    }
+
+    public List<Category> categories() {
+      return switch (this) {
+        case UTILITY_MANUAL ->
+            List.of(Category.OUTAGE_CHECK, Category.DISPUTE, Category.ASSISTANCE, Category.OTHER);
+        case MEAL -> List.of(Category.NO_RECIPIENT, Category.DELIVERY_FAILED);
+        case PET -> List.of(Category.SUPPLIES_LOW, Category.CARER_ABSENT, Category.CARE_ISSUE);
+        case REPAIR ->
+            List.of(Category.SERVICE_ABSENT, Category.ISSUE_UNRESOLVED, Category.QUOTE_DISPUTE);
+        case RECURRING -> List.of(Category.GENERATION_FAILED);
+      };
     }
   }
 
@@ -23,7 +42,16 @@ final class IncidentTypes {
     OUTAGE_CHECK("停电待核实"),
     DISPUTE("信息争议"),
     ASSISTANCE("需要协助"),
-    OTHER("其他异常");
+    OTHER("其他异常"),
+    NO_RECIPIENT("无人接收"),
+    DELIVERY_FAILED("配送失败"),
+    SUPPLIES_LOW("用品不足"),
+    CARER_ABSENT("未到场"),
+    CARE_ISSUE("照护履约问题"),
+    SERVICE_ABSENT("服务未到场"),
+    ISSUE_UNRESOLVED("问题未解决"),
+    QUOTE_DISPUTE("报价争议"),
+    GENERATION_FAILED("生成失败");
 
     public final String label;
 

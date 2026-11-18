@@ -229,13 +229,21 @@ public class PetCare implements CalendarSource {
             .isPresent();
   }
 
-  private boolean ownerRead(Task task, Actor actor) {
-    return jdbc.sql("SELECT 1 FROM pet_task t WHERE t.id = :id AND " + RESIDENT_SCOPE)
-        .param("id", task.id())
+  public boolean residentCanView(long taskId, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return jdbc.sql(
+            "SELECT 1 FROM pet_task t WHERE t.id = :id AND t.community_id = :community AND "
+                + RESIDENT_SCOPE)
+        .param("id", taskId)
+        .param("community", actor.communityId())
         .param("account", actor.accountId())
         .query(Integer.class)
         .optional()
         .isPresent();
+  }
+
+  private boolean ownerRead(Task task, Actor actor) {
+    return residentCanView(task.id(), actor);
   }
 
   private void ownerAction(Task task, Actor actor) {

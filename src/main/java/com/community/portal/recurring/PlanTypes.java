@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.format.annotation.DateTimeFormat;
 
-final class PlanTypes {
+public final class PlanTypes {
   public enum Business {
     MEAL("社区助餐", Area.MEAL),
     PET("宠物照护", Area.PET_CARE);

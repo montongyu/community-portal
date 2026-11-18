@@ -1,0 +1,6 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="links(references, base)">
+  <div class="action-row" th:if="${references != null && !references.empty}">
+    <a th:each="entry : ${references}" class="button quiet" th:href="@{${base + '/' + entry.id}}"
+       th:text="|查看异常 #${entry.id} · ${entry.category.label}|"></a>
+  </div>
+</th:block>
