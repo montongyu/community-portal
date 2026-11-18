@@ -4,15 +4,15 @@
 <main>
   <th:block th:replace="~{square/fragments :: sections}"></th:block>
   <div id="square-tab-content">
-  <h1>我的社区</h1>
+  <h1 class="sr-only">我的社区</h1>
   <p class="notice" role="status" th:if="${posted}" th:text="${posted}"></p>
-  <section class="panel">
-    <nav class="square-tabs" data-square-local aria-label="参与记录">
+    <nav class="square-tabs square-subtabs" data-square-local data-square-subtabs="tab" data-square-default="posts" aria-label="参与记录">
+      <span class="square-tab-indicator" aria-hidden="true"></span>
       <a class="button" th:href="@{/resident/square/mine(tab='posts')}" th:aria-current="${tab == 'posts' ? 'page' : null}">我的帖子</a>
       <a class="button" th:href="@{/resident/square/mine(tab='related')}" th:aria-current="${tab == 'related' ? 'page' : null}">相关话题</a>
       <a class="button" th:href="@{/resident/square/mine(tab='replies')}" th:aria-current="${tab == 'replies' ? 'page' : null}">收到的回复</a>
     </nav>
-  </section>
+  <div data-square-subcontent>
   <section class="panel" th:if="${tab == 'posts'}">
     <h2>我的帖子</h2>
     <p class="empty-state" th:if="${posts.empty}">你还没有发布帖子。</p>
@@ -45,6 +45,7 @@
       </li>
     </ul>
   </section>
+  </div>
   </div>
 </main>
 </html>

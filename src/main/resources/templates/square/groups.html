@@ -3,11 +3,13 @@
 <main>
   <th:block th:replace="~{square/fragments :: sections}"></th:block>
   <div id="square-tab-content">
-    <h1>群组</h1>
-    <nav class="square-tabs" data-square-local aria-label="群组范围">
+    <h1 class="sr-only">群组</h1>
+    <nav class="square-tabs square-subtabs" data-square-local data-square-subtabs="mine" data-square-default="false" aria-label="群组范围">
+      <span class="square-tab-indicator" aria-hidden="true"></span>
       <a class="button" th:href="@{/resident/square/groups}" th:aria-current="${!mine ? 'page' : null}">本社区群组</a>
       <a class="button" th:href="@{/resident/square/groups(mine=true)}" th:aria-current="${mine ? 'page' : null}">我加入的组</a>
     </nav>
+    <div data-square-subcontent>
     <p class="panel empty-state" th:if="${groups.empty}" th:text="${mine ? '你还没有加入群组。' : '本社区暂无群组。'}"></p>
     <article class="panel" th:each="group : ${groups}">
       <h2><a class="topic-title-link" th:href="@{/resident/square/groups/{id}(id=${group.id})}" th:text="${group.name}"></a></h2>
@@ -15,6 +17,7 @@
       <span class="status" th:text="|${group.members} 名成员|"></span>
       <span class="status" th:if="${group.joined}">已加入</span>
     </article>
+    </div>
   </div>
 </main>
 </html>

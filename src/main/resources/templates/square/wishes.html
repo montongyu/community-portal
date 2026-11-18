@@ -3,7 +3,7 @@
 <main>
   <th:block th:replace="~{square/fragments :: sections}"></th:block>
   <div id="square-tab-content">
-    <h1>愿望清单</h1>
+    <h1 class="sr-only">愿望清单</h1>
     <details class="panel">
       <summary class="button quiet">提交建议</summary>
       <form class="stack" method="post" th:action="@{/resident/square/wishlist}">

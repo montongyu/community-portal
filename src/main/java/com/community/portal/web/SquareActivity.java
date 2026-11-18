@@ -45,7 +45,7 @@ class SquareActivity {
       OffsetDateTime createdAt,
       boolean best) {}
 
-  record Vote(long postId, long voterId) {}
+  record Vote(long postId, int amount, boolean liked) {}
 
   record Score(long accountId, String name, String avatar, int points) {}
 
@@ -76,7 +76,7 @@ class SquareActivity {
         .list();
   }
 
-  record Snapshot(long viewerId, List<Comment> comments, List<Vote> votes) {}
+  record Snapshot(List<Comment> comments, List<Vote> votes) {}
 
   record Engagement(boolean liked, long count) {}
 
@@ -115,13 +115,16 @@ class SquareActivity {
     List<Vote> votes =
         scoped(
                 """
-        SELECT v.post_id, v.voter_id FROM square_vote v JOIN square_post p ON p.id = v.post_id
+        SELECT v.post_id, count(*)::integer AS amount, bool_or(v.voter_id = :actor) AS liked
+        FROM square_vote v JOIN square_post p ON p.id = v.post_id
         WHERE p.community_id = :community AND p.published_version IS NOT NULL
+        GROUP BY v.post_id
         """,
                 actor)
+            .param("actor", actor.accountId())
             .query(Vote.class)
             .list();
-    return new Snapshot(actor.accountId(), comments, votes);
+    return new Snapshot(comments, votes);
   }
 
   @Transactional

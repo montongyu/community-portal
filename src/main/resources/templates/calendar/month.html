@@ -48,15 +48,15 @@
       <h2 id="calendar-month" th:text="|${month.year} 年 ${month.monthValue} 月|"></h2>
       <span class="secondary" th:text="|${monthView.count} 项 · ${@portalZone.id}|"></span>
     </div>
-    <p th:if="${monthView.count == 0}" class="panel empty-state">这个月暂无符合条件的事项。</p>
-    <div class="calendar-grid" th:unless="${monthView.count == 0}">
-      <div class="calendar-weekday" aria-hidden="true">周一</div>
-      <div class="calendar-weekday" aria-hidden="true">周二</div>
-      <div class="calendar-weekday" aria-hidden="true">周三</div>
-      <div class="calendar-weekday" aria-hidden="true">周四</div>
-      <div class="calendar-weekday" aria-hidden="true">周五</div>
-      <div class="calendar-weekday" aria-hidden="true">周六</div>
-      <div class="calendar-weekday" aria-hidden="true">周日</div>
+    <p th:if="${monthView.count == 0}" class="secondary">本月暂无符合条件的事项。</p>
+    <div class="calendar-grid">
+      <div class="calendar-weekday">周一</div>
+      <div class="calendar-weekday">周二</div>
+      <div class="calendar-weekday">周三</div>
+      <div class="calendar-weekday">周四</div>
+      <div class="calendar-weekday">周五</div>
+      <div class="calendar-weekday">周六</div>
+      <div class="calendar-weekday">周日</div>
       <th:block th:each="day : ${monthView.days}">
         <div th:unless="${day.inMonth}" class="calendar-day outside" aria-hidden="true"></div>
         <div th:if="${day.inMonth}" th:id="|day-${day.date}|" class="calendar-day"
@@ -73,7 +73,7 @@
                  th:href="@{${entry.href()}}">
                 <span class="calendar-time" th:text="${entry.timeLabel()}"></span>
                 <strong th:text="${entry.title}"></strong>
-                <span th:text="${entry.subject.label}"></span>
+                <span class="calendar-subject" th:text="${entry.subject.label}"></span>
                 <span class="calendar-state" th:text="${entry.status}"></span>
                 <span class="secondary" th:unless="${entry.nextStep.empty}" th:text="${entry.nextStep}"></span>
               </a>

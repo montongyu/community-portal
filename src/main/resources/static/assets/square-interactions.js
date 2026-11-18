@@ -3,6 +3,17 @@
   const storageKey = "square-list-positions";
   const account = document.documentElement.dataset.appearanceAccount;
   const isFeed = () => location.pathname === feed;
+  const replyOffsets = new WeakMap();
+
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("[data-square-cancel]").forEach(button => { button.hidden = false; });
+  });
+  document.addEventListener("toggle", event => {
+    const drawer = event.target;
+    if (drawer.matches(".square-reply-drawer[open]")) {
+      replyOffsets.set(drawer, drawer.querySelector("summary").getBoundingClientRect().top);
+    }
+  }, true);
 
   function positions() {
     try {
@@ -48,6 +59,17 @@
   document.addEventListener("click", event => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey ||
         event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (event.target.closest("[data-square-cancel]")) {
+      const drawer = event.target.closest("details");
+      const trigger = drawer.querySelector("summary");
+      const offset = replyOffsets.get(drawer);
+      drawer.open = false;
+      trigger.focus({preventScroll: true});
+      if (offset !== undefined) {
+        window.scrollBy({top: trigger.getBoundingClientRect().top - offset, behavior: "instant"});
+      }
+      return;
+    }
     const link = event.target.closest("a[data-square-open], a[data-square-back]");
     if (!link || link.target || link.origin !== location.origin) return;
 
@@ -141,7 +163,7 @@
       submitter.setAttribute("aria-pressed", String(result.liked));
       submitter.value = String(!result.liked);
       submitter.querySelector("[data-like-text]").textContent = result.liked ? "取消点赞" : "点赞";
-      submitter.querySelector("[data-like-count]").textContent = result.count;
+      form.querySelector("[data-like-count]").textContent = result.count;
       const heat = card?.querySelector("[data-square-heat]");
       if (heat) heat.textContent = "热度 " + (result.count * 2 + Number(heat.dataset.replyCount));
       if (card && isFeed()) {

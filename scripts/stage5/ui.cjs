@@ -81,6 +81,9 @@ async function run() {
     const pages = [
       ["/resident/square", "样例话题"],
       ["/resident/square/topics/book-swap", "周六旧书交换"],
+      ["/resident/square/topics/garden-walk", "小花园步道观察"],
+      ["/resident/square/topics/repair-tools", "共享工具角"],
+      ["/resident/square/topics/autumn-table", "植物换盆交流"],
       ["/resident/square/mine", "我的社区"],
       ["/resident/square/groups", "本社区群组"],
       ["/resident/square/wishlist", "提交建议"]
@@ -93,6 +96,12 @@ async function run() {
     assert.match(new URL(desktop.url()).pathname, /\/topics\/post-\d+$/);
     assert.equal(await desktop.locator("[data-square-like] button[aria-pressed]").count(), 1);
     assert.equal(await desktop.locator("[data-square-reply]").count() > 0, true);
+    await open(desktop, "/resident/square/mine");
+    const subtabOrigin = await desktop.evaluate(() => performance.timeOrigin);
+    await desktop.locator("[data-square-subtabs]").getByRole("link", {name: "收到的回复"}).click();
+    await desktop.waitForURL("**/mine?tab=replies");
+    assert.equal(await desktop.evaluate(() => performance.timeOrigin), subtabOrigin);
+    assert.equal(await desktop.locator("[data-square-subtabs] [aria-current=page]").innerText(), "收到的回复");
     await open(desktop, "/resident/square");
     const bounds = await desktop.evaluate(() => {
       const nav = document.querySelector("details.resident-menu").getBoundingClientRect();
@@ -135,6 +144,12 @@ async function run() {
       await open(mobile, route);
     }
     await mobile.screenshot({path: path.join(output, "narrow-square.png")});
+    await open(mobile, "/resident/calendar?month=2024-02");
+    const emptyMonth = await mobile.locator(".calendar-grid").evaluate(grid => ({
+      columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+      days: [...grid.querySelectorAll(".calendar-day[id]")].filter(day => day.getClientRects().length).length
+    }));
+    assert.deepEqual(emptyMonth, {columns: 7, days: 29});
     const result = { browser: browser.version(), url: baseURL, viewport: [1440, 390],
       reducedMotion: "Chrome context simulation", sections: routes, squareRoutes: pages.map(row => row[0]),
       keyboard: "Tab to service link, focus-visible, Enter navigation",

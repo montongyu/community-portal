@@ -3,11 +3,13 @@
         th:action="@{/resident/square/posts/{id}/vote(id=${topic.post.id})}">
     <input type="hidden" name="fromFeed" th:value="${feed}">
     <th:block th:replace="~{square/activity :: filters}"></th:block>
-    <button class="quiet topic-like" type="submit" name="support" th:value="${!topic.liked}" th:aria-pressed="${topic.liked}">
-      <svg th:replace="~{portal-nav :: icon('heart')}"></svg>
-      <span data-like-text th:text="${topic.liked ? '取消点赞' : '点赞'}"></span>
-      <span data-like-count th:text="${topic.votes}"></span>
-    </button>
+    <div class="topic-like-group">
+      <button class="quiet topic-like" type="submit" name="support" th:value="${!topic.liked}" th:aria-pressed="${topic.liked}">
+        <svg th:replace="~{portal-nav :: icon('heart')}"></svg>
+        <span data-like-text th:text="${topic.liked ? '取消点赞' : '点赞'}"></span>
+      </button>
+      <span class="topic-like-total" role="status">总赞数 <span data-like-count th:text="${topic.votes}"></span></span>
+    </div>
     <p class="square-action-error" role="alert" hidden></p>
   </form>
   <th:block th:fragment="filters">
@@ -17,20 +19,24 @@
     <input type="hidden" name="tag" th:value="${tag}">
     <input type="hidden" name="squareBack" th:value="${squareBack}">
   </th:block>
-  <details th:fragment="replyForm(post,parent,label)"
+  <details class="square-reply-drawer" th:fragment="replyForm(post,parent,label)"
            th:with="retry=${replyError != null && replyParent == parent}" th:open="${retry}">
-    <summary class="button quiet" th:text="${label}"></summary>
+    <summary class="button quiet reply-control" th:text="${label}"></summary>
     <form class="stack" method="post" data-square-reply th:action="@{/resident/square/posts/{id}/replies(id=${post.id})}">
       <input type="hidden" name="submissionKey" th:value="${retry ? retryReplyKey : replyKey}">
       <th:block th:replace="~{square/activity :: filters}"></th:block>
       <input type="hidden" name="parentId" th:if="${parent != null}" th:value="${parent}">
       <label>回复正文<textarea name="body" maxlength="1200" required th:text="${retry ? replyBody : ''}"></textarea></label>
-      <button type="submit">提交回复</button>
+      <div class="action-row">
+        <button type="submit">提交回复</button>
+        <button type="button" class="quiet" data-square-cancel hidden>取消</button>
+      </div>
       <p class="square-action-error" role="alert" th:hidden="${!retry}" th:text="${retry ? replyError : ''}"></p>
     </form>
   </details>
-  <details th:fragment="reportForm(post,reply)">
-    <summary class="button quiet" th:text="${reply == null ? '举报帖子' : '举报回复'}"></summary>
+  <details th:fragment="reportForm(post,reply)" th:classappend="${reply != null ? 'square-reply-drawer' : ''}">
+    <summary class="button quiet" th:classappend="${reply != null ? 'reply-control' : ''}"
+             th:text="${reply == null ? '举报帖子' : '举报回复'}"></summary>
     <form class="stack" method="post" th:action="@{/resident/square/posts/{id}/report(id=${post.id})}">
       <th:block th:replace="~{square/activity :: filters}"></th:block>
       <input type="hidden" name="version" th:value="${post.version}">

@@ -6,10 +6,11 @@
 
   const links = [...tabs.querySelectorAll("a")];
   const identify = url => links.find(link => link.pathname === url.pathname);
-  const feedRoot = links[0].pathname;
   let renderedUrl = location.href;
   let pending;
-  let sortSlider;
+  const localSelector = "[data-square-slider], [data-square-subtabs]";
+  let localNav;
+  let localSlider;
 
   function slider(nav) {
     const marker = nav.querySelector(".square-tab-indicator");
@@ -32,17 +33,30 @@
   }
 
   const sections = slider(tabs);
-  function attachSort() {
-    sortSlider?.disconnect();
-    const nav = content.querySelector("[data-square-slider]");
-    sortSlider = nav ? slider(nav) : null;
+  function attachLocal() {
+    localSlider?.disconnect();
+    localNav = content.querySelector(localSelector);
+    localSlider = localNav ? slider(localNav) : null;
   }
-  attachSort();
+  attachLocal();
 
-  function selectedSort(url) {
-    const sort = url.searchParams.get("sort") || "latest";
-    return [...content.querySelectorAll("[data-square-slider] a")]
-      .find(link => new URL(link.href).searchParams.get("sort") === sort);
+  function selectedLocal(url) {
+    if (!localNav || url.pathname !== new URL(renderedUrl).pathname) return null;
+    const parameter = localNav.dataset.squareSubtabs || "sort";
+    const defaultValue = localNav.dataset.squareDefault || "latest";
+    const value = candidate => candidate.searchParams.get(parameter) || defaultValue;
+    return [...localNav.querySelectorAll("a")].find(link => value(new URL(link.href)) === value(url));
+  }
+
+  function updateLocal(next) {
+    const currentLinks = localNav.querySelectorAll("a");
+    next.querySelector(localSelector).querySelectorAll("a").forEach((link, index) => {
+      const current = currentLinks[index];
+      current.href = link.getAttribute("href");
+      if (link.hasAttribute("aria-current")) current.setAttribute("aria-current", "page");
+      else current.removeAttribute("aria-current");
+    });
+    localSlider.select(localNav.querySelector('[aria-current="page"]'));
   }
 
   function updateForm(form, next) {
@@ -64,24 +78,23 @@
 
     const results = content.querySelector("#square-feed-results");
     const nextResults = next.querySelector("#square-feed-results");
+    const subgroup = content.querySelector("[data-square-subcontent]");
+    const nextSubgroup = next.querySelector("[data-square-subcontent]");
     if (results && nextResults) {
       results.replaceChildren(...nextResults.childNodes);
-      const currentLinks = content.querySelectorAll("[data-square-slider] a");
-      next.querySelectorAll("[data-square-slider] a").forEach((link, index) => {
-        currentLinks[index].href = link.getAttribute("href");
-        if (link.hasAttribute("aria-current")) currentLinks[index].setAttribute("aria-current", "page");
-        else currentLinks[index].removeAttribute("aria-current");
-      });
+      updateLocal(next);
       const filter = content.querySelector("[data-square-filter]");
       const nextFilter = next.querySelector("[data-square-filter]");
       updateForm(filter, nextFilter);
       filter.querySelector("[data-square-reset]").href = nextFilter.querySelector("[data-square-reset]").getAttribute("href");
-      sortSlider.select(selectedSort(url));
+    } else if (subgroup && nextSubgroup && url.pathname === new URL(renderedUrl).pathname) {
+      subgroup.replaceChildren(...nextSubgroup.childNodes);
+      updateLocal(next);
     } else {
       const focused = content.contains(document.activeElement)
         ? document.activeElement.closest("[data-square-local] a")?.getAttribute("href") : null;
       content.replaceChildren(...next.childNodes);
-      attachSort();
+      attachLocal();
       if (focused) [...content.querySelectorAll("[data-square-local] a")]
         .find(link => link.getAttribute("href") === focused)?.focus({preventScroll: true});
     }
@@ -98,7 +111,7 @@
     if (!target) return;
     pending?.abort();
     sections.select(target);
-    if (url.pathname === feedRoot) sortSlider?.select(selectedSort(url));
+    localSlider?.select(selectedLocal(url));
     if (!refresh && url.href === renderedUrl && url.href === location.href) return;
 
     const request = new AbortController();

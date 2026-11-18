@@ -47,15 +47,13 @@
   <article class="panel topic-card" th:each="topic : ${topics}" th:attr="data-topic-card=${topic.slug}">
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date})}"></div>
     <h2><a class="topic-title-link" data-square-open th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}" th:text="${topic.title}"></a></h2>
-    <span class="preview-badge" th:if="${topic.post == null || topic.post.demoKey != null}">样例话题</span>
+    <span class="preview-badge" th:if="${topic.post.demoKey != null}">样例话题</span>
     <p class="topic-excerpt" th:text="${topic.excerpt}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions">
-      <span class="status" th:if="${sort == 'popular' && topic.post != null}" data-square-heat
+      <span class="status" th:if="${sort == 'popular'}" data-square-heat
             th:attr="data-reply-count=${topic.replyCount()}" th:text="|热度 ${topic.heat()}|"></span>
-      <th:block th:if="${topic.post != null}">
-        <th:block th:replace="~{square/activity :: likeForm(${topic},true)}"></th:block>
-      </th:block>
+      <th:block th:replace="~{square/activity :: likeForm(${topic},true)}"></th:block>
       <a class="button quiet" data-square-open th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}">
         <svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span>
       </a>

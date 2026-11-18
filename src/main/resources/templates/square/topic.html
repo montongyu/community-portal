@@ -4,23 +4,19 @@
 <main class="square-thread">
   <div class="square-toolbar thread-toolbar">
     <a class="button quiet back-link" data-square-back th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a>
-    <span class="preview-badge" th:if="${topic.post == null || topic.post.demoKey != null}">样例话题</span>
-    <a th:if="${topic.post != null}" class="button quiet" th:href="@{/resident/square/mine}">我的帖子</a>
+    <span class="preview-badge" th:if="${topic.post.demoKey != null}">样例话题</span>
+    <a class="button quiet" th:href="@{/resident/square/mine}">我的帖子</a>
   </div>
   <p class="notice" role="status" th:if="${reportNotice}" th:text="${reportNotice}"></p>
-  <section id="original" class="panel topic-card" data-preview-scope>
+  <section id="original" class="panel topic-card">
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date})}"></div>
     <h1 th:text="${topic.title}"></h1>
-    <p class="topic-review secondary" th:text="${topic.post == null ? '审核状态 · 样例已公开' : '审核状态 · ' + topic.post.status.label()}"></p>
-    <p class="notice" th:if="${topic.post != null && topic.post.status.name() == 'REJECTED'}"
+    <p class="topic-review secondary" th:text="|审核状态 · ${topic.post.status.label()}|"></p>
+    <p class="notice" th:if="${topic.post.status.name() == 'REJECTED'}"
        th:text="|驳回原因 · ${topic.post.reason}|"></p>
     <p class="square-body" th:text="${topic.body}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
-    <div class="topic-actions" th:if="${topic.post == null}">
-      <a class="button quiet" href="#replies"><svg th:replace="~{portal-nav :: icon('chat')}"></svg><span th:text="|${topic.replyCount()} 条回复|"></span></a>
-      <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑预览</a>
-    </div>
-    <div class="topic-actions" th:if="${topic.post != null}">
+    <div class="topic-actions">
       <th:block th:if="${topic.post.published()}">
         <th:block th:replace="~{square/activity :: likeForm(${topic},false)}"></th:block>
       </th:block>
@@ -28,10 +24,9 @@
       <a th:if="${owner}" class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑并重审</a>
       <a th:if="${!topic.post.published() && topic.post.publishedVersion != null}" class="button quiet" th:href="@{/resident/square/topics/{slug}(slug=${topic.slug})}">查看公开版本</a>
     </div>
-    <th:block th:if="${topic.post != null && topic.post.published()}">
+    <th:block th:if="${topic.post.published()}">
       <th:block th:replace="~{square/activity :: reportForm(${topic.post},${null})}"></th:block>
     </th:block>
-    <p class="notice preview-message" role="status"></p>
   </section>
   <th:block th:if="${history != null && !history.empty}">
     <section class="panel">
@@ -46,16 +41,12 @@
       </ul>
     </section>
   </th:block>
-  <section class="panel" id="replies" data-preview-scope th:if="${topic.post == null || topic.post.published()}">
-    <div class="square-actions">
-      <h2>回复 <span th:text="${topic.replyCount()}"></span></h2>
-      <div class="topic-actions" th:if="${topic.post == null}"><button type="button" class="quiet" data-preview-action="样例话题仅预览，本次未提交回复。">写回复</button></div>
-    </div>
-    <p class="notice preview-message" role="status"></p>
-    <p class="secondary" th:if="${topic.replies.empty}">暂时没有回复。</p>
-    <th:block th:if="${topic.post != null}">
+  <section class="panel" id="replies" aria-labelledby="replies-heading" th:if="${topic.post.published()}">
+    <div class="reply-composer">
+      <h2 id="replies-heading">回复 <span th:text="${topic.replyCount()}"></span></h2>
       <th:block th:replace="~{square/activity :: replyForm(${topic.post},${null},'写回复')}"></th:block>
-    </th:block>
+    </div>
+    <p class="secondary" th:if="${topic.replies.empty}">暂时没有回复。</p>
     <th:block th:each="item : ${topic.replies}">
       <th:block th:replace="~{square/fragments :: reply(${item})}"></th:block>
     </th:block>
