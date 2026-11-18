@@ -26,6 +26,8 @@ public class ResidentInbox {
       LEFT JOIN household mh ON mh.id = mo.household_id
       LEFT JOIN repair_assignment ha ON ha.id = m.repair_assignment_id
       LEFT JOIN repair_order ho ON ho.id = ha.order_id
+      LEFT JOIN service_notice sn ON sn.id = m.service_notice_id
+      LEFT JOIN service_notice_source ss ON ss.origin_id = sn.origin_id AND ss.kind = sn.kind
       """;
 
   private static String mealGrant(String action) {
@@ -43,7 +45,7 @@ public class ResidentInbox {
           + """
       JOIN portal_account a ON a.id = m.recipient_id AND a.account_status = 'ENABLED'
       JOIN community_role r ON r.account_id = a.id AND r.role = 'RESIDENT'
-        AND r.community_id = COALESCE(u.community_id, mo.community_id, ho.community_id)
+        AND r.community_id = COALESCE(u.community_id, mo.community_id, ho.community_id, sn.community_id)
       """;
   private static final String INBOX_SCOPE =
       "m.recipient_id = :actor AND ((u.community_id = :community AND "
@@ -52,22 +54,37 @@ public class ResidentInbox {
           + mealGrant("RECEIVE_ALERT")
           + ")) OR (ho.community_id = :community AND "
           + RepairHandoffs.residentScope("ho.id", ":actor")
+          + ") OR (sn.community_id = :community AND "
+          + ServiceNoticePolicy.visible("sn", ":actor")
           + "))";
+  private static final String LIVE =
+      "m.invalidated_at IS NULL AND (sn.id IS NULL OR ss.origin_id IS NOT NULL)";
   private static final String SELECT_MESSAGE =
       """
       SELECT m.id, m.bill_id, m.manual_reminder_id, n.category AS manual_category, u.id AS utility_id,
-             m.scheduled_for, m.generated_at, m.delivered_at, m.read_at, m.invalidated_at,
+             m.scheduled_for, m.generated_at, m.delivered_at, m.read_at,
+             CASE WHEN sn.id IS NOT NULL AND ss.origin_id IS NULL
+               THEN COALESCE(m.invalidated_at, CURRENT_TIMESTAMP) ELSE m.invalidated_at END AS invalidated_at,
              u.kind, u.account_number, b.period_start, b.period_end, v.due_date, v.amount_due,
              COALESCE(v.sample, false) AS sample, %s,
              (b.id IS NOT NULL AND m.invalidated_at IS NULL AND %s) AS can_view_bill,
              m.meal_substitution_id,
              CASE WHEN mh.owner_account_id = :actor OR %s THEN mo.id END AS meal_order_id,
-             ho.id AS repair_order_id, COALESCE(ho.facility_id IS NOT NULL, false) AS public_repair
+             ho.id AS repair_order_id, COALESCE(ho.facility_id IS NOT NULL, false) AS public_repair,
+             sn.kind AS service_kind, COALESCE(ss.cancelled, false) AS service_cancelled,
+             CASE WHEN ss.origin_id IS NOT NULL AND m.invalidated_at IS NULL AND %s THEN
+               CASE ss.kind
+                 WHEN 'FOLLOW_UP' THEN '/resident/incidents/' || ss.incident_id
+                 WHEN 'REPAIR_QUOTE' THEN '/resident/repairs/' || ss.repair_id || '#quote-' || ss.origin_id
+                 WHEN 'RECURRING_CHANGE' THEN '/resident/plans/' || ss.plan_id || '#occurrence-' || ss.occurrence_date
+                 ELSE '/resident/pets/' || ss.pet_id END
+               END AS service_url
       """
               .formatted(
                   BillQueries.STATUS,
                   BillQueries.residentScope(":actor", "'VIEW_BILL'"),
-                  mealGrant("VIEW_RECORD"))
+                  mealGrant("VIEW_RECORD"),
+                  ServiceNoticePolicy.viewScope("sn", ":actor"))
           + INBOX_FROM
           + " LEFT JOIN "
           + BillQueries.CURRENT_VERSION_DETAILS
@@ -109,7 +126,10 @@ public class ResidentInbox {
       Long mealSubstitutionId,
       Long mealOrderId,
       Long repairOrderId,
-      boolean publicRepair) {
+      boolean publicRepair,
+      ServiceNoticePolicy.Kind serviceKind,
+      boolean serviceCancelled,
+      String serviceUrl) {
 
     public boolean expired() {
       return invalidatedAt != null;
@@ -123,7 +143,19 @@ public class ResidentInbox {
       return repairOrderId != null;
     }
 
+    public boolean service() {
+      return serviceKind != null;
+    }
+
     public String title() {
+      if (service()) {
+        if (expired()) {
+          return "业务通知（已失效）";
+        }
+        return serviceCancelled && serviceKind == ServiceNoticePolicy.Kind.RECURRING_CHANGE
+            ? "周期预约已取消或暂停"
+            : serviceKind.label;
+      }
       if (repair()) {
         return "报修便民任务交接提醒";
       }
@@ -161,7 +193,9 @@ public class ResidentInbox {
                 + INBOX_FROM
                 + " WHERE "
                 + INBOX_SCOPE
-                + " AND m.invalidated_at IS NULL AND m.read_at IS NULL",
+                + " AND "
+                + LIVE
+                + " AND m.read_at IS NULL",
             actor)
         .query(Long.class)
         .single();
@@ -171,7 +205,7 @@ public class ResidentInbox {
     String condition =
         switch (filter) {
           case ALL -> "";
-          case UNREAD -> " AND m.invalidated_at IS NULL AND m.read_at IS NULL";
+          case UNREAD -> " AND " + LIVE + " AND m.read_at IS NULL";
           case READ -> " AND m.read_at IS NOT NULL";
         };
     return scoped(SELECT_MESSAGE + condition + " ORDER BY m.delivered_at DESC, m.id DESC", actor)
@@ -196,7 +230,9 @@ public class ResidentInbox {
                   SELECT m.id
                 """
                     + INBOX_FROM
-                    + " WHERE m.id = :id AND m.invalidated_at IS NULL AND "
+                    + " WHERE m.id = :id AND "
+                    + LIVE
+                    + " AND "
                     + INBOX_SCOPE
                     + ") AND m.invalidated_at IS NULL",
                 actor)

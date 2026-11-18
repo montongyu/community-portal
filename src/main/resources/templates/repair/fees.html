@@ -4,7 +4,7 @@
   <p class="secondary">金额均为演示样例。费用承担、计费和取消规则待定。</p>
   <p th:if="${detail.quotes.empty}">暂无报价。</p>
   <ul class="record-list" th:unless="${detail.quotes.empty}">
-    <li th:each="quote : ${detail.quotes}">
+    <li th:each="quote : ${detail.quotes}" th:id="|quote-${quote.id}|">
       <strong th:text="|#${quote.id} · ${quote.kind.label} · ¥${quote.amount}|"></strong>
       <span class="status" th:text="${quote.decision == null ? '待确认' : quote.decision.label}"></span>
       <p th:text="${quote.note}"></p>

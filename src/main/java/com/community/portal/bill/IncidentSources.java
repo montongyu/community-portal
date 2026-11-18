@@ -169,7 +169,7 @@ class IncidentSources {
 
   boolean transferable(Source source, BusinessRecord record) {
     return switch (source) {
-      case MEAL -> "DELIVERY".equals(record.kind()) || hasSubstitution(record.id());
+      case MEAL -> true;
       case RECURRING -> "FAILED".equals(record.status());
       case PET, REPAIR -> true;
       case UTILITY_MANUAL -> false;
@@ -181,7 +181,9 @@ class IncidentSources {
       if (category == Category.SOLD_OUT && !hasSubstitution(record.id())) {
         throw conflict("请先从订单登记售罄替换提案。");
       }
-      if (category != Category.SOLD_OUT && !"DELIVERY".equals(record.kind())) {
+      if (category != Category.SOLD_OUT
+          && category != Category.MEAL_LATE
+          && !"DELIVERY".equals(record.kind())) {
         throw conflict("配送异常只能关联配送订单。");
       }
     }

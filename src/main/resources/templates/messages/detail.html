@@ -4,14 +4,14 @@
   <p><a class="button quiet back-link" th:href="@{/resident/messages(filter=${filter.name()})}">返回消息列表</a></p>
   <section class="panel">
     <h1 th:text="${message.title()}"></h1>
-    <p class="notice" th:if="${message.expired()}">账单已更正，本条提醒已失效。</p>
+    <p class="notice" th:if="${message.expired()}" th:text="${message.service() ? '来源已有变化，本条通知已失效。' : '账单已更正，本条提醒已失效。'}"></p>
     <th:block th:if="${message.manual()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
       <dl th:replace="~{manual-reminder/facts :: facts(${manualReminder})}"></dl>
       <p th:if="${incidentId != null}"><a class="button quiet"
          th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 #${incidentId}|"></a></p>
     </th:block>
-    <th:block th:if="${!message.repair() && !message.meal() && !message.manual() && !message.expired()}">
+    <th:block th:if="${!message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span>
         <span class="status" th:if="${message.sample}">样例</span></p>
       <p th:if="${message.overdue(today)}">已过截止日期，缴费情况待确认</p>
@@ -25,6 +25,12 @@
         <dt>提醒节点日期</dt><dd th:text="${message.scheduledFor}"></dd>
       </dl>
       <p class="secondary">请在原渠道办理。社区核对状态以平台的登记记录为准。</p>
+    </th:block>
+    <th:block th:if="${message.service() && !message.expired()}">
+      <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
+      <a class="button quiet" th:if="${message.serviceUrl != null}" th:href="@{${message.serviceUrl}}"
+         th:text="${message.serviceKind.name() == 'REPAIR_QUOTE' ? '查看待确认报价' : '查看原业务进度'}"></a>
+      <p th:unless="${message.serviceUrl != null}" class="secondary">当前账号可接收通知，详情需另有查看权限。</p>
     </th:block>
     <th:block th:if="${message.repair()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
@@ -54,7 +60,7 @@
         <button type="submit">标记已读</button>
       </form>
       <a th:if="${message.canViewBill}" class="button quiet" th:href="@{/resident/bills/{id}(id=${message.billId})}">查看账单详情</a>
-      <p th:if="${!message.repair() && !message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
+      <p th:if="${!message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
     </div>
   </section>
   <section class="panel" th:if="${message.manual()}">

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('课程业务通知扫描', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/incidents}">返回异常中心</a></p>
+  <h1>课程业务通知扫描</h1>
+  <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
+  <section class="panel stack">
+    <p th:text="|仅演示 · 到店取餐或配送超过预约结束 ${mealGrace} 分钟、照护超过约定开始 ${petGrace} 分钟时，复核是否需要跟进。正式响应规则待确认。|"></p>
+    <form class="stack" method="post" th:action="@{/admin/service-follow-ups}">
+      <label>演示时点（Asia/Singapore）<input type="datetime-local" name="at" th:value="${scanAt}" required></label>
+      <label>演示助餐订单编号<input type="number" name="mealId" min="1"></label>
+      <label>演示宠物任务编号<input type="number" name="petId" min="1"></label>
+      <p class="secondary">留空编号时，只处理本社区预约变更、取消及待确认费用等站内通知。</p>
+      <button type="submit">复核并发送本站内通知</button>
+    </form>
+  </section>
+</main>
+</html>
