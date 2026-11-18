@@ -8,6 +8,8 @@
     <th:block th:if="${message.manual()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
       <dl th:replace="~{manual-reminder/facts :: facts(${manualReminder})}"></dl>
+      <p th:if="${incidentId != null}"><a class="button quiet"
+         th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 #${incidentId}|"></a></p>
     </th:block>
     <th:block th:if="${!message.manual() && !message.expired()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span>

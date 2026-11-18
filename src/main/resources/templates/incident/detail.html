@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('异常详情', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{${base}}">返回异常列表</a></p>
+  <h1 th:text="|异常 #${incident.id} · ${incident.category.label}|"></h1>
+  <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
+  <section class="panel">
+    <p><span class="status" th:text="${incident.status.label}"></span></p>
+    <dl class="details">
+      <dt>来源</dt>
+      <dd>
+        <a th:if="${admin}" th:href="@{/admin/utility-reminders/{id}(id=${incident.manualReminderId})}"
+           th:text="|人工提醒 #${incident.manualReminderId}|"></a>
+        <a th:unless="${admin}" th:href="@{/resident/messages/{id}(id=${incident.messageId})}"
+           th:text="|人工提醒 #${incident.manualReminderId}|"></a>
+      </dd>
+      <dt>受影响户号</dt><dd th:text="${incident.accountNumber}"></dd>
+      <dt>发现时间</dt><dd th:text="${#temporals.format(incident.detectedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}"></dd>
+      <dt>严重程度</dt><dd th:text="${incident.severity.label}"></dd>
+      <dt>问题描述</dt><dd th:text="${incident.description}"></dd>
+      <dt>负责人</dt><dd th:text="${incident.handler == null ? '待分派' : incident.handler}"></dd>
+      <th:block th:if="${admin}">
+        <dt>登记人</dt><dd th:text="|${incident.creator} · ${#temporals.format(incident.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
+      </th:block>
+      <dt>居民待办</dt><dd th:text="${incident.todo.empty ? '暂无' : incident.todo}"></dd>
+      <dt>处理结果</dt><dd th:text="${incident.result.empty ? '待登记' : incident.result}"></dd>
+    </dl>
+    <p th:if="${incident.attachmentKey != null}">
+      <a th:href="@{${base + '/' + incident.id + '/attachment'}}">查看异常附件</a>
+    </p>
+  </section>
+  <section class="panel" th:if="${admin}">
+    <h2>处理异常</h2>
+    <details th:each="action : ${actions}">
+      <summary th:text="${action.label}"></summary>
+      <form class="stack" method="post" th:action="@{/admin/incidents/{id}/actions(id=${incident.id})}">
+        <input type="hidden" name="revision" th:value="${incident.revision}">
+        <input type="hidden" name="action" th:value="${action}">
+        <label th:if="${action.selectsHandler()}">负责人
+          <select name="handlerId" required>
+            <option value="">请选择</option>
+            <option th:each="person : ${handlers}" th:if="${person.id != incident.handlerId}"
+                    th:value="${person.id}" th:text="${person.displayName}"></option>
+          </select>
+        </label>
+        <label><span th:text="${action.publicLabel()}"></span>
+          <textarea name="publicNote" th:required="${action.requiresPublic()}" maxlength="800" rows="2"></textarea>
+        </label>
+        <label><span th:text="${action.name() == 'TRANSFER' ? '转交原因（内部）' : action.name() == 'REOPEN' ? '重开原因（内部）' : '核查依据或处理记录（内部）'}"></span>
+          <textarea name="internalNote" th:required="${action.requiresInternal()}" maxlength="1000" rows="2"></textarea>
+        </label>
+        <button type="submit" th:text="${action.label}"></button>
+      </form>
+    </details>
+  </section>
+  <section class="panel" th:if="${!admin && incident.status.name() == 'WAITING_RESIDENT'}">
+    <h2>提交异常反馈</h2>
+    <form class="stack" method="post" th:action="@{/resident/incidents/{id}/feedback(id=${incident.id})}">
+      <input type="hidden" name="revision" th:value="${incident.revision}">
+      <label>反馈结果<select name="outcome" required>
+        <option value="">请选择</option>
+        <option th:each="entry : ${outcomes}" th:value="${entry}" th:text="${entry.label}"></option>
+      </select></label>
+      <label>反馈说明<textarea name="note" required maxlength="800" rows="3"></textarea></label>
+      <button type="submit">提交反馈</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>处理时间线</h2>
+    <ol class="record-list">
+      <li th:each="event : ${events}">
+        <strong th:text="|${event.action.label} · ${#temporals.format(event.happenedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}|"></strong>
+        <p th:if="${event.actorName != null}" th:text="|经办人 ${event.actorName}|"></p>
+        <p th:if="${event.newHandler != event.oldHandler}" th:text="|负责人 ${event.oldHandler ?: '待分派'} → ${event.newHandler ?: '待分派'}|"></p>
+        <p th:if="${event.newStatus != event.oldStatus}" th:text="${event.oldStatus == null ? event.newStatus.label : event.oldStatus.label + ' → ' + event.newStatus.label}"></p>
+        <p th:if="${event.feedbackOutcome != null}" th:text="${event.feedbackOutcome.label}"></p>
+        <p th:if="${!event.publicNote.empty}" th:text="${event.publicNote}"></p>
+        <p th:if="${admin && event.internalNote != null && !event.internalNote.empty}" th:text="|内部记录 · ${event.internalNote}|"></p>
+      </li>
+    </ol>
+  </section>
+</main>
+</html>

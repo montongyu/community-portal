@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('异常中心', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{${admin ? '/admin' : '/resident'}}">返回工作台</a></p>
+  <h1 th:text="${admin ? '异常中心' : '异常查询'}"></h1>
+  <section class="panel">
+    <form th:if="${admin}" class="stack" method="get" th:action="@{/admin/incidents}">
+      <div class="form-grid">
+        <label>来源<select name="source"><option value="">全部</option>
+          <option th:each="entry : ${sources}" th:value="${entry}" th:selected="${entry == filter.source}" th:text="${entry.label}"></option>
+        </select></label>
+        <label>严重程度<select name="severity"><option value="">全部</option>
+          <option th:each="entry : ${severities}" th:value="${entry}" th:selected="${entry == filter.severity}" th:text="${entry.label}"></option>
+        </select></label>
+        <label>发现日期从<input type="date" name="from" th:value="${filter.from}"></label>
+        <label>发现日期至<input type="date" name="through" th:value="${filter.through}"></label>
+        <label>负责人<select name="handlerId"><option value="">全部</option>
+          <option th:each="person : ${handlers}" th:value="${person.id}" th:selected="${person.id == filter.handlerId}" th:text="${person.displayName}"></option>
+        </select></label>
+        <label>状态<select name="status"><option value="">全部</option>
+          <option th:each="entry : ${statuses}" th:value="${entry}" th:selected="${entry == filter.status}" th:text="${entry.label}"></option>
+        </select></label>
+      </div>
+      <button class="quiet" type="submit">筛选</button>
+    </form>
+    <p class="empty-state" th:if="${incidents.empty}">暂无符合条件的异常。</p>
+    <ul class="record-list" th:unless="${incidents.empty}">
+      <li th:each="entry : ${incidents}">
+        <a th:href="@{${base + '/' + entry.id}}" th:text="|#${entry.id} · ${entry.category.label}|"></a>
+        <span class="status" th:text="${entry.status.label}"></span>
+        <p th:text="|${entry.source.label} #${entry.manualReminderId} · ${entry.accountNumber} · ${entry.severity.label}|"></p>
+        <p class="secondary" th:text="|发现 ${#temporals.format(entry.detectedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · 负责人 ${entry.handler == null ? '待分派' : entry.handler}|"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

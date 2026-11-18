@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('登记异常', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/utility-reminders/{id}(id=${reminder.id})}">返回原人工提醒</a></p>
+  <h1>转入异常中心</h1>
+  <section class="panel">
+    <p th:text="|人工提醒 #${reminder.id} · ${reminder.category.label} · ${reminder.accountNumber}|"></p>
+    <form class="stack" method="post" enctype="multipart/form-data"
+          th:action="@{/admin/utility-reminders/{id}/incident(id=${reminder.id})}">
+      <div class="form-grid">
+        <label>异常类型<select name="category" required>
+          <option th:each="entry : ${categories}" th:value="${entry}" th:selected="${entry == defaultCategory}"
+                  th:text="${entry.label}"></option></select></label>
+        <label>发现时间<input type="datetime-local" name="detectedAt" th:value="${now}" required></label>
+        <label>严重程度<select name="severity" required>
+          <option th:each="entry : ${severities}" th:value="${entry}" th:selected="${entry.name() == 'NORMAL'}"
+                  th:text="${entry.label}"></option></select></label>
+        <label>附件（可选，居民可见）
+          <input name="attachment" type="file" accept="image/jpeg,image/png">
+        </label>
+      </div>
+      <label>异常描述（居民可见）<textarea name="description" required maxlength="1000" rows="4"></textarea></label>
+      <button type="submit">登记异常</button>
+    </form>
+  </section>
+</main>
+</html>

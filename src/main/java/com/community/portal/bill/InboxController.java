@@ -17,11 +17,14 @@ import org.springframework.web.bind.annotation.RequestParam;
 class InboxController {
   private final ResidentInbox inbox;
   private final ManualUtilityReminders reminders;
+  private final IncidentCases incidents;
   private final ZoneId zone;
 
-  InboxController(ResidentInbox inbox, ManualUtilityReminders reminders, ZoneId zone) {
+  InboxController(
+      ResidentInbox inbox, ManualUtilityReminders reminders, IncidentCases incidents, ZoneId zone) {
     this.inbox = inbox;
     this.reminders = reminders;
+    this.incidents = incidents;
     this.zone = zone;
   }
 
@@ -47,6 +50,7 @@ class InboxController {
     model.addAttribute("message", message);
     if (message.manual()) {
       model.addAttribute("manualReminder", reminders.residentReminder(message.manualReminderId()));
+      model.addAttribute("incidentId", incidents.linked(message.manualReminderId(), actor));
       model.addAttribute("feedback", reminders.residentFeedback(id));
       model.addAttribute("outcomes", Outcome.values());
     }

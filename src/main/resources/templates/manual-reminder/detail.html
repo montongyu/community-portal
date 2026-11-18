@@ -7,6 +7,10 @@
   <section class="panel">
     <dl th:replace="~{manual-reminder/facts :: facts(${entry})}"></dl>
     <p class="secondary" th:text="|${entry.creator} 登记于 ${#temporals.format(entry.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+    <a th:if="${incidentId != null}" class="button quiet" th:href="@{/admin/incidents/{id}(id=${incidentId})}"
+       th:text="|查看关联异常 #${incidentId}|"></a>
+    <a th:if="${incidentId == null && (entry.status.name() == 'CHECK' || entry.status.name() == 'FOLLOW_UP')}"
+       class="button quiet" th:href="@{/admin/utility-reminders/{id}/incident(id=${entry.id})}">转入异常中心</a>
   </section>
   <section class="panel">
     <h2>接收范围预览</h2>

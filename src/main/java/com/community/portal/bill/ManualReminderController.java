@@ -23,11 +23,14 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @RequestMapping("/admin/utility-reminders")
 class ManualReminderController {
   private final ManualUtilityReminders reminders;
+  private final IncidentCases incidents;
   private final BillQueries bills;
   private final ZoneId zone;
 
-  ManualReminderController(ManualUtilityReminders reminders, BillQueries bills, ZoneId zone) {
+  ManualReminderController(
+      ManualUtilityReminders reminders, IncidentCases incidents, BillQueries bills, ZoneId zone) {
     this.reminders = reminders;
+    this.incidents = incidents;
     this.bills = bills;
     this.zone = zone;
   }
@@ -66,6 +69,7 @@ class ManualReminderController {
   @GetMapping("/{id}")
   String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("detail", reminders.detail(id, actor));
+    model.addAttribute("incidentId", incidents.linked(id, actor));
     model.addAttribute("handlers", reminders.handlers(actor));
     model.addAttribute("statuses", Status.values());
     return "manual-reminder/detail";

@@ -370,7 +370,7 @@ class ManualUtilityReminders {
         .update();
   }
 
-  private Reminder adminReminder(long id, Actor actor, boolean lock) {
+  Reminder adminReminder(long id, Actor actor, boolean lock) {
     actor.requireRole(Role.ADMIN);
     return jdbc.sql(
             REMINDERS
