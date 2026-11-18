@@ -160,12 +160,12 @@ class IncidentSources {
   }
 
   String blockedReason(Source source) {
-    return source == Source.MEAL ? "请选择配送助餐订单。" : "仅生成失败的周期发生记录可以转入异常中心。";
+    return source == Source.MEAL ? "请选择配送订单或已有售罄提案的助餐订单。" : "仅生成失败的周期发生记录可以转入异常中心。";
   }
 
   boolean transferable(Source source, BusinessRecord record) {
     return switch (source) {
-      case MEAL -> "DELIVERY".equals(record.kind());
+      case MEAL -> "DELIVERY".equals(record.kind()) || hasSubstitution(record.id());
       case RECURRING -> "FAILED".equals(record.status());
       case PET, REPAIR -> true;
       case UTILITY_MANUAL -> false;
@@ -173,6 +173,14 @@ class IncidentSources {
   }
 
   void requireCategory(Source source, BusinessRecord record, Category category) {
+    if (source == Source.MEAL) {
+      if (category == Category.SOLD_OUT && !hasSubstitution(record.id())) {
+        throw conflict("请先从订单登记售罄替换提案。");
+      }
+      if (category != Category.SOLD_OUT && !"DELIVERY".equals(record.kind())) {
+        throw conflict("配送异常只能关联配送订单。");
+      }
+    }
     if (source == Source.REPAIR
         && category == Category.QUOTE_DISPUTE
         && jdbc.sql("SELECT 1 FROM repair_quote WHERE order_id = :id LIMIT 1")
@@ -182,6 +190,13 @@ class IncidentSources {
             .isEmpty()) {
       throw conflict("报价争议须关联已有报价的工单。");
     }
+  }
+
+  private boolean hasSubstitution(long id) {
+    return jdbc.sql("SELECT EXISTS (SELECT 1 FROM meal_substitution WHERE order_id = :id)")
+        .param("id", id)
+        .query(Boolean.class)
+        .single();
   }
 
   Origin origin(Source source, BusinessRecord record, Actor actor) {

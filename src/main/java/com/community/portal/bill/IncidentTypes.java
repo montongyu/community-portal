@@ -29,7 +29,7 @@ public final class IncidentTypes {
       return switch (this) {
         case UTILITY_MANUAL ->
             List.of(Category.OUTAGE_CHECK, Category.DISPUTE, Category.ASSISTANCE, Category.OTHER);
-        case MEAL -> List.of(Category.NO_RECIPIENT, Category.DELIVERY_FAILED);
+        case MEAL -> List.of(Category.NO_RECIPIENT, Category.DELIVERY_FAILED, Category.SOLD_OUT);
         case PET -> List.of(Category.SUPPLIES_LOW, Category.CARER_ABSENT, Category.CARE_ISSUE);
         case REPAIR ->
             List.of(Category.SERVICE_ABSENT, Category.ISSUE_UNRESOLVED, Category.QUOTE_DISPUTE);
@@ -45,6 +45,7 @@ public final class IncidentTypes {
     OTHER("其他异常"),
     NO_RECIPIENT("无人接收"),
     DELIVERY_FAILED("配送失败"),
+    SOLD_OUT("菜品售罄待跟进"),
     SUPPLIES_LOW("用品不足"),
     CARER_ABSENT("未到场"),
     CARE_ISSUE("照护履约问题"),

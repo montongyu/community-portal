@@ -19,28 +19,49 @@ public class ResidentInbox {
       """
       LEFT JOIN utility_bill b ON b.id = m.bill_id
       LEFT JOIN utility_manual_reminder n ON n.id = m.manual_reminder_id
-      JOIN utility_account u ON u.id = COALESCE(b.utility_account_id, n.utility_account_id)
+      LEFT JOIN utility_account u ON u.id = COALESCE(b.utility_account_id, n.utility_account_id)
+      LEFT JOIN meal_substitution ms ON ms.id = m.meal_substitution_id
+      LEFT JOIN meal_order mo ON mo.id = ms.order_id
+      LEFT JOIN household mh ON mh.id = mo.household_id
       """;
+
+  private static String mealGrant(String action) {
+    return """
+      EXISTS (SELECT 1 FROM family_grant g WHERE g.household_id = mo.household_id AND g.item_id = mo.diner_id
+        AND g.grantee_account_id = :actor AND g.area = 'MEAL' AND g.action = '%s'
+        AND g.revoked_at IS NULL)
+      """
+        .formatted(action);
+  }
+
   private static final String INBOX_FROM =
       " FROM portal_message m "
           + SOURCE_LINK
           + """
       JOIN portal_account a ON a.id = m.recipient_id AND a.account_status = 'ENABLED'
       JOIN community_role r ON r.account_id = a.id AND r.role = 'RESIDENT'
-        AND r.community_id = u.community_id
+        AND r.community_id = COALESCE(u.community_id, mo.community_id)
       """;
   private static final String INBOX_SCOPE =
-      "m.recipient_id = :actor AND u.community_id = :community AND "
-          + BillQueries.residentScope(":actor", "'RECEIVE_BILL'");
+      "m.recipient_id = :actor AND ((u.community_id = :community AND "
+          + BillQueries.residentScope(":actor", "'RECEIVE_BILL'")
+          + ") OR (mo.community_id = :community AND (mo.created_by = :actor OR "
+          + mealGrant("RECEIVE_ALERT")
+          + ")))";
   private static final String SELECT_MESSAGE =
       """
       SELECT m.id, m.bill_id, m.manual_reminder_id, n.category AS manual_category, u.id AS utility_id,
              m.scheduled_for, m.generated_at, m.delivered_at, m.read_at, m.invalidated_at,
              u.kind, u.account_number, b.period_start, b.period_end, v.due_date, v.amount_due,
              COALESCE(v.sample, false) AS sample, %s,
-             (b.id IS NOT NULL AND m.invalidated_at IS NULL AND %s) AS can_view_bill
+             (b.id IS NOT NULL AND m.invalidated_at IS NULL AND %s) AS can_view_bill,
+             m.meal_substitution_id,
+             CASE WHEN mh.owner_account_id = :actor OR %s THEN mo.id END AS meal_order_id
       """
-              .formatted(BillQueries.STATUS, BillQueries.residentScope(":actor", "'VIEW_BILL'"))
+              .formatted(
+                  BillQueries.STATUS,
+                  BillQueries.residentScope(":actor", "'VIEW_BILL'"),
+                  mealGrant("VIEW_RECORD"))
           + INBOX_FROM
           + " LEFT JOIN "
           + BillQueries.CURRENT_VERSION_DETAILS
@@ -64,7 +85,7 @@ public class ResidentInbox {
       Long billId,
       Long manualReminderId,
       ManualUtilityReminders.Category manualCategory,
-      long utilityId,
+      Long utilityId,
       LocalDate scheduledFor,
       OffsetDateTime generatedAt,
       OffsetDateTime deliveredAt,
@@ -78,7 +99,9 @@ public class ResidentInbox {
       BigDecimal amountDue,
       boolean sample,
       Status status,
-      boolean canViewBill) {
+      boolean canViewBill,
+      Long mealSubstitutionId,
+      Long mealOrderId) {
 
     public boolean expired() {
       return invalidatedAt != null;
@@ -89,10 +112,17 @@ public class ResidentInbox {
     }
 
     public String title() {
+      if (meal()) {
+        return "助餐菜品替换提醒";
+      }
       if (manual()) {
         return "社区人工提醒 · " + manualCategory.label;
       }
       return expired() ? "水电账单到期提醒（已失效）" : kind.label + "账单到期提醒";
+    }
+
+    public boolean meal() {
+      return mealSubstitutionId != null;
     }
 
     public boolean manual() {

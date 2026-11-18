@@ -11,7 +11,7 @@
       <p th:if="${incidentId != null}"><a class="button quiet"
          th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 #${incidentId}|"></a></p>
     </th:block>
-    <th:block th:if="${!message.manual() && !message.expired()}">
+    <th:block th:if="${!message.meal() && !message.manual() && !message.expired()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span>
         <span class="status" th:if="${message.sample}">样例</span></p>
       <p th:if="${message.overdue(today)}">已过截止日期，缴费情况待确认</p>
@@ -25,6 +25,13 @@
         <dt>提醒节点日期</dt><dd th:text="${message.scheduledFor}"></dd>
       </dl>
       <p class="secondary">请在原渠道办理。社区核对状态以平台的登记记录为准。</p>
+    </th:block>
+    <th:block th:if="${message.meal()}">
+      <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
+      <p>餐厅提出了菜品替换。确认前请核对原菜、替代规格和就餐人的忌口。</p>
+      <p class="secondary" th:if="${message.mealOrderId == null}">当前账号可收提醒，查看提案需要就餐人的记录查看授权。</p>
+      <a class="button quiet" th:if="${message.mealOrderId != null}"
+         th:href="@{/resident/meals/orders/{id}/substitutions/{proposal}(id=${message.mealOrderId},proposal=${message.mealSubstitutionId})}">查看替换提案</a>
     </th:block>
     <dl class="details">
       <dt>生成时间</dt><dd th:text="${#temporals.format(message.generatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
@@ -42,7 +49,7 @@
         <button type="submit">标记已读</button>
       </form>
       <a th:if="${message.canViewBill}" class="button quiet" th:href="@{/resident/bills/{id}(id=${message.billId})}">查看账单详情</a>
-      <p th:if="${!message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
+      <p th:if="${!message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
     </div>
   </section>
   <section class="panel" th:if="${message.manual()}">

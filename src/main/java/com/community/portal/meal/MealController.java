@@ -1,5 +1,6 @@
 package com.community.portal.meal;
 
+import com.community.portal.bill.IncidentCases;
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
@@ -29,13 +30,22 @@ public class MealController {
   private final MealCatalog catalog;
   private final MealCheckout checkout;
   private final MealOrders orders;
+  private final MealSubstitutions substitutions;
+  private final IncidentCases incidents;
 
   public MealController(
-      MealAccess access, MealCatalog catalog, MealCheckout checkout, MealOrders orders) {
+      MealAccess access,
+      MealCatalog catalog,
+      MealCheckout checkout,
+      MealOrders orders,
+      MealSubstitutions substitutions,
+      IncidentCases incidents) {
     this.access = access;
     this.catalog = catalog;
     this.checkout = checkout;
     this.orders = orders;
+    this.substitutions = substitutions;
+    this.incidents = incidents;
   }
 
   @GetMapping({"/resident/meals", "/staff/restaurant/meals"})
@@ -145,7 +155,12 @@ public class MealController {
       model.addAttribute("order", orders.courier(id, actor));
       return "meal/courier";
     }
-    model.addAttribute("detail", orders.detail(id, actor));
+    var detail = orders.detail(id, actor);
+    model.addAttribute("detail", detail);
+    model.addAttribute("substitutions", substitutions.history(id));
+    if (actor.role() == Role.RESTAURANT) {
+      model.addAttribute("candidates", substitutions.candidates(detail.order()));
+    }
     return "meal/order";
   }
 
@@ -160,6 +175,69 @@ public class MealController {
       @ModelAttribute("currentActor") Actor actor) {
     orders.advance(id, status, actor);
     return redirectOrder(actor, id);
+  }
+
+  @GetMapping({
+    "/resident/meals/orders/{id}/substitutions/{proposal}",
+    "/staff/restaurant/meals/orders/{id}/substitutions/{proposal}"
+  })
+  String substitution(
+      @PathVariable long id,
+      @PathVariable long proposal,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    var order = orders.authorized(id, actor, Action.VIEW_RECORD, false);
+    var detail = substitutions.detail(id, proposal);
+    model.addAttribute("order", order);
+    model.addAttribute("proposal", detail);
+    model.addAttribute("mealBase", base(actor));
+    model.addAttribute(
+        "canDecide",
+        actor.role() == Role.RESIDENT
+            && detail.history().decision() == MealSubstitutions.Decision.PENDING
+            && orders.canConfirm(order, actor));
+    return "meal/substitution";
+  }
+
+  @PostMapping("/staff/restaurant/meals/orders/{id}/substitutions")
+  String propose(
+      @PathVariable long id,
+      @RequestParam String choice,
+      @ModelAttribute("currentActor") Actor actor) {
+    if (!choice.matches("[0-9]{1,18}:[0-9]{1,18}")) {
+      throw MealCatalog.invalid("请选择原菜和替代规格。");
+    }
+    String[] selected = choice.split(":");
+    long proposal =
+        substitutions.propose(id, Long.parseLong(selected[0]), Long.parseLong(selected[1]), actor);
+    return redirectOrder(actor, id) + "/substitutions/" + proposal;
+  }
+
+  @PostMapping("/staff/restaurant/meals/orders/{id}/substitutions/{proposal}/incident")
+  String reportSubstitution(
+      @PathVariable long id,
+      @PathVariable long proposal,
+      @RequestParam String description,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    orders.authorized(id, actor, Action.VIEW_RECORD, false);
+    if (substitutions.detail(id, proposal).history().decision()
+        == MealSubstitutions.Decision.ACCEPTED) {
+      throw MealCheckout.conflict("已同意的提案无需按售罄待跟进上报。");
+    }
+    long incident = incidents.reportMealSubstitution(id, description, actor);
+    redirect.addFlashAttribute("notice", "已关联异常 #" + incident + "，由社区跟进。");
+    return redirectOrder(actor, id) + "/substitutions/" + proposal;
+  }
+
+  @PostMapping("/resident/meals/orders/{id}/substitutions/{proposal}")
+  String decide(
+      @PathVariable long id,
+      @PathVariable long proposal,
+      @RequestParam boolean accepted,
+      @ModelAttribute("currentActor") Actor actor) {
+    substitutions.decide(id, proposal, accepted, actor);
+    return redirectOrder(actor, id) + "/substitutions/" + proposal;
   }
 
   @PostMapping("/staff/restaurant/meals/orders/{id}/assign")

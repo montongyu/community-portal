@@ -1,3 +1,4 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
 <div xmlns:th="http://www.thymeleaf.org" th:fragment="rows(lines, total)">
   <h2>菜品明细</h2>
   <ul class="record-list">
@@ -9,3 +10,8 @@
   </ul>
   <p th:text="|合计 ¥${total}（演示金额，结算规则待定）|"></p>
 </div>
+<th:block th:fragment="snapshot(item)">
+    <strong th:text="|${item.dishName} · ${item.portion}／${item.texture} × ${item.quantity}|"></strong>
+    <span th:text="| · 食材 ${item.ingredients} · 单价 ¥${item.unitPrice}|"></span>
+</th:block>
+</th:block>

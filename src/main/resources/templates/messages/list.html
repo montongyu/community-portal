@@ -15,7 +15,7 @@
               th:text="${message.title()}"></a>
           <span class="status" th:unless="${message.expired()}" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
         <p th:if="${message.manual()}" th:text="${message.accountNumber}"></p>
-        <p th:if="${!message.manual() && !message.expired()}" th:text="|${message.accountNumber} · ${message.periodStart} 至 ${message.periodEnd}|"></p>
+        <p th:if="${!message.meal() && !message.manual() && !message.expired()}" th:text="|${message.accountNumber} · ${message.periodStart} 至 ${message.periodEnd}|"></p>
         <p class="secondary" th:text="|入站 ${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>
     </ul>

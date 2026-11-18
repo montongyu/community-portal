@@ -16,6 +16,7 @@ import com.community.portal.web.ImageStorage;
 import com.community.portal.web.ImageStorage.StoredPhoto;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -136,6 +137,10 @@ public class IncidentCases {
         && (actor.role() != Role.RESIDENT || !sources.visible(source, sourceId, actor))) {
       return List.of();
     }
+    return sourceReferences(source, sourceId, actor);
+  }
+
+  private List<Reference> sourceReferences(Source source, long sourceId, Actor actor) {
     return jdbc.sql(
             "SELECT id, category FROM incident_case WHERE community_id = :community AND "
                 + source.column
@@ -257,6 +262,27 @@ public class IncidentCases {
   public Created create(
       Source source, long sourceId, Registration form, MultipartFile attachment, Actor actor) {
     actor.requireRole(Role.ADMIN);
+    return createCase(source, sourceId, form, attachment, actor);
+  }
+
+  @Transactional
+  public long reportMealSubstitution(long id, String description, Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    if (!sources.visible(Source.MEAL, id, actor)) {
+      throw notFound();
+    }
+    return createCase(
+            Source.MEAL,
+            id,
+            new Registration(
+                Category.SOLD_OUT, LocalDateTime.now(zone), description, Severity.NORMAL),
+            null,
+            actor)
+        .id();
+  }
+
+  private Created createCase(
+      Source source, long sourceId, Registration form, MultipartFile attachment, Actor actor) {
     boolean manual = source == Source.UTILITY_MANUAL;
     var reminder = manual ? reminders.adminReminder(sourceId, actor, true) : null;
     var business = manual ? null : sources.record(source, sourceId, actor, true);
@@ -266,7 +292,7 @@ public class IncidentCases {
     Long existing =
         manual
             ? linked(sourceId, actor)
-            : references(source.name(), sourceId, actor).stream()
+            : sourceReferences(source, sourceId, actor).stream()
                 .filter(entry -> entry.category() == form.category())
                 .map(Reference::id)
                 .findFirst()

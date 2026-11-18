@@ -284,6 +284,16 @@ public class MealOrders implements CalendarSource {
   public void advance(long id, MealStatus desired, Actor actor) {
     actor.requireRole(desired.operator);
     Order order = authorized(id, actor, Action.CONFIRM, true);
+    if (desired == MealStatus.READY
+        && jdbc.sql(
+                """
+        SELECT EXISTS (SELECT 1 FROM meal_substitution WHERE order_id = :id AND decision = 'PENDING')
+        """)
+            .param("id", id)
+            .query(Boolean.class)
+            .single()) {
+      throw MealCheckout.conflict("请先等待用户处理菜品替换提案。");
+    }
     if (order.status().next(order.mode()) != desired) {
       throw MealCheckout.conflict("当前订单不能执行此操作，请刷新查看最新进度。");
     }
@@ -310,7 +320,7 @@ public class MealOrders implements CalendarSource {
         .update();
   }
 
-  private Order authorized(long id, Actor actor, Action action, boolean lock) {
+  Order authorized(long id, Actor actor, Action action, boolean lock) {
     Order order =
         jdbc.sql(ORDER + (lock ? " FOR UPDATE" : ""))
             .param("id", id)
@@ -336,7 +346,7 @@ public class MealOrders implements CalendarSource {
     return authorized(id, actor, action, true);
   }
 
-  private boolean canConfirm(Order order, Actor actor) {
+  boolean canConfirm(Order order, Actor actor) {
     try {
       access.requireDiner(order.dinerId(), Action.CONFIRM, actor, false);
       return true;
