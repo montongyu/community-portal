@@ -13,7 +13,8 @@ async function login(browser, options) {
   const session = await browser.newContext({ baseURL, ...options });
   const page = await session.newPage();
   await page.goto("/login");
-  await page.getByRole("radio", { name: "居民／家属", exact: true }).check();
+  await page.getByRole("button", { name: "选择身份：请选择身份" }).click();
+  await page.getByRole("option", { name: "居民／家属", exact: true }).click();
   await page.getByLabel("账号", { exact: true }).fill("resident");
   await page.getByLabel("密码", { exact: true }).fill("DemoPortal!2026");
   await page.getByRole("button", { name: "登录", exact: true }).click();
