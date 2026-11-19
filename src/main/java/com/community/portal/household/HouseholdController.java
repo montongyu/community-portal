@@ -2,7 +2,6 @@ package com.community.portal.household;
 
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.household.FamilyPermission.Area;
-import com.community.portal.household.FamilyPermission.ObjectKind;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
@@ -18,15 +17,20 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class HouseholdController {
   private final HouseholdService households;
   private final FamilyHandoffs handoffs;
+  private final HouseholdInvitations invitations;
 
-  public HouseholdController(HouseholdService households, FamilyHandoffs handoffs) {
+  public HouseholdController(
+      HouseholdService households, FamilyHandoffs handoffs, HouseholdInvitations invitations) {
     this.households = households;
     this.handoffs = handoffs;
+    this.invitations = invitations;
   }
 
   @GetMapping("/resident/households")
   String list(@ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("households", households.list(actor));
+    model.addAttribute("assigned", households.hasMembership(actor));
+    model.addAttribute("invitations", invitations.incoming(actor));
     return "household/list";
   }
 
@@ -43,9 +47,9 @@ public class HouseholdController {
     model.addAttribute("items", households.items(home, actor));
     model.addAttribute("utilities", households.utilities(home, actor));
     model.addAttribute("grants", households.grants(home, actor));
+    model.addAttribute("links", households.links(home));
     if (home.ownedBy(actor)) {
-      model.addAttribute("links", households.links(home));
-      model.addAttribute("kinds", ObjectKind.values());
+      model.addAttribute("sentInvitations", invitations.outgoing(home, actor));
       model.addAttribute("areas", Area.values());
       model.addAttribute("serviceActions", Action.services());
       model.addAttribute("utilityActions", Action.utilities());
@@ -63,14 +67,30 @@ public class HouseholdController {
     return detailUrl(id);
   }
 
-  @PostMapping("/resident/households/{id}/links")
-  String link(
+  @PostMapping("/resident/households/{id}/invitations")
+  String invite(
       @PathVariable long id,
       @RequestParam String username,
       @RequestParam String relationship,
       @ModelAttribute("currentActor") Actor actor) {
-    households.linkResident(id, username, relationship, actor);
+    invitations.invite(id, username, relationship, actor);
     return detailUrl(id);
+  }
+
+  @PostMapping("/resident/households/{home}/invitations/{id}/cancel")
+  String cancelInvitation(
+      @PathVariable long home, @PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+    invitations.cancel(home, id, actor);
+    return detailUrl(home);
+  }
+
+  @PostMapping("/resident/households/invitations/{id}/respond")
+  String respond(
+      @PathVariable long id,
+      @RequestParam HouseholdInvitations.Decision decision,
+      @ModelAttribute("currentActor") Actor actor) {
+    Long home = invitations.respond(id, decision, actor);
+    return home == null ? "redirect:/resident/households#invitations" : detailUrl(home);
   }
 
   @PostMapping("/resident/households/{id}/grants")
@@ -129,6 +149,12 @@ public class HouseholdController {
     model.addAttribute("households", households.adminList(actor));
     model.addAttribute("kinds", UtilityKind.values());
     return "household/utility-links";
+  }
+
+  @GetMapping("/admin/household-membership-conflicts")
+  String membershipConflicts(@ModelAttribute("currentActor") Actor actor, Model model) {
+    model.addAttribute("conflicts", households.membershipConflicts(actor));
+    return "household/conflicts";
   }
 
   @PostMapping("/admin/utility-links")

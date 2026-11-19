@@ -10,6 +10,7 @@ import com.community.portal.web.FormText;
 import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
@@ -27,7 +28,7 @@ public class HouseholdService {
     this.handoffs = handoffs;
   }
 
-  public record Household(long id, long ownerAccountId, String name) {
+  public record Household(long id, long ownerAccountId, String name, String ownerName) {
     public boolean ownedBy(Actor actor) {
       return ownerAccountId == actor.accountId();
     }
@@ -41,12 +42,24 @@ public class HouseholdService {
       String preferences,
       String restrictions,
       String address,
-      String contact) {}
+      String contact,
+      Long memberAccountId) {
+    public boolean canEdit(Actor actor, boolean owner) {
+      return owner || (memberAccountId != null && memberAccountId == actor.accountId());
+    }
+  }
 
   public record ContactLink(
       long accountId, String username, String displayName, String relationship) {}
 
   public record Utility(long id, UtilityKind kind, String accountNumber, String address) {}
+
+  public record MembershipConflict(
+      long accountId,
+      String username,
+      String displayName,
+      long householdId,
+      String householdName) {}
 
   public record Grant(
       long id,
@@ -71,7 +84,8 @@ public class HouseholdService {
     actor.requireRole(Role.RESIDENT);
     return jdbc.sql(
             """
-        SELECT h.id, h.owner_account_id, h.name FROM household h
+        SELECT h.id, h.owner_account_id, h.name, a.display_name AS owner_name
+        FROM household h JOIN portal_account a ON a.id = h.owner_account_id
         WHERE h.community_id = :community AND (h.owner_account_id = :account
           OR EXISTS (SELECT 1 FROM household_link l WHERE l.household_id = h.id
                      AND l.account_id = :account))
@@ -104,9 +118,10 @@ public class HouseholdService {
   public List<Item> items(Household household, Actor actor) {
     return jdbc.sql(
             """
-        SELECT i.id, i.kind, i.name, i.notes, i.preferences, i.restrictions, i.address, i.contact
+        SELECT i.id, i.kind, i.name, i.notes, i.preferences, i.restrictions, i.address, i.contact,
+          i.member_account_id
         FROM household_item i WHERE i.household_id = :household
-          AND (:owner OR EXISTS (SELECT 1 FROM family_grant g
+          AND (:owner OR i.member_account_id = :account OR EXISTS (SELECT 1 FROM family_grant g
             WHERE g.household_id = i.household_id AND g.item_id = i.id
               AND g.grantee_account_id = :account AND g.action = 'VIEW_RECORD'
               AND g.revoked_at IS NULL))
@@ -175,24 +190,36 @@ public class HouseholdService {
   @Transactional
   public long create(String name, Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    return jdbc.sql(
-            """
+    requireUnassigned(actor);
+    long householdId;
+    try {
+      householdId =
+          jdbc.sql(
+                  """
         INSERT INTO household (community_id, owner_account_id, name)
-        VALUES (:community, :account, :name) ON CONFLICT DO NOTHING RETURNING id
+        VALUES (:community, :account, :name) RETURNING id
         """)
-        .param("community", actor.communityId())
-        .param("account", actor.accountId())
-        .param("name", FormText.required(name, "家庭名称", 80))
-        .query(Long.class)
-        .optional()
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "家庭名称已存在。"));
+              .param("community", actor.communityId())
+              .param("account", actor.accountId())
+              .param("name", FormText.required(name, "家庭名称", 80))
+              .query(Long.class)
+              .single();
+    } catch (DuplicateKeyException duplicate) {
+      throw alreadyAssigned();
+    }
+    addMemberProfile(householdId, actor);
+    return householdId;
   }
 
   @Transactional
   public void saveItem(long householdId, Long itemId, ItemForm item, Actor actor) {
-    requireOwner(householdId, actor);
+    Household home = accessible(householdId, actor);
     if (item.kind() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择档案类型。");
+    }
+    boolean owner = home.ownedBy(actor);
+    if (itemId == null && (!owner || item.kind() != ObjectKind.PET)) {
+      throw new AccessDeniedException("仅家庭负责人可直接添加宠物，家庭成员通过邀请加入。");
     }
     String sql =
         itemId == null
@@ -205,6 +232,7 @@ public class HouseholdService {
         UPDATE household_item SET name = :name, notes = :notes, preferences = :preferences,
           restrictions = :restrictions, address = :address, contact = :contact
         WHERE household_id = :household AND id = :item AND kind = :kind
+          AND (:owner OR member_account_id = :actor)
         """;
     JdbcClient.StatementSpec write =
         jdbc.sql(sql)
@@ -217,35 +245,41 @@ public class HouseholdService {
             .param("address", FormText.optional(item.address(), "地址", 250))
             .param("contact", FormText.optional(item.contact(), "联系方式", 80));
     if (itemId != null) {
-      write.param("item", itemId);
+      write.param("item", itemId).param("owner", owner).param("actor", actor.accountId());
     }
     if (write.update() == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到对应档案。");
     }
   }
 
-  @Transactional
-  public void linkResident(long householdId, String username, String relationship, Actor actor) {
-    requireOwner(householdId, actor);
-    int linked =
-        jdbc.sql(
-                """
-        INSERT INTO household_link (household_id, account_id, relationship)
-        SELECT :household, a.id, :relationship
-        FROM portal_account a JOIN community_role r ON r.account_id = a.id
-        WHERE a.username = :username AND a.id <> :owner AND r.community_id = :community
-          AND r.role = 'RESIDENT'
-        ON CONFLICT (household_id, account_id) DO UPDATE SET relationship = EXCLUDED.relationship
-        """)
-            .param("household", householdId)
-            .param("owner", actor.accountId())
-            .param("community", actor.communityId())
-            .param("username", FormText.required(username, "居民账号", 64))
-            .param("relationship", FormText.required(relationship, "关联说明", 60))
-            .update();
-    if (linked == 0) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择本社区的其他居民账号。");
+  boolean hasMembership(Actor actor) {
+    return jdbc.sql("SELECT 1 FROM household_occupancy WHERE account_id = :account")
+        .param("account", actor.accountId())
+        .query(Integer.class)
+        .optional()
+        .isPresent();
+  }
+
+  void requireUnassigned(Actor actor) {
+    if (hasMembership(actor)) {
+      throw alreadyAssigned();
     }
+  }
+
+  static ResponseStatusException alreadyAssigned() {
+    return new ResponseStatusException(HttpStatus.CONFLICT, "你已属于一个家庭。");
+  }
+
+  void addMemberProfile(long householdId, Actor member) {
+    jdbc.sql(
+            """
+        INSERT INTO household_item (household_id, kind, name, member_account_id)
+        VALUES (:household, 'MEMBER', :name, :member)
+        """)
+        .param("household", householdId)
+        .param("name", member.displayName())
+        .param("member", member.accountId())
+        .update();
   }
 
   @Transactional
@@ -292,7 +326,7 @@ public class HouseholdService {
         .query(Integer.class)
         .optional()
         .isEmpty()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先关联本社区的居民账号。");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先邀请居民加入本家庭。");
     }
     jdbc.sql(
             """
@@ -345,8 +379,9 @@ public class HouseholdService {
     actor.requireRole(Role.ADMIN);
     return jdbc.sql(
             """
-        SELECT id, owner_account_id, name FROM household WHERE community_id = :community
-        ORDER BY name, id
+        SELECT h.id, h.owner_account_id, h.name, a.display_name AS owner_name
+        FROM household h JOIN portal_account a ON a.id = h.owner_account_id
+        WHERE h.community_id = :community ORDER BY h.name, h.id
         """)
         .param("community", actor.communityId())
         .query(Household.class)
@@ -395,20 +430,38 @@ public class HouseholdService {
         .update();
   }
 
-  private void requireOwner(long householdId, Actor actor) {
+  public List<MembershipConflict> membershipConflicts(Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return jdbc.sql(
+            """
+        SELECT a.id AS account_id, a.username, a.display_name, h.id AS household_id,
+          h.name AS household_name
+        FROM household_occupancy o JOIN portal_account a ON a.id = o.account_id
+        JOIN household_membership_records m ON m.account_id = a.id
+        JOIN household h ON h.id = m.household_id
+        WHERE o.household_id IS NULL AND h.community_id = :community
+        ORDER BY a.id, h.id
+        """)
+        .param("community", actor.communityId())
+        .query(MembershipConflict.class)
+        .list();
+  }
+
+  void requireOwner(long householdId, Actor actor) {
     actor.requireRole(Role.RESIDENT);
     if (!inCommunity(householdId, actor, true).ownedBy(actor)) {
-      throw new AccessDeniedException("仅家庭负责人可变更档案、关联及授权。");
+      throw new AccessDeniedException("仅家庭负责人可执行此操作。");
     }
   }
 
   private Household inCommunity(long householdId, Actor actor, boolean lock) {
     return jdbc.sql(
             """
-        SELECT id, owner_account_id, name FROM household
-        WHERE id = :household AND community_id = :community
+        SELECT h.id, h.owner_account_id, h.name, a.display_name AS owner_name
+        FROM household h JOIN portal_account a ON a.id = h.owner_account_id
+        WHERE h.id = :household AND h.community_id = :community
         """
-                + (lock ? " FOR NO KEY UPDATE" : ""))
+                + (lock ? " FOR NO KEY UPDATE OF h" : ""))
         .param("household", householdId)
         .param("community", actor.communityId())
         .query(Household.class)

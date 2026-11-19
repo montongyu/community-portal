@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('家庭归属核对', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin}">返回社区管理后台</a></p>
+  <h1>家庭归属核对</h1>
+  <section class="panel">
+    <p th:if="${conflicts.empty}">本社区暂无待核对的历史家庭归属。</p>
+    <th:block th:unless="${conflicts.empty}">
+      <p class="notice">以下账号已有多条历史归属。请按账号和家庭编号核对原记录，相关账号暂时无法新增家庭归属。</p>
+      <ul class="record-list">
+        <li th:each="entry : ${conflicts}">
+          <strong th:text="|${entry.displayName}（${entry.username}） · 账号 #${entry.accountId}|"></strong>
+          <p th:text="|${entry.householdName} · 家庭 #${entry.householdId}|"></p>
+        </li>
+      </ul>
+    </th:block>
+  </section>
+</main>
+</html>
