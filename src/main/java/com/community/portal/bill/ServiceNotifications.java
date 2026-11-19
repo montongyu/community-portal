@@ -23,8 +23,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class ServiceNotifications {
   private static final Logger LOG = LoggerFactory.getLogger(ServiceNotifications.class);
 
-  record Summary(int cases, int messages) {}
-
   record Candidate(long id, long communityId, long adminId) {}
 
   private static final String TEAM =
@@ -87,73 +85,43 @@ class ServiceNotifications {
   @Scheduled(cron = "${app.service-notice.cron:0 * * * * *}", zone = "${app.zone}")
   public void scan() {
     try {
-      scan(OffsetDateTime.now(zone), null, null, null, enabled);
+      OffsetDateTime now = OffsetDateTime.now(zone);
+      if (enabled) {
+        follow(Source.MEAL, now);
+        follow(Source.PET, now);
+      }
+      transactions.executeWithoutResult(tx -> deliver());
     } catch (RuntimeException failure) {
       LOG.warn("Service notification scan failed", failure);
     }
   }
 
-  Summary demo(OffsetDateTime now, Long mealId, Long petId, Actor admin) {
-    admin.requireRole(Role.ADMIN);
-    return scan(now, mealId, petId, admin, mealId != null || petId != null);
-  }
-
-  int mealGrace() {
-    return mealGrace;
-  }
-
-  int petGrace() {
-    return petGrace;
-  }
-
-  private Summary scan(OffsetDateTime now, Long meal, Long pet, Actor admin, boolean overdue) {
-    int created = 0;
-    if (overdue) {
-      if (admin == null || meal != null) {
-        created += follow(Source.MEAL, meal, now, admin);
-      }
-      if (admin == null || pet != null) {
-        created += follow(Source.PET, pet, now, admin);
+  private void follow(Source source, OffsetDateTime now) {
+    for (var entry : due(source, null, null, now, false)) {
+      var admin = identities.activeAccount(entry.adminId()).orElse(null);
+      if (admin != null
+          && admin.role() == Role.ADMIN
+          && admin.communityId() == entry.communityId()) {
+        transactions.executeWithoutResult(tx -> register(source, entry, now, admin));
       }
     }
-    int sent = transactions.execute(tx -> deliver(admin == null ? null : admin.communityId()));
-    return new Summary(created, sent);
   }
 
-  private int follow(Source source, Long id, OffsetDateTime now, Actor operator) {
-    Long community = operator == null ? null : operator.communityId();
-    var candidates = due(source, id, community, now, false);
-    int created = 0;
-    for (var entry : candidates) {
-      var admin =
-          operator == null ? identities.activeAccount(entry.adminId()).orElse(null) : operator;
-      if (admin == null
-          || admin.role() != Role.ADMIN
-          || admin.communityId() != entry.communityId()) {
-        continue;
-      }
-      created += transactions.execute(tx -> register(source, entry, now, admin));
-    }
-    return created;
-  }
-
-  private int register(Source source, Candidate entry, OffsetDateTime now, Actor admin) {
+  private void register(Source source, Candidate entry, OffsetDateTime now, Actor admin) {
     if (due(source, entry.id(), entry.communityId(), now, true).isEmpty()) {
-      return 0;
+      return;
     }
     boolean meal = source == Source.MEAL;
-    var result =
-        cases.create(
-            source,
-            entry.id(),
-            new Registration(
-                meal ? Category.MEAL_LATE : Category.CARER_ABSENT,
-                now.atZoneSameInstant(zone).toLocalDateTime(),
-                meal ? "预约结束超过课程演示阈值，订单仍在待取餐或配送进度，请社区核查。" : "超过课程演示到访阈值，尚无照护者到达记录，请社区核查。",
-                Severity.NORMAL),
-            null,
-            admin);
-    return result.existing() ? 0 : 1;
+    cases.create(
+        source,
+        entry.id(),
+        new Registration(
+            meal ? Category.MEAL_LATE : Category.CARER_ABSENT,
+            now.atZoneSameInstant(zone).toLocalDateTime(),
+            meal ? "预约结束超过配置阈值，订单仍在待取餐或配送进度，请社区核查。" : "超过配置到访阈值，尚无照护者到达记录，请社区核查。",
+            Severity.NORMAL),
+        null,
+        admin);
   }
 
   private List<Candidate> due(
@@ -178,38 +146,34 @@ class ServiceNotifications {
     return query.query(Candidate.class).list();
   }
 
-  private int deliver(Long community) {
+  private void deliver() {
     jdbc.sql(
             """
         INSERT INTO service_notice (kind,origin_id,community_id,household_id,item_id,area,creator_id)
         SELECT s.kind,s.origin_id,s.community_id,s.household_id,s.item_id,s.area,s.creator_id
         FROM service_notice_source s CROSS JOIN service_notice_rollout start
-        WHERE s.happened_at >= start.started_at AND (:community IS NULL OR s.community_id = :community)
+        WHERE s.happened_at >= start.started_at
         ORDER BY s.kind,s.origin_id ON CONFLICT DO NOTHING
         """)
-        .param("community", community, Types.BIGINT)
         .update();
     jdbc.sql(
             """
         UPDATE portal_message m SET invalidated_at = clock_timestamp()
         FROM service_notice n WHERE m.service_notice_id = n.id AND m.invalidated_at IS NULL
-          AND (:community IS NULL OR n.community_id = :community)
           AND NOT EXISTS (SELECT 1 FROM service_notice_source s WHERE s.kind = n.kind AND s.origin_id = n.origin_id)
         """)
-        .param("community", community, Types.BIGINT)
         .update();
-    return jdbc.sql(
+    jdbc.sql(
             """
         INSERT INTO portal_message (recipient_id,kind,service_notice_id)
         SELECT a.id,'SERVICE_EVENT',n.id
         FROM service_notice n JOIN service_notice_source s ON s.kind = n.kind AND s.origin_id = n.origin_id
         JOIN community_role r ON r.community_id = n.community_id AND r.role = 'RESIDENT'
         JOIN portal_account a ON a.id = r.account_id AND a.account_status = 'ENABLED'
-        WHERE (:community IS NULL OR n.community_id = :community) AND %s
+        WHERE %s
         ORDER BY n.id,a.id ON CONFLICT DO NOTHING
         """
                 .formatted(ServiceNoticePolicy.visible("n", "a.id")))
-        .param("community", community, Types.BIGINT)
         .update();
   }
 }

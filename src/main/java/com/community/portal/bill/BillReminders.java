@@ -55,19 +55,11 @@ class BillReminders {
             .list();
     for (long id : candidates) {
       try {
-        deliver(id, day, nodes, false);
+        deliver(id, day, nodes);
       } catch (RuntimeException error) {
         LOG.warn("Bill reminder scan could not complete bill {}", id, error);
       }
     }
-  }
-
-  int demo(long id, LocalDate day) {
-    return deliver(id, day, nodeDates(day), true);
-  }
-
-  String nodes() {
-    return offsets.stream().map(String::valueOf).collect(Collectors.joining("、"));
   }
 
   private Map<LocalDate, Integer> nodeDates(LocalDate day) {
@@ -76,7 +68,7 @@ class BillReminders {
 
   private record Due(int versionNo, LocalDate dueDate) {}
 
-  private int deliver(long bill, LocalDate day, Map<LocalDate, Integer> nodes, boolean sampleOnly) {
+  private int deliver(long bill, LocalDate day, Map<LocalDate, Integer> nodes) {
     return transactions.execute(
         transaction -> {
           // Bill writes take the same bill-row lock. The separate query below reads after the wait.
@@ -96,11 +88,9 @@ class BillReminders {
                       "SELECT v.version_no, v.due_date "
                           + BillQueries.JOIN_CURRENT_VERSION
                           + " WHERE b.id = :id AND v.due_date IN (:dates) AND "
-                          + ELIGIBLE_STATUS
-                          + " AND (NOT :sampleOnly OR v.sample)")
+                          + ELIGIBLE_STATUS)
                   .param("id", bill)
                   .param("dates", nodes.keySet())
-                  .param("sampleOnly", sampleOnly)
                   .query(Due.class)
                   .optional();
           if (current.isEmpty()) {

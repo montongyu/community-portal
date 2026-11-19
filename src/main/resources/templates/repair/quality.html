@@ -5,7 +5,7 @@
   <h1 th:text="|服务信誉 · ${partner.displayName}|"></h1>
   <section class="panel stack">
     <h2>服务质量指标</h2>
-    <p class="secondary" th:text="|课程演示 · 最近 ${quality.windowDays} 天，至少 ${quality.minSamples} 个完成样本；${quality.lowScore} 分及以下计为低评分，${quality.threshold} 个工单事件触发关注。正式规则待定。|"></p>
+    <p class="secondary" th:text="|最近 ${quality.windowDays} 天，至少 ${quality.minSamples} 个完成样本；${quality.lowScore} 分及以下计为低评分，${quality.threshold} 个工单事件触发关注。正式规则待定。|"></p>
     <dl class="details">
       <dt>合作状态</dt><dd th:text="${partner.status == null ? '待建档' : partner.status.label}"></dd>
       <dt>派单工单数</dt><dd th:text="${counts.assigned}"></dd>

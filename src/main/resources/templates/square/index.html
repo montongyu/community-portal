@@ -44,7 +44,6 @@
   <article class="panel topic-card" th:each="topic : ${topics}" th:attr="data-topic-card=${topic.slug}">
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date})}"></div>
     <h2><a class="topic-title-link" data-square-open th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}" th:text="${topic.title}"></a></h2>
-    <span class="preview-badge" th:if="${topic.post.demoKey != null}">样例话题</span>
     <p class="topic-excerpt" th:text="${topic.excerpt}"></p>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions">

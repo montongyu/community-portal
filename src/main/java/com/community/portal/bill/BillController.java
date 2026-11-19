@@ -12,7 +12,6 @@ import com.community.portal.identity.Role;
 import com.community.portal.web.ImageStorage;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
@@ -34,25 +33,19 @@ class BillController {
   private final BillQueries queries;
   private final ImageStorage photos;
   private final ZoneId zone;
-  private final BillReminders reminders;
   private final IncidentCases incidents;
-  private final boolean reminderDemo;
 
   BillController(
       UtilityBills bills,
       BillQueries queries,
       ImageStorage photos,
       ZoneId zone,
-      BillReminders reminders,
-      IncidentCases incidents,
-      @Value("${app.demo.enabled:false}") boolean reminderDemo) {
+      IncidentCases incidents) {
     this.bills = bills;
     this.queries = queries;
     this.photos = photos;
     this.zone = zone;
-    this.reminders = reminders;
     this.incidents = incidents;
-    this.reminderDemo = reminderDemo;
   }
 
   @GetMapping({"/resident/bills", "/admin/bills"})
@@ -88,8 +81,6 @@ class BillController {
     model.addAttribute("sourceVersion", sourceVersion);
     model.addAttribute("billBase", base(actor));
     model.addAttribute("today", LocalDate.now(zone));
-    model.addAttribute("reminderDemo", reminderDemo && actor.role() == Role.ADMIN);
-    model.addAttribute("reminderNodes", reminders.nodes());
     return "bill/detail";
   }
 

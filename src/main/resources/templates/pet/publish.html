@@ -6,7 +6,7 @@
   <p class="notice" th:unless="${verified}">请社区管理员根据住户资料完成核验。正式核验方式待定。</p>
   <p class="notice" th:if="${pets.empty}">暂无可代办的宠物，请先在<a th:href="@{/resident/households}">家庭档案</a>添加宠物或获得代办权限。</p>
   <section class="panel" th:if="${verified && !pets.empty}">
-    <p class="secondary">已完成课程演示住户核验。请填写虚拟地址和联系方式。</p>
+    <p class="secondary">已完成社区住户核验。请填写本次服务所需的地址和联系方式。</p>
     <form method="post" class="stack" th:action="@{/resident/pets}">
       <div class="form-grid">
         <label>家庭宠物<select name="petId" required><option th:each="pet : ${pets}" th:value="${pet.id}" th:text="${pet.name}"></option></select></label>

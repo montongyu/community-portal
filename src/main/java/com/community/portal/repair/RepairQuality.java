@@ -167,7 +167,7 @@ class RepairQuality {
       @Value("${app.repair.quality.low-rating-max:2}") int lowScore,
       @Value("${app.repair.quality.event-threshold:1}") int threshold) {
     if (windowDays < 1 || minSamples < 1 || lowScore < 1 || lowScore > 5 || threshold < 1) {
-      throw new IllegalArgumentException("Invalid repair quality demo configuration");
+      throw new IllegalArgumentException("Invalid repair quality configuration");
     }
     this.jdbc = jdbc;
     this.directory = directory;

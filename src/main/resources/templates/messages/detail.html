@@ -12,8 +12,7 @@
          th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 #${incidentId}|"></a></p>
     </th:block>
     <th:block th:if="${!message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired()}">
-      <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span>
-        <span class="status" th:if="${message.sample}">样例</span></p>
+      <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
       <p th:if="${message.overdue(today)}">已过截止日期，缴费情况待确认</p>
       <dl class="details">
         <dt>费用类型</dt><dd th:text="${message.kind.label}"></dd>

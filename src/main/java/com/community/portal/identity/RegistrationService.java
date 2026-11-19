@@ -68,16 +68,9 @@ class RegistrationService {
             .isEmpty()) {
       throw bad("请选择有效的身份和所属社区。");
     }
-    String username = FormText.required(form.username(), "账号", 40).toLowerCase(Locale.ROOT);
-    if (!username.matches("[a-z][a-z0-9_.-]{2,39}")) {
-      throw bad("账号须以字母开头，使用 3 至 40 位字母、数字、点、下划线或短横线。");
-    }
+    String username = validateUsername(form.username());
     String name = IdentityService.validateDisplayName(form.displayName());
-    if (form.password() == null
-        || form.password().length() < 8
-        || form.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-      throw bad("密码至少 8 个字符，UTF-8 长度不超过 72 字节。");
-    }
+    validatePassword(form.password());
     if (!form.password().equals(form.confirmPassword())) {
       throw bad("两次输入的密码不一致。");
     }
@@ -124,6 +117,22 @@ class RegistrationService {
         .param("role", form.identity().name())
         .update();
     return form.identity();
+  }
+
+  static String validateUsername(String raw) {
+    String username = FormText.required(raw, "账号", 40).toLowerCase(Locale.ROOT);
+    if (!username.matches("[a-z][a-z0-9_.-]{2,39}")) {
+      throw bad("账号须以字母开头，使用 3 至 40 位字母、数字、点、下划线或短横线。");
+    }
+    return username;
+  }
+
+  static void validatePassword(String password) {
+    if (password == null
+        || password.length() < 8
+        || password.getBytes(StandardCharsets.UTF_8).length > 72) {
+      throw bad("密码至少 8 个字符，UTF-8 长度不超过 72 字节。");
+    }
   }
 
   public List<Application> applications(Actor actor) {
@@ -198,7 +207,7 @@ class RegistrationService {
     }
   }
 
-  private ResponseStatusException bad(String reason) {
+  private static ResponseStatusException bad(String reason) {
     return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
   }
 }

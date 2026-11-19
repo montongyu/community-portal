@@ -8,6 +8,11 @@
   </div>
   <div class="grid" th:case="'ADMIN'">
     <section class="panel">
+      <h2>社区基础资料</h2>
+      <p>登记餐厅与公共设施，分配餐厅人员。</p>
+      <a class="button" th:href="@{/admin/community-catalog}">管理基础资料</a>
+    </section>
+    <section class="panel">
       <h2>邻里广场审核</h2>
       <a class="button" th:href="@{/admin/square/reviews}">查看帖子审核</a>
       <a class="button quiet" th:href="@{/admin/square/reports}">处理广场举报</a>
@@ -16,8 +21,6 @@
     </section>
     <section class="panel">
       <h2>异常中心</h2>
-      <a class="button quiet" th:if="${@environment.getProperty('app.demo.enabled', T(java.lang.Boolean), false)}"
-         th:href="@{/admin/service-follow-ups}">课程业务通知扫描</a>
       <p>分派、核查及跟进本社区的异常。</p>
       <a class="button" th:href="@{/admin/incidents}">管理异常</a>
     </section>

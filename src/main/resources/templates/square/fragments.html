@@ -64,7 +64,7 @@
   </section>
   <section th:fragment="ranking" class="panel" data-square-ranking>
     <h2>邻里排行榜</h2>
-    <p class="secondary" th:text="|课程演示 · 近 ${rankingDays} 天|"></p>
+    <p class="secondary" th:text="|近 ${rankingDays} 天|"></p>
     <p th:if="${rankings.empty}" class="empty-state">暂无有效互动。</p>
     <ol class="ranking-podium">
       <li th:each="entry, rank : ${rankings}" th:if="${rank.index < 3}" th:classappend="|rank-${rank.count}|">

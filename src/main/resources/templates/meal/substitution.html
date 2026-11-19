@@ -12,7 +12,7 @@
       <dt>忌口</dt><dd th:text="${order.restrictions.empty ? '未填写' : order.restrictions}"></dd>
       <dt>原菜</dt><dd th:insert="~{meal/lines :: snapshot(${proposal.original})}"></dd>
       <dt>替代菜</dt><dd th:insert="~{meal/lines :: snapshot(${proposal.replacement})}"></dd>
-      <dt>演示差价</dt><dd th:text="|¥${entry.priceDifference}|"></dd>
+      <dt>差价</dt><dd th:text="|¥${entry.priceDifference}|"></dd>
       <dt>提出人及时间</dt><dd th:text="|${entry.proposer} · ${#temporals.format(entry.proposedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
       <th:block th:if="${entry.decidedAt != null}">
         <dt>用户确认</dt><dd th:text="|${entry.responder} · ${#temporals.format(entry.decidedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>

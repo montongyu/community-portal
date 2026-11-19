@@ -1,4 +1,4 @@
-name: community-portal
+name: community-portal-live
 
 services:
   db:
@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: community
       POSTGRES_USER: community
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-community-demo-local}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -18,14 +18,14 @@ services:
   app:
     build: .
     environment:
-      SPRING_PROFILES_ACTIVE: demo
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/community
       SPRING_DATASOURCE_USERNAME: community
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-community-demo-local}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       APP_UPLOAD_DIR: /app/uploads
       APP_RECURRING_WINDOW_DAYS: ${RECURRING_WINDOW_DAYS:-14}
       APP_BILL_REMINDERS_OFFSETS: "${BILL_REMINDER_OFFSETS:--3,0,1}"
       APP_BILL_REMINDERS_CRON: "${BILL_REMINDER_CRON:-0 * * * * *}"
+      APP_REPAIR_CHECK_FEE: "${REPAIR_CHECK_FEE:-}"
       APP_REPAIR_QUALITY_WINDOW_DAYS: ${REPAIR_QUALITY_WINDOW_DAYS:-30}
       APP_REPAIR_QUALITY_MINIMUM_SAMPLES: ${REPAIR_QUALITY_MINIMUM_SAMPLES:-1}
       APP_REPAIR_QUALITY_LOW_RATING_MAX: ${REPAIR_QUALITY_LOW_RATING_MAX:-2}

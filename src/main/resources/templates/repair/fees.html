@@ -1,14 +1,14 @@
 <section xmlns:th="http://www.thymeleaf.org" th:fragment="section" class="panel"
          th:if="${detail.booking != null || !detail.quotes.empty || detail.nextQuote != null}">
   <h2>费用确认</h2>
-  <p class="secondary">金额均为演示样例。费用承担、计费和取消规则待定。</p>
+  <p class="secondary">费用承担、计费和取消规则待定。</p>
   <p th:if="${detail.quotes.empty}">暂无报价。</p>
   <ul class="record-list" th:unless="${detail.quotes.empty}">
     <li th:each="quote : ${detail.quotes}" th:id="|quote-${quote.id}|">
       <strong th:text="|#${quote.id} · ${quote.kind.label} · ¥${quote.amount}|"></strong>
       <span class="status" th:text="${quote.decision == null ? '待确认' : quote.decision.label}"></span>
       <p th:text="${quote.note}"></p>
-      <p class="secondary" th:text="|${quote.proposer ?: '演示配置'} · 第 ${quote.roundNo} 轮 · ${#temporals.format(quote.proposedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+      <p class="secondary" th:text="|${quote.proposer ?: '平台配置'} · 第 ${quote.roundNo} 轮 · ${#temporals.format(quote.proposedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       <p class="secondary" th:if="${quote.decidedAt != null}"
          th:text="|${quote.reviewer} · ${quote.decision.label} · ${#temporals.format(quote.decidedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       <form method="post" th:if="${detail.canConfirm && status == 'ASSIGNED' && quote.decision == null}"
@@ -21,7 +21,7 @@
   <form class="stack" method="post" th:if="${detail.nextQuote != null}"
         th:action="@{/partner/repairs/{id}/quote(id=${order.id})}">
     <input type="hidden" name="kind" th:value="${detail.nextQuote.name()}">
-    <label th:unless="${detail.nextQuote.name() == 'CHECK'}">金额（元，演示）
+    <label th:unless="${detail.nextQuote.name() == 'CHECK'}">金额（元）
       <input name="amount" type="number" min="0" max="99999999.99" step="0.01" required>
     </label>
     <label>报价说明<textarea name="note" maxlength="400" required></textarea></label>

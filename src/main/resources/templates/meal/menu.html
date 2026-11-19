@@ -40,14 +40,14 @@
       <section class="panel" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}">
         <h2 th:text="${dish.name}"></h2>
         <img class="meal-photo" th:if="${dish.hasPhoto}" th:src="@{${dishPath + '/PHOTO'}}" th:alt="${dish.name}">
-        <p th:text="|¥${dish.price}／份 · 演示价格|"></p>
+        <p th:text="|¥${dish.price}／份|"></p>
         <dl class="details">
           <dt>主要食材</dt><dd th:text="${dish.ingredients}"></dd>
           <dt>老人适用</dt><dd><strong th:if="${dish.elderRecommended}">老人推荐 · </strong><span th:text="${dish.elderNote}"></span></dd>
           <dt>儿童适用</dt><dd><strong th:if="${dish.childRecommended}">儿童推荐 · </strong><span th:text="${dish.childNote}"></span></dd>
           <dt>食材证明说明</dt><dd th:text="${dish.proofNote}"></dd>
         </dl>
-        <p><a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材证明样例</a></p>
+        <p><a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材证明</a></p>
         <ul class="record-list">
           <li th:each="option : ${card.options}">
             <strong th:text="|${option.portion} · ${option.texture}|"></strong>

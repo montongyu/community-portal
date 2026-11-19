@@ -4,7 +4,6 @@
 <main class="square-thread">
   <div class="square-toolbar thread-toolbar">
     <a class="button quiet back-link" data-square-back th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a>
-    <span class="preview-badge" th:if="${topic.post.demoKey != null}">样例话题</span>
     <a class="button quiet" th:href="@{/resident/square/mine}">我的帖子</a>
   </div>
   <p class="notice" role="status" th:if="${reportNotice}" th:text="${reportNotice}"></p>

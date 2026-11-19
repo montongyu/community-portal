@@ -8,9 +8,9 @@
       <dt>合作人员</dt><dd th:text="${partner.displayName}"></dd>
       <dt>负责人</dt><dd th:text="${item.handler}"></dd>
       <dt>处理状态</dt><dd th:text="${item.status.label}"></dd>
-      <dt>触发工单数</dt><dd th:text="|${item.eventCount}（演示阈值 ${item.eventThreshold}）|"></dd>
+      <dt>触发工单数</dt><dd th:text="|${item.eventCount}（配置阈值 ${item.eventThreshold}）|"></dd>
       <dt>完成样本与反馈人数</dt><dd th:text="|${item.sampleSize} 个完成样本 · ${item.feedbackPeople} 位反馈居民|"></dd>
-      <dt>统计窗口</dt><dd th:text="|最近 ${item.windowDays} 天（课程演示）|"></dd>
+      <dt>统计窗口</dt><dd th:text="|最近 ${item.windowDays} 天|"></dd>
     </dl>
     <h2>关联工单</h2>
     <ul class="record-list">

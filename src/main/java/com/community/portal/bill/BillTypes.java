@@ -46,15 +46,13 @@ final class BillTypes {
       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate periodEnd,
       BigDecimal amount,
       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
-      String source,
-      boolean sample) {}
+      String source) {}
 
   public record Correction(
       int version,
       BigDecimal amount,
       @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueDate,
       String source,
-      boolean sample,
       String reason) {}
 
   public record FeedbackForm(

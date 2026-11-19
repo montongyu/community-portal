@@ -49,7 +49,6 @@
         <a th:href="@{${billBase + '/' + bill.id}}"
            th:text="|账单 #${bill.id} · ${bill.kind.label} · ${bill.accountNumber}|"></a>
         <span class="status" th:text="${bill.status.label}"></span>
-        <span class="status" th:if="${bill.sample}">样例</span>
         <p th:text="|${bill.periodStart} 至 ${bill.periodEnd} · 应缴 ¥${bill.amountDue}|"></p>
         <p class="secondary" th:text="|截止日期 ${bill.dueDate == null ? '未提供' : bill.dueDate}|"></p>
         <p th:if="${bill.overdue(today)}">已过截止日期，缴费情况待确认</p>

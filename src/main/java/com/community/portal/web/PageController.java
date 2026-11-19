@@ -4,7 +4,6 @@ import com.community.portal.bill.ResidentInbox;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.IdentityService;
 import com.community.portal.identity.Role;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.availability.ApplicationAvailability;
 import org.springframework.boot.availability.ReadinessState;
 import org.springframework.http.HttpStatus;
@@ -25,19 +24,16 @@ public class PageController {
   private final JdbcClient jdbc;
   private final ApplicationAvailability availability;
   private final ResidentInbox inbox;
-  private final boolean demo;
 
   public PageController(
       IdentityService identities,
       JdbcClient jdbc,
       ApplicationAvailability availability,
-      ResidentInbox inbox,
-      @Value("${app.demo.enabled:false}") boolean demo) {
+      ResidentInbox inbox) {
     this.identities = identities;
     this.jdbc = jdbc;
     this.availability = availability;
     this.inbox = inbox;
-    this.demo = demo;
   }
 
   @GetMapping("/health")
@@ -52,7 +48,6 @@ public class PageController {
 
   @GetMapping("/login")
   String login(Authentication authentication, Model model) {
-    model.addAttribute("demo", demo);
     model.addAttribute("identities", Role.values());
     return identities.active(authentication).isEmpty() ? "login" : "redirect:/";
   }

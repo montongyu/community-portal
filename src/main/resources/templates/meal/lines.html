@@ -8,7 +8,7 @@
       <p th:text="|单价 ¥${line.unitPrice} · 小计 ¥${line.total()}|"></p>
     </li>
   </ul>
-  <p th:text="|合计 ¥${total}（演示金额，结算规则待定）|"></p>
+  <p th:text="|合计 ¥${total}（结算规则待定）|"></p>
 </div>
 <th:block th:fragment="snapshot(item)">
     <strong th:text="|${item.dishName} · ${item.portion}／${item.texture} × ${item.quantity}|"></strong>

@@ -89,7 +89,7 @@ public class RepairController {
     }
     model.addAttribute("category", category);
     model.addAttribute("subjects", repairs.bookingSubjects(actor));
-    model.addAttribute("checkFee", repairs.demoCheckFee());
+    model.addAttribute("checkFee", repairs.checkFee());
     return "repair/booking";
   }
 

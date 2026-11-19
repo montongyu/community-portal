@@ -314,8 +314,8 @@ public class RepairService implements CalendarSource {
     return bookings.subjects(actor);
   }
 
-  public BigDecimal demoCheckFee() {
-    return fees.demoCheckFee();
+  public BigDecimal checkFee() {
+    return fees.checkFee();
   }
 
   @Transactional
@@ -428,7 +428,7 @@ public class RepairService implements CalendarSource {
     RepairOrder order = visibleOrder(id, actor, true);
     order.requireStatus(RepairStatus.ASSIGNED);
     fees.propose(order, kind, amount, note, actor);
-    activity(order, actor, "提交" + kind.label, "演示报价已登记，等待有权人员确认。");
+    activity(order, actor, "提交" + kind.label, "报价已登记，等待有权人员确认。");
   }
 
   @Transactional
@@ -441,7 +441,7 @@ public class RepairService implements CalendarSource {
         order,
         actor,
         decision == RepairFees.Decision.APPROVED ? "确认费用" : "拒绝报价",
-        "报价 #" + quote + " · " + decision.label + "（演示）。");
+        "报价 #" + quote + " · " + decision.label + "。");
   }
 
   @Transactional

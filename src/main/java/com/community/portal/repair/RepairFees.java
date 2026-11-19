@@ -51,16 +51,22 @@ class RepairFees {
       OffsetDateTime decidedAt) {}
 
   private final JdbcClient jdbc;
-  private final BigDecimal demoCheckFee;
+  private final BigDecimal checkFee;
 
-  RepairFees(
-      JdbcClient jdbc, @Value("${app.repair.demo-check-fee:30.00}") BigDecimal demoCheckFee) {
+  RepairFees(JdbcClient jdbc, @Value("${app.repair.check-fee:}") String checkFee) {
     this.jdbc = jdbc;
-    this.demoCheckFee = validAmount(demoCheckFee);
+    this.checkFee = checkFee.isBlank() ? null : validAmount(new BigDecimal(checkFee.strip()));
   }
 
-  BigDecimal demoCheckFee() {
-    return demoCheckFee;
+  BigDecimal checkFee() {
+    return checkFee;
+  }
+
+  private BigDecimal requireCheckFee() {
+    if (checkFee == null) {
+      throw conflict("社区尚未配置上门检查费，暂不能安排住户疏通检查。");
+    }
+    return checkFee;
   }
 
   List<Quote> history(long order) {
@@ -79,16 +85,18 @@ class RepairFees {
   }
 
   void addCheckFee(RepairOrder order) {
-    insert(order, Kind.CHECK, demoCheckFee, "演示标准检查费，确认前不安排现场检查。", null);
+    insert(order, Kind.CHECK, requireCheckFee(), "当前配置的检查费，确认前不安排现场检查。", null);
   }
 
   void propose(RepairOrder order, Kind kind, BigDecimal amount, String note, Actor actor) {
     if (kind != nextQuote(order.getCategory(), history(order.getId()))) {
       throw conflict("当前阶段无法提交此类报价，请刷新后查看费用进度。");
     }
-    BigDecimal price = amount == null && kind == Kind.CHECK ? demoCheckFee : validAmount(amount);
-    if (kind == Kind.CHECK && price.compareTo(demoCheckFee) != 0) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "检查费须使用公开的演示样例金额。");
+    BigDecimal configuredPrice = kind == Kind.CHECK ? requireCheckFee() : null;
+    BigDecimal price =
+        amount == null && configuredPrice != null ? configuredPrice : validAmount(amount);
+    if (kind == Kind.CHECK && price.compareTo(configuredPrice) != 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "检查费须使用公布的配置金额。");
     }
     insert(order, kind, price, FormText.required(note, "报价说明", 400), actor.accountId());
   }

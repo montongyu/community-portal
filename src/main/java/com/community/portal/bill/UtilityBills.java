@@ -98,8 +98,7 @@ class UtilityBills implements CalendarSource {
             .query(Long.class)
             .optional()
             .orElseThrow(() -> conflict("该户号的同一账期已有账单，请打开原账单查看或更正。"));
-    recordVersion(
-        id, 1, form.amount(), form.dueDate(), form.source(), form.sample(), null, false, actor);
+    recordVersion(id, 1, form.amount(), form.dueDate(), form.source(), false, null, false, actor);
     return id;
   }
 
@@ -112,9 +111,8 @@ class UtilityBills implements CalendarSource {
     var source = FormText.required(form.source(), "资料来源", 400);
     if (amount.equals(previous.amountDue())
         && Objects.equals(form.dueDate(), previous.dueDate())
-        && source.equals(previous.source())
-        && form.sample() == previous.sample()) {
-      throw invalid("请先修改应缴金额、截止日期、来源或样例标记。");
+        && source.equals(previous.source())) {
+      throw invalid("请先修改应缴金额、截止日期或来源。");
     }
     recordVersion(
         id,
@@ -122,7 +120,7 @@ class UtilityBills implements CalendarSource {
         amount,
         form.dueDate(),
         source,
-        form.sample(),
+        previous.sample(),
         FormText.required(form.reason(), "更正原因", 400),
         bill.status() != Status.WAITING,
         actor);

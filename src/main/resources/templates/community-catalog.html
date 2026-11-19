@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('社区基础资料', ~{::main})}">
+<main class="stack">
+  <a class="button quiet" th:href="@{/admin}">返回管理工作台</a>
+  <h1>社区基础资料</h1>
+  <p th:if="${catalogResult}" class="notice" role="status" th:text="${catalogResult}"></p>
+  <section class="panel">
+    <h2>餐厅</h2>
+    <p th:if="${restaurants.empty}" class="secondary">尚未登记餐厅。</p>
+    <ul class="record-list" th:unless="${restaurants.empty}">
+      <li th:each="entry : ${restaurants}">
+        <strong th:text="${entry.name}"></strong> · <span th:text="${entry.address}"></span>
+        <ul>
+          <li th:each="staff : ${assignments}" th:if="${staff.restaurantId == entry.id}"
+              th:text="|${staff.name}（${staff.username}）|"></li>
+        </ul>
+      </li>
+    </ul>
+    <form class="stack" method="post" th:action="@{/admin/community-catalog/restaurants}">
+      <label>餐厅名称<input name="name" required maxlength="120"></label>
+      <label>餐厅地址<input name="address" required maxlength="250"></label>
+      <button type="submit">登记餐厅</button>
+    </form>
+    <h3>分配餐厅人员</h3>
+    <p th:if="${people.empty}" class="secondary">请先在<a th:href="@{/admin/registrations}">注册审核</a>启用餐厅人员账号。</p>
+    <form th:if="${!people.empty && !restaurants.empty}" class="stack" method="post"
+          th:action="@{/admin/community-catalog/assignments}">
+      <label>餐厅<select name="restaurant" required>
+        <option th:each="entry : ${restaurants}" th:value="${entry.id}" th:text="${entry.name}"></option>
+      </select></label>
+      <label>餐厅人员<select name="staff" required>
+        <option th:each="entry : ${people}" th:value="${entry.id}" th:text="|${entry.name}（${entry.username}）|"></option>
+      </select></label>
+      <button type="submit">保存分配</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>公共设施</h2>
+    <p th:if="${facilities.empty}" class="secondary">尚未登记公共设施。</p>
+    <ul class="record-list" th:unless="${facilities.empty}">
+      <li th:each="entry : ${facilities}" th:text="|${entry.code} · ${entry.location} · ${entry.category.label}|"></li>
+    </ul>
+    <form class="stack" method="post" th:action="@{/admin/community-catalog/facilities}">
+      <label>设施编号<input name="code" required maxlength="40"></label>
+      <label>设置位置<input name="location" required maxlength="160"></label>
+      <label>公共服务类别<select name="category" required>
+        <option th:each="category : ${categories}" th:value="${category.name()}" th:text="${category.label}"></option>
+      </select></label>
+      <button type="submit">登记公共设施</button>
+    </form>
+  </section>
+</main>
+</html>

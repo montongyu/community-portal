@@ -519,7 +519,7 @@ public class PetCare implements CalendarSource {
     }
     boolean grant = Boolean.TRUE.equals(form.trialAllowed());
     if (grant && (form.kind() != Meeting.TRIAL || form.start().plusHours(2).isBefore(form.end()))) {
-      throw bad("限时访问仅用于试照护，演示版最多两小时。");
+      throw bad("限时访问仅用于试照护，每次最多两小时。");
     }
     if (application.ownerMet() || application.carerMet()) {
       throw conflict("见面已被一方登记，请先完成本次确认。");
