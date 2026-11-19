@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{identity/auth :: frame('注册', ~{::main}, false)}">
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{identity/auth :: frame('注册', ~{::main})}">
 <main class="auth-main">
   <h2>注册社区账号</h2>
   <p class="secondary">每个账号绑定一种身份。</p>
   <p class="notice error" role="alert" th:if="${registrationError}" th:text="${registrationError}"></p>
   <form method="post" th:action="@{/register}" class="stack" data-register>
-    <th:block th:replace="~{identity/choices :: choices}"></th:block>
+    <th:block th:replace="~{identity/identity-choice :: choice}"></th:block>
     <p class="form-help" data-registration-hint>居民可自助注册。合作、餐厅、配送和照护账号需社区审核。社区管理员须持邀请注册。</p>
     <div class="form-grid">
       <label>账号<input name="username" autocomplete="username" required maxlength="40" th:value="${usernameValue}"></label>
@@ -21,11 +21,14 @@
     <label data-invitation>管理员邀请（仅管理员身份）
       <input name="invitation" maxlength="100" autocomplete="off">
     </label>
-    <div class="form-grid">
+    <div class="password-row">
       <label>密码<input id="new-pwd" name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-      <label>确认密码<input id="confirm-pwd" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="quiet password-toggle" type="button" data-password="new-pwd" aria-pressed="false">显示密码</button>
     </div>
-    <button class="quiet password-toggle" type="button" data-password="new-pwd confirm-pwd" aria-pressed="false">显示密码</button>
+    <div class="password-row">
+      <label>确认密码<input id="confirm-pwd" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+      <button class="quiet password-toggle" type="button" data-password="confirm-pwd" aria-pressed="false">显示确认密码</button>
+    </div>
     <button class="primary-action" type="submit">提交注册</button>
   </form>
   <p class="auth-link">已有账号？<a class="button quiet back-link" th:href="@{/login}">返回登录</a></p>
