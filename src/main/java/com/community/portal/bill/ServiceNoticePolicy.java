@@ -28,6 +28,7 @@ final class ServiceNoticePolicy {
     return """
         (%1$s.household_id IS NULL AND %1$s.creator_id = %2$s OR EXISTS (
           SELECT 1 FROM household h WHERE h.id = %1$s.household_id AND h.community_id = %1$s.community_id
+            AND h.archived_at IS NULL
             AND (h.owner_account_id = %2$s OR EXISTS (
               SELECT 1 FROM family_grant g WHERE g.household_id = h.id AND g.item_id = %1$s.item_id
               AND g.grantee_account_id = %2$s AND g.area = %1$s.area AND g.revoked_at IS NULL

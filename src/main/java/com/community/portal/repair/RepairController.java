@@ -126,6 +126,7 @@ public class RepairController {
                 .toList()
             : List.of());
     model.addAttribute("feedbackConclusions", RepairFeedback.Conclusion.values());
+    model.addAttribute("canReopen", admin && repairs.canReopen(id));
     model.addAttribute("repairBase", base(actor));
     return "repair/detail";
   }

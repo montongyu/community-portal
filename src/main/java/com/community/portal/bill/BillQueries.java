@@ -33,6 +33,7 @@ class BillQueries {
           SELECT 1
           FROM household_utility hu JOIN household h ON h.id = hu.household_id
           WHERE hu.utility_account_id = u.id AND h.community_id = u.community_id
+            AND h.archived_at IS NULL
             AND (h.owner_account_id = %1$s OR EXISTS (
               SELECT 1 FROM family_grant g
               WHERE g.household_id = h.id AND g.utility_account_id = u.id

@@ -46,7 +46,7 @@ class RepairBookings {
       """
       SELECT h.id AS household_id, b.id AS item_id, h.name AS household_name, b.name AS name
       FROM household_item b JOIN household h ON h.id = b.household_id
-      WHERE h.community_id = :community AND b.kind = 'MEMBER' AND (
+      WHERE h.community_id = :community AND b.kind = 'MEMBER' AND h.archived_at IS NULL AND (
         h.owner_account_id = :account OR EXISTS (
           SELECT 1 FROM family_grant g
           WHERE g.household_id = h.id AND g.item_id = b.id AND g.grantee_account_id = :account
@@ -107,7 +107,7 @@ class RepairBookings {
     Subject subject =
         form.itemId() == null
             ? null
-            : subjectQuery(SUBJECTS + " AND b.id = :item", actor)
+            : subjectQuery(SUBJECTS + " AND b.id = :item FOR SHARE OF h", actor)
                 .param("item", form.itemId())
                 .query(Subject.class)
                 .optional()
@@ -168,6 +168,19 @@ class RepairBookings {
         .query(Integer.class)
         .optional()
         .isPresent();
+  }
+
+  boolean activeHousehold(long orderId, boolean lock) {
+    return !jdbc.sql(
+            """
+        SELECT h.archived_at IS NOT NULL FROM repair_booking b
+        JOIN household h ON h.id = b.household_id WHERE b.order_id = :order
+        """
+                + (lock ? " FOR SHARE OF h" : ""))
+        .param("order", orderId)
+        .query(Boolean.class)
+        .optional()
+        .orElse(false);
   }
 
   Booking find(long orderId) {

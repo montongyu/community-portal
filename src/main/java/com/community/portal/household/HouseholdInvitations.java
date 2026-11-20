@@ -40,7 +40,7 @@ class HouseholdInvitations {
         FROM household_invitation i JOIN household h ON h.id = i.household_id
         JOIN portal_account sender ON sender.id = i.inviter_account_id
         WHERE i.invitee_account_id = :account AND h.community_id = :community
-          AND i.status = 'PENDING'
+          AND i.status = 'PENDING' AND h.archived_at IS NULL
         ORDER BY i.id DESC
         """)
         .param("account", actor.accountId())
@@ -134,6 +134,7 @@ class HouseholdInvitations {
             """
         SELECT h.id FROM household_invitation i JOIN household h ON h.id = i.household_id
         WHERE i.id = :id AND i.invitee_account_id = :account AND h.community_id = :community
+          AND h.archived_at IS NULL
         FOR NO KEY UPDATE OF h
         """)
         .param("id", id)

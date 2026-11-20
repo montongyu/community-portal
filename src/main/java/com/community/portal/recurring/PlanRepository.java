@@ -30,7 +30,7 @@ class PlanRepository {
       SELECT i.id, h.id AS household_id, h.name AS household_name, i.name,
              CASE i.kind WHEN 'MEMBER' THEN 'MEAL' ELSE 'PET' END AS kind
       FROM household_item i JOIN household h ON h.id = i.household_id
-      WHERE h.community_id = :community AND i.kind IN ('MEMBER','PET')
+      WHERE h.community_id = :community AND i.kind IN ('MEMBER','PET') AND h.archived_at IS NULL
       """;
   private static final String PLANS =
       """
@@ -78,7 +78,7 @@ class PlanRepository {
   List<Plan> plans(Actor actor) {
     return scoped(
             PLANS
-                + " AND (h.owner_account_id = :account OR EXISTS ("
+                + " AND h.archived_at IS NULL AND (h.owner_account_id = :account OR EXISTS ("
                 + GRANT
                 + " AND g.action = 'VIEW_RECORD')) ORDER BY p.id DESC",
             actor)
@@ -92,7 +92,6 @@ class PlanRepository {
                 + " AND p.id = :id AND (h.owner_account_id = :account OR EXISTS ("
                 + GRANT
                 + " AND g.action = 'VIEW_RECORD'"
-                + (lock ? " FOR SHARE OF g" : "")
                 + "))"
                 + (lock ? " FOR UPDATE OF p" : ""),
             actor)
@@ -126,6 +125,19 @@ class PlanRepository {
   }
 
   boolean can(long item, Action action, Actor actor, boolean lock) {
+    if (lock
+        && jdbc.sql(
+                """
+            SELECT h.id FROM household h JOIN household_item i ON i.household_id = h.id
+            WHERE i.id = :id AND h.community_id = :community AND h.archived_at IS NULL FOR SHARE OF h
+            """)
+            .param("id", item)
+            .param("community", actor.communityId())
+            .query(Long.class)
+            .optional()
+            .isEmpty()) {
+      return false;
+    }
     return scoped(
             OBJECTS
                 + " AND i.id = :id AND (h.owner_account_id = :account OR EXISTS ("

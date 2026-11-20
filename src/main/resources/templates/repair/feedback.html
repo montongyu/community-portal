@@ -54,7 +54,7 @@
         </label>
         <div>
           <button type="submit" th:text="${entry.kind.name() == 'REOPEN' ? '答复并保持原状态' : '提交核查答复'}"></button>
-          <button type="submit" name="reopen" value="true" th:if="${entry.kind.name() == 'REOPEN' && status == 'COMPLETED'}">确认重新处理</button>
+          <button type="submit" name="reopen" value="true" th:if="${canReopen && entry.kind.name() == 'REOPEN' && status == 'COMPLETED'}">确认重新处理</button>
         </div>
       </form>
     </li>

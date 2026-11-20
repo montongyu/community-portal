@@ -22,12 +22,55 @@ public class HouseholdController {
   private final HouseholdService households;
   private final FamilyHandoffs handoffs;
   private final HouseholdInvitations invitations;
+  private final HouseholdArchives archives;
 
   public HouseholdController(
-      HouseholdService households, FamilyHandoffs handoffs, HouseholdInvitations invitations) {
+      HouseholdService households,
+      FamilyHandoffs handoffs,
+      HouseholdInvitations invitations,
+      HouseholdArchives archives) {
     this.households = households;
     this.handoffs = handoffs;
     this.invitations = invitations;
+    this.archives = archives;
+  }
+
+  @GetMapping("/resident/households/{id}/archive")
+  String confirmArchive(
+      @PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+    var target = archives.target(id, actor, false);
+    if (target.archived()) {
+      return "redirect:/resident/households";
+    }
+    var home = households.accessible(id, actor);
+    model.addAttribute("home", home);
+    model.addAttribute("members", households.links(home));
+    model.addAttribute(
+        "activeGrants",
+        households.grants(home, actor).stream()
+            .filter(grant -> grant.revokedAt() == null)
+            .toList());
+    model.addAttribute("invitations", invitations.outgoing(home, actor));
+    model.addAttribute("blockers", archives.blockers(id));
+    model.addAttribute("followUps", archives.followUps(id));
+    return "household/archive";
+  }
+
+  @PostMapping("/resident/households/{id}/archive")
+  String archive(
+      @PathVariable long id,
+      @RequestParam(defaultValue = "false") boolean confirmed,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    if (!confirmed) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请确认删除家庭。");
+    }
+    if (!archives.archive(id, actor).isEmpty()) {
+      redirect.addFlashAttribute("archiveNotice", "请处理下方在办事项后再删除家庭。");
+      return detailUrl(id) + "/archive";
+    }
+    redirect.addFlashAttribute("membershipNotice", "家庭已删除，关联档案与业务历史已保留。");
+    return "redirect:/resident/households";
   }
 
   @GetMapping("/resident/households")

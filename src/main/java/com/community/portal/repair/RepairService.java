@@ -488,6 +488,9 @@ public class RepairService implements CalendarSource {
       Actor actor) {
     actor.requireRole(Role.ADMIN);
     RepairOrder order = visibleOrder(orderId, actor, true);
+    if (reopen && !bookings.activeHousehold(orderId, true)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "原家庭已归档，请保留原记录并按实际需要创建新工单。");
+    }
     var kind =
         feedback.respond(
             order, entryId, note, reopen ? RepairFeedback.Conclusion.CONFIRMED : conclusion, actor);
@@ -501,6 +504,10 @@ public class RepairService implements CalendarSource {
     } else {
       activity(order, actor, "社区核查", "已记录" + kind.label + "的核查答复。");
     }
+  }
+
+  boolean canReopen(long orderId) {
+    return bookings.activeHousehold(orderId, false);
   }
 
   private void requireFees(RepairOrder order) {

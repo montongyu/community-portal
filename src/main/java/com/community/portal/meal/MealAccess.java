@@ -23,7 +23,7 @@ class MealAccess {
       SELECT i.id, h.id AS household_id, h.owner_account_id, h.name AS household_name,
         i.name, i.preferences, i.restrictions, i.address, i.contact
       FROM household_item i JOIN household h ON h.id = i.household_id
-      WHERE h.community_id = :community AND i.kind = 'MEMBER'
+      WHERE h.community_id = :community AND i.kind = 'MEMBER' AND h.archived_at IS NULL
       """;
   private final JdbcClient jdbc;
 
@@ -63,7 +63,7 @@ class MealAccess {
   Diner requireDiner(long id, Action action, Actor actor, boolean lock) {
     actor.requireRole(Role.RESIDENT);
     Diner diner =
-        jdbc.sql(DINERS + " AND i.id = :diner" + (lock ? " FOR SHARE OF i" : ""))
+        jdbc.sql(DINERS + " AND i.id = :diner" + (lock ? " FOR SHARE OF h, i" : ""))
             .param("community", actor.communityId())
             .param("diner", id)
             .query(Diner.class)

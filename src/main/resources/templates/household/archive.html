@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('删除家庭', ~{::main})}">
+<main>
+  <section class="panel stack">
+    <h1 th:text="|删除家庭「${home.name}」|"></h1>
+    <p>家庭会解散并归档。负责人及成员将退出家庭，待接受邀请和原业务授权都会失效。居民账号、历史档案、订单、账单、附件和审计记录仍会保留。</p>
+    <h2>受影响的成员</h2>
+    <ul>
+      <li th:text="|${home.ownerName} · 家庭负责人|"></li>
+      <li th:each="member : ${members}" th:text="|${member.displayName}（${member.username}） · ${member.relationship}|"></li>
+    </ul>
+    <p th:text="|将失效的待接受邀请 ${invitations.size()} 份。|"></p>
+    <h2>将撤销的授权</h2>
+    <p th:if="${activeGrants.empty}">没有生效的业务授权。</p>
+    <ul th:unless="${activeGrants.empty}">
+      <li th:each="grant : ${activeGrants}" th:text="|${grant.grantee} · ${grant.target} · ${grant.area.label} · ${grant.action.label}|"></li>
+    </ul>
+    <h2>在办事项</h2>
+    <p class="notice" th:if="${archiveNotice != null && !blockers.empty}" th:text="${archiveNotice}"></p>
+    <p th:if="${blockers.empty}">没有阻止归档的在办事项。未生成的周期安排停止生成；已提交的缴费反馈仍由社区原流程处理。</p>
+    <th:block th:unless="${blockers.empty}">
+      <p>请先按各业务规则处理以下事项，再返回确认删除。</p>
+      <ul>
+        <li th:each="item : ${blockers}"><a th:href="@{${item.path}}" th:text="${item.label}"></a></li>
+      </ul>
+    </th:block>
+    <ul th:unless="${followUps.empty}">
+      <li th:each="item : ${followUps}"><a th:href="@{${item.path}}" th:text="${item.label}"></a></li>
+    </ul>
+    <form method="post" class="stack" th:if="${blockers.empty}"
+          th:action="@{/resident/households/{id}/archive(id=${home.id})}">
+      <label class="check"><input type="checkbox" name="confirmed" value="true" required>我确认解散并归档此家庭</label>
+      <div><button type="submit">确认删除家庭</button></div>
+    </form>
+    <div><a class="button quiet" th:href="@{/resident/households/{id}(id=${home.id})}">取消并返回家庭详情</a></div>
+  </section>
+</main>
+</html>

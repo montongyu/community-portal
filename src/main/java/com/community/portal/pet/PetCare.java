@@ -40,7 +40,8 @@ public class PetCare implements CalendarSource {
       """
       SELECT i.id, i.household_id, i.name, i.notes FROM household_item i
       JOIN household h ON h.id = i.household_id
-      WHERE i.kind = 'PET' AND h.community_id = :community AND (h.owner_account_id = :actor OR EXISTS (
+      WHERE i.kind = 'PET' AND h.community_id = :community AND h.archived_at IS NULL
+        AND (h.owner_account_id = :actor OR EXISTS (
         SELECT 1 FROM family_grant g WHERE g.household_id = h.id AND g.item_id = i.id
           AND g.grantee_account_id = :actor AND g.area = 'PET_CARE' AND g.action = :action
           AND g.revoked_at IS NULL
@@ -336,7 +337,7 @@ public class PetCare implements CalendarSource {
       throw new AccessDeniedException("请先由社区核验住户资料。");
     }
     Pet pet =
-        petAccess(PETS + " AND i.id = :pet", Action.CREATE_SERVICE, actor)
+        petAccess(PETS + " AND i.id = :pet FOR SHARE OF h", Action.CREATE_SERVICE, actor)
             .param("pet", form.petId())
             .query(Pet.class)
             .optional()

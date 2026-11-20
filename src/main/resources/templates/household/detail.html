@@ -129,5 +129,9 @@
       </details>
     </div>
   </section>
+  <section class="panel" th:if="${owner}">
+    <h2>家庭管理</h2>
+    <a class="button quiet" th:href="@{/resident/households/{id}/archive(id=${home.id})}">删除家庭</a>
+  </section>
 </main>
 </html>

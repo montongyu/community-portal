@@ -59,7 +59,7 @@ class FamilyHandoffs {
   private static final String IMPACT =
       """
       WITH revoked AS (
-        SELECT g.*,h.owner_account_id FROM family_grant g JOIN household h ON h.id = g.household_id
+        SELECT g.*,h.owner_account_id,h.archived_at FROM family_grant g JOIN household h ON h.id = g.household_id
         WHERE g.id = :grant AND g.household_id = :household AND g.revoked_at IS NOT NULL
           AND EXISTS (SELECT 1 FROM portal_account a WHERE a.id = g.grantee_account_id AND a.account_status = 'ENABLED')
       ), current_rights AS (
@@ -122,7 +122,7 @@ class FamilyHandoffs {
           JOIN LATERAL (
             SELECT v.ends_on FROM recurring_plan_version v WHERE v.plan_id = p.id ORDER BY v.id DESC LIMIT 1
           ) latest ON latest.ends_on >= :today
-        WHERE g.action = 'CREATE_SERVICE' AND p.created_by = g.grantee_account_id
+        WHERE g.archived_at IS NULL AND g.action = 'CREATE_SERVICE' AND p.created_by = g.grantee_account_id
           AND g.area = CASE WHEN p.kind = 'PET' THEN 'PET_CARE' ELSE 'MEAL' END
           AND NOT EXISTS (SELECT 1 FROM current_rights WHERE action = 'CREATE_SERVICE')
         UNION ALL
@@ -143,14 +143,17 @@ class FamilyHandoffs {
   private static final String ITEMS =
       """
       SELECT f.id,f.household_id,h.name AS household,f.original_id,f.kind,f.todo,a.display_name AS previous,
-        receiver.display_name AS receiver,g.action AS revoked_action,f.created_at,f.claimed_by,
+        CASE WHEN h.archived_at IS NOT NULL AND f.kind = 'BILL' THEN '社区管理员'
+             ELSE receiver.display_name END AS receiver,
+        g.action AS revoked_action,f.created_at,f.claimed_by,
         claimant.display_name AS claimant,f.claimed_at,finisher.display_name AS finisher,f.completed_at,f.result
       FROM family_service_handoff f JOIN household h ON h.id=f.household_id
         JOIN family_grant g ON g.id=f.grant_id JOIN portal_account a ON a.id=f.previous_id
         JOIN portal_account receiver ON receiver.id=f.receiver_id
         LEFT JOIN portal_account claimant ON claimant.id=f.claimed_by
         LEFT JOIN portal_account finisher ON finisher.id=f.completed_by
-      WHERE h.community_id = :community AND (:admin OR h.owner_account_id = :actor)
+      WHERE h.community_id = :community
+        AND (:admin OR (h.archived_at IS NULL AND h.owner_account_id = :actor))
       """;
   private final JdbcClient jdbc;
   private final ZoneId zone;
@@ -172,7 +175,10 @@ class FamilyHandoffs {
     if (actor.role() != Role.ADMIN) {
       actor.requireRole(Role.RESIDENT);
       jdbc.sql(
-              "SELECT id FROM household WHERE id = :id AND community_id = :community AND owner_account_id = :actor")
+              """
+          SELECT id FROM household WHERE id = :id AND community_id = :community
+            AND owner_account_id = :actor AND archived_at IS NULL
+          """)
           .param("id", household, Types.BIGINT)
           .param("community", actor.communityId())
           .param("actor", actor.accountId())

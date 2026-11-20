@@ -93,7 +93,7 @@ public class HouseholdService {
             """
         SELECT h.id, h.owner_account_id, h.name, a.display_name AS owner_name
         FROM household h JOIN portal_account a ON a.id = h.owner_account_id
-        WHERE h.community_id = :community AND (h.owner_account_id = :account
+        WHERE h.community_id = :community AND h.archived_at IS NULL AND (h.owner_account_id = :account
           OR EXISTS (SELECT 1 FROM household_link l WHERE l.household_id = h.id
                      AND l.account_id = :account AND l.removed_at IS NULL))
         ORDER BY h.name, h.id
@@ -223,33 +223,42 @@ public class HouseholdService {
       return false;
     }
 
-    // Use the same utility-account lock as a single revocation and keep multi-account locking
-    // ordered.
+    revokeHouseholdGrants(householdId, memberId, actor);
+    refreshOccupancy(memberId);
+    return true;
+  }
+
+  void revokeHouseholdGrants(long householdId, Long memberId, Actor actor) {
+    // Use the single-revocation lock and keep utility-account locking ordered.
     jdbc.sql(
             """
         SELECT u.id FROM utility_account u WHERE EXISTS (
           SELECT 1 FROM family_grant g WHERE g.utility_account_id = u.id
-            AND g.household_id = :home AND g.grantee_account_id = :member
+            AND g.household_id = :home AND (:member IS NULL OR g.grantee_account_id = :member)
             AND g.action = 'RECEIVE_BILL' AND g.revoked_at IS NULL
         ) ORDER BY u.id FOR NO KEY UPDATE OF u
         """)
         .param("home", householdId)
-        .param("member", memberId)
+        .param("member", memberId, Types.BIGINT)
         .query(Long.class)
         .list();
     List<Long> revoked =
         jdbc.sql(
                 """
         UPDATE family_grant SET revoked_at = CURRENT_TIMESTAMP, revoked_by = :actor
-        WHERE household_id = :home AND grantee_account_id = :member AND revoked_at IS NULL
+        WHERE household_id = :home AND (:member IS NULL OR grantee_account_id = :member)
+          AND revoked_at IS NULL
         RETURNING id
         """)
             .param("home", householdId)
-            .param("member", memberId)
+            .param("member", memberId, Types.BIGINT)
             .param("actor", actor.accountId())
             .query(Long.class)
             .list();
     revoked.forEach(grantId -> handoffs.recordRevocation(householdId, grantId));
+  }
+
+  void refreshOccupancy(long memberId) {
     jdbc.sql(
             """
         UPDATE household_occupancy
@@ -266,7 +275,6 @@ public class HouseholdService {
         """)
         .param("member", memberId)
         .update();
-    return true;
   }
 
   public List<Grant> grants(Household household, Actor actor) {
@@ -317,6 +325,7 @@ public class HouseholdService {
 
   @Transactional
   public void saveItem(long householdId, Long itemId, ItemForm item, Actor actor) {
+    inCommunity(householdId, actor, true);
     Household home = accessible(householdId, actor);
     if (item.kind() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择档案类型。");
@@ -486,7 +495,7 @@ public class HouseholdService {
             """
         SELECT h.id, h.owner_account_id, h.name, a.display_name AS owner_name
         FROM household h JOIN portal_account a ON a.id = h.owner_account_id
-        WHERE h.community_id = :community ORDER BY h.name, h.id
+        WHERE h.community_id = :community AND h.archived_at IS NULL ORDER BY h.name, h.id
         """)
         .param("community", actor.communityId())
         .query(Household.class)
@@ -564,7 +573,7 @@ public class HouseholdService {
             """
         SELECT h.id, h.owner_account_id, h.name, a.display_name AS owner_name
         FROM household h JOIN portal_account a ON a.id = h.owner_account_id
-        WHERE h.id = :household AND h.community_id = :community
+        WHERE h.id = :household AND h.community_id = :community AND h.archived_at IS NULL
         """
                 + (lock ? " FOR NO KEY UPDATE OF h" : ""))
         .param("household", householdId)
