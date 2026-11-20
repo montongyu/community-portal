@@ -50,7 +50,14 @@ public class HouseholdService {
   }
 
   public record ContactLink(
-      long accountId, String username, String displayName, String relationship) {}
+      long accountId,
+      String username,
+      String displayName,
+      String relationship,
+      long membershipVersion) {}
+
+  public record MemberRemoval(
+      String displayName, String relationship, String removedBy, OffsetDateTime removedAt) {}
 
   public record Utility(long id, UtilityKind kind, String accountNumber, String address) {}
 
@@ -88,7 +95,7 @@ public class HouseholdService {
         FROM household h JOIN portal_account a ON a.id = h.owner_account_id
         WHERE h.community_id = :community AND (h.owner_account_id = :account
           OR EXISTS (SELECT 1 FROM household_link l WHERE l.household_id = h.id
-                     AND l.account_id = :account))
+                     AND l.account_id = :account AND l.removed_at IS NULL))
         ORDER BY h.name, h.id
         """)
         .param("community", actor.communityId())
@@ -104,6 +111,7 @@ public class HouseholdService {
         && jdbc.sql(
                 """
         SELECT 1 FROM household_link WHERE household_id = :id AND account_id = :account
+          AND removed_at IS NULL
         """)
             .param("id", householdId)
             .param("account", actor.accountId())
@@ -156,13 +164,109 @@ public class HouseholdService {
   public List<ContactLink> links(Household household) {
     return jdbc.sql(
             """
-        SELECT a.id AS account_id, a.username, a.display_name, l.relationship
+        SELECT a.id AS account_id, a.username, a.display_name, l.relationship, l.membership_version
         FROM household_link l JOIN portal_account a ON a.id = l.account_id
-        WHERE l.household_id = :household ORDER BY a.username
+        WHERE l.household_id = :household AND l.removed_at IS NULL
+          AND l.account_id <> :owner ORDER BY a.username
         """)
         .param("household", household.id())
+        .param("owner", household.ownerAccountId())
         .query(ContactLink.class)
         .list();
+  }
+
+  List<MemberRemoval> removals(Household home) {
+    return jdbc.sql(
+            """
+        SELECT a.display_name, r.relationship, operator.display_name AS removed_by, r.removed_at
+        FROM household_member_removal r JOIN portal_account a ON a.id = r.account_id
+        JOIN portal_account operator ON operator.id = r.removed_by
+        WHERE r.household_id = :home ORDER BY r.removed_at DESC, r.account_id
+        """)
+        .param("home", home.id())
+        .query(MemberRemoval.class)
+        .list();
+  }
+
+  @Transactional
+  public boolean removeMember(
+      long householdId, long memberId, long membershipVersion, Actor actor) {
+    requireOwner(householdId, actor);
+    if (memberId == actor.accountId()) {
+      throw new AccessDeniedException("负责人不能移除自己。");
+    }
+
+    // Serialize changes to the occupancy of historical members shared by multiple households.
+    jdbc.sql("SELECT account_id FROM household_occupancy WHERE account_id = :member FOR UPDATE")
+        .param("member", memberId)
+        .query(Long.class)
+        .optional();
+    int removed =
+        jdbc.sql(
+                """
+        WITH ended AS (
+          UPDATE household_link SET removed_at = CURRENT_TIMESTAMP
+          WHERE household_id = :home AND account_id = :member
+            AND membership_version = :version AND removed_at IS NULL
+          RETURNING household_id, account_id, membership_version, relationship, removed_at
+        )
+        INSERT INTO household_member_removal
+          (household_id, account_id, membership_version, relationship, removed_by, removed_at)
+        SELECT household_id, account_id, membership_version, relationship, :actor, removed_at FROM ended
+        """)
+            .param("home", householdId)
+            .param("member", memberId)
+            .param("version", membershipVersion)
+            .param("actor", actor.accountId())
+            .update();
+    if (removed == 0) {
+      return false;
+    }
+
+    // Use the same utility-account lock as a single revocation and keep multi-account locking
+    // ordered.
+    jdbc.sql(
+            """
+        SELECT u.id FROM utility_account u WHERE EXISTS (
+          SELECT 1 FROM family_grant g WHERE g.utility_account_id = u.id
+            AND g.household_id = :home AND g.grantee_account_id = :member
+            AND g.action = 'RECEIVE_BILL' AND g.revoked_at IS NULL
+        ) ORDER BY u.id FOR NO KEY UPDATE OF u
+        """)
+        .param("home", householdId)
+        .param("member", memberId)
+        .query(Long.class)
+        .list();
+    List<Long> revoked =
+        jdbc.sql(
+                """
+        UPDATE family_grant SET revoked_at = CURRENT_TIMESTAMP, revoked_by = :actor
+        WHERE household_id = :home AND grantee_account_id = :member AND revoked_at IS NULL
+        RETURNING id
+        """)
+            .param("home", householdId)
+            .param("member", memberId)
+            .param("actor", actor.accountId())
+            .query(Long.class)
+            .list();
+    revoked.forEach(grantId -> handoffs.recordRevocation(householdId, grantId));
+    jdbc.sql(
+            """
+        UPDATE household_occupancy
+        SET household_id = (SELECT CASE WHEN count(*) = 1 THEN min(household_id) END
+                            FROM household_membership_records WHERE account_id = :member)
+        WHERE account_id = :member
+        """)
+        .param("member", memberId)
+        .update();
+    jdbc.sql(
+            """
+        DELETE FROM household_occupancy WHERE account_id = :member
+          AND NOT EXISTS (SELECT 1 FROM household_membership_records WHERE account_id = :member)
+        """)
+        .param("member", memberId)
+        .update();
+    return true;
   }
 
   public List<Grant> grants(Household household, Actor actor) {
@@ -275,6 +379,7 @@ public class HouseholdService {
             """
         INSERT INTO household_item (household_id, kind, name, member_account_id)
         VALUES (:household, 'MEMBER', :name, :member)
+        ON CONFLICT (household_id, member_account_id) DO NOTHING
         """)
         .param("household", householdId)
         .param("name", member.displayName())
@@ -318,7 +423,7 @@ public class HouseholdService {
             """
         SELECT 1 FROM household_link l JOIN community_role r ON r.account_id = l.account_id
         WHERE l.household_id = :household AND l.account_id = :grantee AND r.community_id = :community
-          AND r.role = 'RESIDENT'
+          AND r.role = 'RESIDENT' AND l.removed_at IS NULL
         """)
         .param("household", householdId)
         .param("grantee", accountId)

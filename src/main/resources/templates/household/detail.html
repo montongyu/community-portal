@@ -58,14 +58,26 @@
 
   <section class="panel">
     <h2>家庭成员</h2>
+    <p class="notice" role="status" th:if="${membershipNotice}" th:text="${membershipNotice}"></p>
     <ul class="record-list">
       <li th:text="|${home.ownerName} · 家庭负责人|"></li>
       <li th:each="link : ${links}">
         <strong th:text="${link.displayName}"></strong>
         <span th:if="${owner}" th:text="|（${link.username}）|"></span>
         <span th:text="| · ${link.relationship}|"></span>
+        <a class="button quiet" th:if="${owner}"
+           th:href="@{/resident/households/{id}/members/{member}/remove(id=${home.id},member=${link.accountId})}">移除成员</a>
       </li>
     </ul>
+    <details th:if="${owner && !removals.empty}">
+      <summary>成员移除记录</summary>
+      <ul class="record-list">
+        <li th:each="entry : ${removals}">
+          <strong th:text="|${entry.displayName} · ${entry.relationship}|"></strong>
+          <span th:text="|${entry.removedBy} 移除 · ${#temporals.format(entry.removedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></span>
+        </li>
+      </ul>
+    </details>
     <details th:if="${owner}">
       <summary>邀请家庭成员</summary>
       <p>对方接受邀请后即成为家庭成员。业务权限可单独授予。</p>

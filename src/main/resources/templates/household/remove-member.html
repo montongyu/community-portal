@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('确认移除成员', ~{::main})}">
+<main>
+  <section class="panel narrow">
+    <h1>确认移除成员</h1>
+    <p th:text="|${member.displayName} 将退出「${home.name}」，通过这个家庭取得的访问和代办权限将失效。|"></p>
+    <p>原业务记录保留，需要跟进的事项交回家庭负责人处理。</p>
+    <form method="post" th:action="@{/resident/households/{id}/members/{member}/remove(id=${home.id},member=${member.accountId})}">
+      <input type="hidden" name="membershipVersion" th:value="${member.membershipVersion}">
+      <button type="submit">确认移除</button>
+      <a class="button quiet" th:href="@{/resident/households/{id}(id=${home.id})}">取消</a>
+    </form>
+  </section>
+</main>
+</html>

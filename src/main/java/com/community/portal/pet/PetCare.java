@@ -193,7 +193,8 @@ public class PetCare implements CalendarSource {
       List<Event> history,
       String receipt,
       boolean hasPhoto,
-      boolean recurring) {}
+      boolean recurring,
+      boolean canTerminate) {}
 
   public record Attachment(Resource resource, String mediaType) {}
 
@@ -420,6 +421,7 @@ public class PetCare implements CalendarSource {
     boolean selected = own != null && Objects.equals(task.selectedId(), own.id());
     boolean participant = resident || selected;
     boolean managing = resident && allowed(task, Action.CONFIRM, actor);
+    boolean recurring = resident && recurring(id);
     var qualification =
         resident ? null : dossier.qualification(actor.accountId(), actor.communityId());
     var summary =
@@ -452,7 +454,8 @@ public class PetCare implements CalendarSource {
         participant ? history(id) : List.of(),
         participant ? task.receiptNote() : null,
         participant && task.photoKey() != null,
-        resident && recurring(id));
+        recurring,
+        !recurring && !task.state().closed() && allowed(task, Action.CANCEL, actor));
   }
 
   @Transactional
@@ -766,7 +769,9 @@ public class PetCare implements CalendarSource {
   @Transactional
   public void terminate(long id, String note, Actor actor) {
     Task task = task(id, actor, true);
-    ownerAction(task, actor);
+    if (!allowed(task, Action.CANCEL, actor)) {
+      throw new AccessDeniedException("当前账号没有该宠物的取消权限。");
+    }
     if (recurring(id)) {
       throw conflict("请在周期计划中取消本次安排；已确认的安排须由照护者确认变更。");
     }

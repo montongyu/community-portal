@@ -5,6 +5,8 @@ import com.community.portal.household.FamilyPermission.Area;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,6 +14,8 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 public class HouseholdController {
@@ -49,12 +53,46 @@ public class HouseholdController {
     model.addAttribute("grants", households.grants(home, actor));
     model.addAttribute("links", households.links(home));
     if (home.ownedBy(actor)) {
+      model.addAttribute("removals", households.removals(home));
       model.addAttribute("sentInvitations", invitations.outgoing(home, actor));
       model.addAttribute("areas", Area.values());
       model.addAttribute("serviceActions", Action.services());
       model.addAttribute("utilityActions", Action.utilities());
     }
     return "household/detail";
+  }
+
+  @GetMapping("/resident/households/{id}/members/{member}/remove")
+  String confirmRemoval(
+      @PathVariable long id,
+      @PathVariable long member,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    var home = households.accessible(id, actor);
+    if (!home.ownedBy(actor) || member == actor.accountId()) {
+      throw new AccessDeniedException("仅家庭负责人可移除其他成员。");
+    }
+    var link =
+        households.links(home).stream()
+            .filter(row -> row.accountId() == member)
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到有效家庭成员。"));
+    model.addAttribute("home", home);
+    model.addAttribute("member", link);
+    return "household/remove-member";
+  }
+
+  @PostMapping("/resident/households/{id}/members/{member}/remove")
+  String removeMember(
+      @PathVariable long id,
+      @PathVariable long member,
+      @RequestParam long membershipVersion,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    boolean removed = households.removeMember(id, member, membershipVersion, actor);
+    redirect.addFlashAttribute(
+        "membershipNotice", removed ? "已移除成员，相关家庭授权已撤销。" : "该成员关系已结束或发生变化，请核对当前成员。");
+    return detailUrl(id);
   }
 
   @PostMapping("/resident/households/{id}/items")

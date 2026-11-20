@@ -86,7 +86,8 @@ class HouseholdInvitations {
                 () -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择本社区已启用的其他居民账号。"));
     if (jdbc.sql(
             """
-            SELECT 1 FROM household_link WHERE household_id = :household AND account_id = :invitee
+            SELECT 1 FROM household_link
+            WHERE household_id = :household AND account_id = :invitee AND removed_at IS NULL
             """)
         .param("household", householdId)
         .param("invitee", invitee)
@@ -129,6 +130,18 @@ class HouseholdInvitations {
   @Transactional
   public Long respond(long id, Decision decision, Actor actor) {
     actor.requireRole(Role.RESIDENT);
+    jdbc.sql(
+            """
+        SELECT h.id FROM household_invitation i JOIN household h ON h.id = i.household_id
+        WHERE i.id = :id AND i.invitee_account_id = :account AND h.community_id = :community
+        FOR NO KEY UPDATE OF h
+        """)
+        .param("id", id)
+        .param("account", actor.accountId())
+        .param("community", actor.communityId())
+        .query(Long.class)
+        .optional()
+        .orElseThrow(HouseholdInvitations::unavailable);
     Pending invitation =
         jdbc.sql(
                 """
@@ -153,15 +166,22 @@ class HouseholdInvitations {
     if (decision == Decision.ACCEPTED) {
       households.requireUnassigned(actor);
       try {
-        jdbc.sql(
-                """
+        int joined =
+            jdbc.sql(
+                    """
             INSERT INTO household_link (household_id, account_id, relationship)
             VALUES (:household, :account, :relationship)
+            ON CONFLICT (household_id, account_id) DO UPDATE SET relationship = EXCLUDED.relationship,
+              removed_at = NULL, membership_version = household_link.membership_version + 1
+            WHERE household_link.removed_at IS NOT NULL
             """)
-            .param("household", invitation.householdId())
-            .param("account", actor.accountId())
-            .param("relationship", invitation.relationship())
-            .update();
+                .param("household", invitation.householdId())
+                .param("account", actor.accountId())
+                .param("relationship", invitation.relationship())
+                .update();
+        if (joined == 0) {
+          throw HouseholdService.alreadyAssigned();
+        }
       } catch (DuplicateKeyException duplicate) {
         throw HouseholdService.alreadyAssigned();
       }
