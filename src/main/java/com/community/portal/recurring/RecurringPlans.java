@@ -90,6 +90,9 @@ public class RecurringPlans {
     }
     Target target = repository.target(form.itemId(), form.business(), actor);
     Version version = version(form.business(), target.id(), today(), form, quantities, actor, null);
+    if (form.business() == Business.MEAL) {
+      meals.validatePlanForSave(read(version, PlanSetup.class), actor);
+    }
     long id = repository.create(target, actor);
     repository.saveVersion(id, version, actor);
     return id;
@@ -211,6 +214,9 @@ public class RecurringPlans {
     if (repository.versions(plan.id()).getFirst().id() != draft.baseVersion()
         || draft.version().effectiveOn().isBefore(today())) {
       throw conflict("已有更新或生效日期已过，请重新预览。");
+    }
+    if (plan.kind() == Business.MEAL) {
+      meals.validatePlanForSave(read(draft.version(), PlanSetup.class), actor);
     }
     repository.saveVersion(plan.id(), draft.version(), actor);
   }

@@ -25,7 +25,7 @@ public class MealCatalog {
   private static final String DISHES =
       """
       SELECT d.id, d.name, d.price, d.ingredients, d.proof_note, d.elder_note, d.child_note,
-        d.elder_recommended, d.child_recommended,
+        d.elder_recommended, d.child_recommended, d.enabled,
         EXISTS (SELECT 1 FROM meal_asset a WHERE a.dish_id = d.id AND a.purpose = 'PHOTO') AS has_photo,
         EXISTS (SELECT 1 FROM meal_asset a WHERE a.dish_id = d.id AND a.purpose = 'PROOF') AS has_proof
       FROM meal_dish d WHERE d.restaurant_id = :restaurant
@@ -33,7 +33,8 @@ public class MealCatalog {
   private static final String OPTIONS =
       """
       SELECT v.id, d.id AS dish_id, d.name AS dish_name, d.ingredients, d.price,
-        v.portion, v.texture, v.enabled, COALESCE(s.status, 'UNAVAILABLE') AS supply
+        v.portion, v.texture, v.enabled, d.enabled AS dish_enabled,
+        COALESCE(s.status, 'UNAVAILABLE') AS supply
       FROM meal_dish d JOIN meal_variant v ON v.dish_id = d.id
       LEFT JOIN meal_supply s ON s.variant_id = v.id AND s.slot_id = :slot
       WHERE d.restaurant_id = :restaurant
@@ -73,6 +74,7 @@ public class MealCatalog {
       String childNote,
       boolean elderRecommended,
       boolean childRecommended,
+      boolean enabled,
       boolean hasPhoto,
       boolean hasProof) {}
 
@@ -85,9 +87,10 @@ public class MealCatalog {
       String portion,
       String texture,
       boolean enabled,
+      boolean dishEnabled,
       Supply supply) {
     public Supply availability() {
-      return enabled ? supply : Supply.UNAVAILABLE;
+      return enabled && dishEnabled ? supply : Supply.UNAVAILABLE;
     }
   }
 
@@ -157,7 +160,7 @@ public class MealCatalog {
     return slot != null && slot.bookable(LocalDateTime.now(zone));
   }
 
-  List<Card> cards(long restaurant, Slot slot) {
+  List<Card> cards(long restaurant, Slot slot, boolean staff) {
     var options =
         jdbc
             .sql(OPTIONS + " ORDER BY v.id")
@@ -168,7 +171,7 @@ public class MealCatalog {
             .stream()
             .collect(java.util.stream.Collectors.groupingBy(Option::dishId));
     return jdbc
-        .sql(DISHES + " ORDER BY d.id")
+        .sql(DISHES + (staff ? "" : " AND d.enabled") + " ORDER BY d.id")
         .param("restaurant", restaurant)
         .query(Dish.class)
         .list()
@@ -188,7 +191,7 @@ public class MealCatalog {
   }
 
   @Transactional
-  public void saveDish(long restaurant, Long dish, DishForm form, Actor actor) {
+  public long saveDish(long restaurant, Long dish, DishForm form, Actor actor) {
     staff(restaurant, actor);
     String name = FormText.required(form.name(), "菜名", 120);
     BigDecimal price = form.price();
@@ -199,10 +202,7 @@ public class MealCatalog {
       throw invalid("价格须为非负金额，最多两位小数。");
     }
     // Serialize menu writes for the same restaurant before checking names.
-    jdbc.sql("SELECT 1 FROM meal_restaurant WHERE id = :id FOR NO KEY UPDATE")
-        .param("id", restaurant)
-        .query(Integer.class)
-        .single();
+    lockMenu(restaurant, true);
     if (jdbc.sql(
             """
         SELECT id FROM meal_dish WHERE restaurant_id = :restaurant AND name = :name
@@ -221,12 +221,14 @@ public class MealCatalog {
         INSERT INTO meal_dish (restaurant_id, name, price, ingredients, proof_note, elder_note,
           child_note, elder_recommended, child_recommended)
         VALUES (:restaurant, :name, :price, :ingredients, :proof, :elder, :child, :recommendElder, :recommendChild)
+        RETURNING id
         """
             : """
         UPDATE meal_dish SET name = :name, price = :price, ingredients = :ingredients,
           proof_note = :proof, elder_note = :elder, child_note = :child,
           elder_recommended = :recommendElder, child_recommended = :recommendChild
         WHERE id = :dish AND restaurant_id = :restaurant
+        RETURNING id
         """;
     var statement =
         jdbc.sql(sql)
@@ -242,32 +244,39 @@ public class MealCatalog {
     if (dish != null) {
       statement.param("dish", dish);
     }
-    if (statement.update() == 0) {
-      throw MealAccess.notFound("未找到该餐厅的菜品。");
-    }
+    return statement
+        .query(Long.class)
+        .optional()
+        .orElseThrow(() -> MealAccess.notFound("未找到该餐厅的菜品。"));
   }
 
   @Transactional
   public void saveVariant(
       long restaurant, long dish, String portion, String texture, boolean enabled, Actor actor) {
     staff(restaurant, actor);
+    lockMenu(restaurant, true);
     requireDish(restaurant, dish);
-    jdbc.sql(
-            """
+    if (jdbc.sql(
+                """
         INSERT INTO meal_variant (dish_id, portion, texture, enabled)
         VALUES (:dish, :portion, :texture, :enabled)
         ON CONFLICT (dish_id, portion, texture) DO UPDATE SET enabled = EXCLUDED.enabled
+          WHERE meal_variant.enabled = EXCLUDED.enabled
         """)
-        .param("dish", dish)
-        .param("portion", FormText.required(portion, "份量", 80))
-        .param("texture", FormText.required(texture, "软硬程度", 80))
-        .param("enabled", enabled)
-        .update();
+            .param("dish", dish)
+            .param("portion", FormText.required(portion, "份量", 80))
+            .param("texture", FormText.required(texture, "软硬程度", 80))
+            .param("enabled", enabled)
+            .update()
+        == 0) {
+      throw MealCheckout.conflict("该规格已存在，请从规格管理确认启用或停用。");
+    }
   }
 
   @Transactional
   public long saveSlot(long restaurant, SlotForm form, Actor actor) {
     staff(restaurant, actor);
+    lockMenu(restaurant, true);
     if (form.serviceDate() == null
         || form.startTime() == null
         || form.endTime() == null
@@ -280,7 +289,7 @@ public class MealCatalog {
         INSERT INTO meal_slot (restaurant_id, service_date, start_time, end_time, is_open)
         VALUES (:restaurant, :day, :start, :end, :open)
         ON CONFLICT (restaurant_id, service_date, start_time, end_time)
-        DO UPDATE SET is_open = EXCLUDED.is_open RETURNING id
+        DO UPDATE SET is_open = EXCLUDED.is_open WHERE meal_slot.is_open = EXCLUDED.is_open RETURNING id
         """)
         .param("restaurant", restaurant)
         .param("day", form.serviceDate())
@@ -288,14 +297,29 @@ public class MealCatalog {
         .param("end", form.endTime())
         .param("open", form.open())
         .query(Long.class)
-        .single();
+        .optional()
+        .orElseThrow(() -> MealCheckout.conflict("该时段已存在，请从时段管理确认开放或关闭。"));
   }
 
   @Transactional
   public void setSupply(long restaurant, long slot, long variant, Supply supply, Actor actor) {
     staff(restaurant, actor);
+    lockMenu(restaurant, true);
     slot(restaurant, slot, true, false);
     option(restaurant, slot, variant, false);
+    writeSupply(slot, variant, supply);
+  }
+
+  void lockMenu(long restaurant, boolean write) {
+    jdbc.sql(
+            "SELECT id FROM meal_restaurant WHERE id = :id"
+                + (write ? " FOR NO KEY UPDATE" : " FOR SHARE"))
+        .param("id", restaurant)
+        .query(Long.class)
+        .single();
+  }
+
+  void writeSupply(long slot, long variant, Supply supply) {
     jdbc.sql(
             """
         INSERT INTO meal_supply (slot_id, variant_id, status) VALUES (:slot, :variant, :status)
@@ -311,6 +335,7 @@ public class MealCatalog {
   public void upload(
       long restaurant, long dish, AssetPurpose purpose, MultipartFile file, Actor actor) {
     staff(restaurant, actor);
+    lockMenu(restaurant, true);
     requireDish(restaurant, dish);
     storeAsset(dish, purpose, storage.save(file));
   }
@@ -346,7 +371,7 @@ public class MealCatalog {
     return new Attachment(storage.read(asset.storageKey()), asset.mediaType());
   }
 
-  private void requireDish(long restaurant, long dish) {
+  void requireDish(long restaurant, long dish) {
     jdbc.sql("SELECT 1 FROM meal_dish WHERE restaurant_id = :restaurant AND id = :dish")
         .param("restaurant", restaurant)
         .param("dish", dish)
@@ -355,7 +380,7 @@ public class MealCatalog {
         .orElseThrow(() -> MealAccess.notFound("未找到该餐厅的菜品。"));
   }
 
-  private void staff(long restaurant, Actor actor) {
+  void staff(long restaurant, Actor actor) {
     actor.requireRole(Role.RESTAURANT);
     access.restaurant(restaurant, actor);
   }

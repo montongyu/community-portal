@@ -3,6 +3,10 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <h1>待确认的周期安排变更</h1>
+  <p th:if="${mealOrderId != null}">
+    <a class="button quiet" th:href="@{/staff/restaurant/meals/orders/{id}(id=${mealOrderId})}">返回该助餐订单</a>
+    <a class="button quiet" th:href="@{/staff/restaurant/plan-changes}">查看全部变更</a>
+  </p>
   <section class="panel">
     <p class="empty-state" th:if="${requests.empty}">暂无待确认的变更。</p>
     <ul class="record-list">
@@ -13,6 +17,7 @@
         <p th:if="${entry.newDate != null}" th:text="|申请改到 ${entry.newDate} · ${entry.newStart}–${entry.newEnd}|"></p>
         <p th:text="${entry.reason}"></p>
         <form class="page-actions" method="post" th:action="@{${queue + '/' + entry.id}}">
+          <input th:if="${mealOrderId != null}" type="hidden" name="mealOrderId" th:value="${mealOrderId}">
           <button type="submit" name="approve" value="true">确认变更</button>
           <button class="quiet" type="submit" name="approve" value="false">拒绝并保留原安排</button>
         </form>

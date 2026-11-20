@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('确认菜单操作', ~{::main})}">
+<main>
+  <section class="panel stack">
+    <h1 th:text="|管理 · ${entry.label}|"></h1>
+    <p th:text="|关联订单 ${impact.orders} 笔、周期计划 ${impact.plans} 个、替换提案 ${impact.proposals} 份（含历史）。|"></p>
+    <p th:if="${impact.referenced()}">已有业务引用。可调整后续供应，既有订单及历史继续保留；周期计划后续生成仍须核对当前供应。</p>
+    <p th:unless="${impact.referenced()}">当前没有业务引用，删除后会移除此管理项和专属供应设置。</p>
+    <details th:unless="${relatedOrders.empty}">
+      <summary>查看关联订单（最多 20 笔，在办优先）</summary>
+      <ul class="record-list">
+        <li th:each="order : ${relatedOrders}">
+          <a th:href="@{/staff/restaurant/meals/orders/{id}(id=${order.id})}" th:text="|订单 #${order.id}|"></a>
+          <span th:text="|${order.serviceDate} · ${order.status.labelFor(order.mode)}|"></span>
+        </li>
+      </ul>
+    </details>
+    <form method="post" th:action="@{${path}}" class="action-row">
+      <input type="hidden" name="slotId" th:value="${slotId}">
+      <button type="submit" name="operation" th:value="${entry.enabled ? 'DISABLE' : 'ENABLE'}"
+              th:text="${kind == 'SLOT' ? (entry.enabled ? '确认关闭' : '确认开放') :
+              kind == 'DISH' ? (entry.enabled ? '确认下架' : '确认上架') : (entry.enabled ? '确认停用' : '确认启用')}"></button>
+      <button type="submit" class="quiet" name="operation" value="DELETE" th:unless="${impact.referenced()}">确认删除</button>
+      <a class="button quiet" th:href="@{${back}}">取消</a>
+    </form>
+  </section>
+</main>
+</html>

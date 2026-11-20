@@ -1,0 +1,23 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="panel(path)"
+         id="meal-follow-ups" class="panel stack" th:if="${!reportKinds.empty || !mealFollowUps.empty}">
+  <h2>异常跟进</h2>
+  <ul class="record-list" th:unless="${mealFollowUps.empty}">
+    <li th:each="entry : ${mealFollowUps}">
+      <a th:href="@{${path + '/follow-ups/' + entry.id}(stage=${orderFilter.stage},date=${orderFilter.date},
+         restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}"
+         th:text="|查看异常 #${entry.id} · ${entry.category.label}|"></a>
+      <span class="status" th:text="${entry.status.label}"></span>
+    </li>
+  </ul>
+  <details th:unless="${reportKinds.empty}">
+    <summary>上报订单异常</summary>
+    <form class="stack" method="post" th:action="@{${path + '/follow-ups'}}">
+      <th:block th:replace="~{meal/order-context :: fields}"></th:block>
+      <label>异常类型<select name="category" required>
+        <option th:each="entry : ${reportKinds}" th:value="${entry}" th:text="${entry.label}"></option>
+      </select></label>
+      <label>情况说明（居民可见）<textarea name="description" rows="3" maxlength="1000" required></textarea></label>
+      <div><button type="submit">转入异常中心</button></div>
+    </form>
+  </details>
+</section>

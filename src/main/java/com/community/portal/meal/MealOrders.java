@@ -1,15 +1,19 @@
 package com.community.portal.meal;
 
+import com.community.portal.bill.IncidentTypes.Category;
 import com.community.portal.calendar.CalendarEntry;
 import com.community.portal.calendar.CalendarMonth;
 import com.community.portal.calendar.CalendarSource;
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.FormText;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -36,6 +40,17 @@ public class MealOrders implements CalendarSource {
       "h.community_id = :community AND (h.owner_account_id = :account OR "
           + MealAccess.GRANT.formatted("o.diner_id")
           + ")";
+  static final String UNAVAILABLE_LINES =
+      """
+      EXISTS (SELECT 1 FROM meal_order_line l JOIN meal_variant v ON v.id=l.variant_id
+        JOIN meal_dish d ON d.id=v.dish_id
+        LEFT JOIN meal_supply s ON s.variant_id=l.variant_id AND s.slot_id=o.slot_id
+        WHERE l.order_id=o.id AND (NOT d.enabled OR NOT v.enabled OR s.status IS DISTINCT FROM 'AVAILABLE'))
+      """;
+  static final String PENDING_SUBSTITUTION =
+      """
+      EXISTS (SELECT 1 FROM meal_substitution sub WHERE sub.order_id=o.id AND sub.decision='PENDING')
+      """;
 
   public record Order(
       long id,
@@ -80,7 +95,10 @@ public class MealOrders implements CalendarSource {
       List<Event> events,
       MealStatus next,
       List<Courier> couriers,
-      BigDecimal total) {}
+      BigDecimal total,
+      String preparationBlock,
+      Long planId,
+      String nextStep) {}
 
   public record CourierDetail(
       long id,
@@ -97,10 +115,14 @@ public class MealOrders implements CalendarSource {
 
   private final JdbcClient jdbc;
   private final MealAccess access;
+  private final MealCatalog catalog;
+  private final ZoneId zone;
 
-  public MealOrders(JdbcClient jdbc, MealAccess access) {
+  public MealOrders(JdbcClient jdbc, MealAccess access, MealCatalog catalog, ZoneId zone) {
     this.jdbc = jdbc;
     this.access = access;
+    this.catalog = catalog;
+    this.zone = zone;
   }
 
   public List<Summary> list(Actor actor) {
@@ -226,7 +248,16 @@ public class MealOrders implements CalendarSource {
         history,
         next,
         couriers,
-        lines.stream().map(MealCheckout.Line::total).reduce(BigDecimal.ZERO, BigDecimal::add));
+        lines.stream().map(MealCheckout.Line::total).reduce(BigDecimal.ZERO, BigDecimal::add),
+        actor.role() == Role.RESTAURANT && order.status() == MealStatus.COOKING
+            ? preparationBlock(id)
+            : "",
+        jdbc.sql("SELECT plan_id FROM recurring_occurrence WHERE meal_order_id=:id")
+            .param("id", id)
+            .query(Long.class)
+            .optional()
+            .orElse(null),
+        nextStep(order.status(), order.mode(), order.courierAccountId()));
   }
 
   @Transactional(readOnly = true)
@@ -257,11 +288,17 @@ public class MealOrders implements CalendarSource {
   }
 
   @Transactional
-  public void assign(long id, long courierId, Actor actor) {
+  public void assign(long id, long courierId, Long expectedCourier, String reason, Actor actor) {
     actor.requireRole(Role.RESTAURANT);
     Order order = authorized(id, actor, null, true);
     if (!canAssign(order)) {
-      throw MealCheckout.conflict("该订单当前无法分配配送员。");
+      throw MealCheckout.conflict("仅配送员取餐前可以分配或更换；取餐后请上报异常。");
+    }
+    if (!Objects.equals(order.courierAccountId(), expectedCourier)) {
+      throw MealCheckout.conflict("配送员已变更，请刷新订单再处理。");
+    }
+    if (Objects.equals(order.courierAccountId(), courierId)) {
+      throw MealCheckout.conflict("请选择不同的配送员。");
     }
     Courier courier =
         jdbc.sql(COURIERS + " AND a.id = :id FOR SHARE OF r")
@@ -277,25 +314,35 @@ public class MealOrders implements CalendarSource {
         .param("courier", courierId)
         .param("id", id)
         .update();
-    event(id, order.status(), actor, "分配配送员：" + courier.displayName());
+    String note = "分配配送员：" + courier.displayName();
+    if (order.courierAccountId() != null) {
+      String previous =
+          jdbc.sql("SELECT display_name FROM portal_account WHERE id=:id")
+              .param("id", order.courierAccountId())
+              .query(String.class)
+              .single();
+      note =
+          "更换配送员："
+              + previous
+              + " → "
+              + courier.displayName()
+              + "；原因："
+              + FormText.required(reason, "更换原因", 70);
+    }
+    event(id, order.status(), actor, note);
   }
 
   @Transactional
   public void advance(long id, MealStatus desired, Actor actor) {
     actor.requireRole(desired.operator);
     Order order = authorized(id, actor, Action.CONFIRM, true);
-    if (desired == MealStatus.READY
-        && jdbc.sql(
-                """
-        SELECT EXISTS (SELECT 1 FROM meal_substitution WHERE order_id = :id AND decision = 'PENDING')
-        """)
-            .param("id", id)
-            .query(Boolean.class)
-            .single()) {
-      throw MealCheckout.conflict("请先等待用户处理菜品替换提案。");
-    }
     if (order.status().next(order.mode()) != desired) {
       throw MealCheckout.conflict("当前订单不能执行此操作，请刷新查看最新进度。");
+    }
+    if (desired == MealStatus.READY) {
+      catalog.lockMenu(order.restaurantId(), false);
+      String block = preparationBlock(id);
+      if (!block.isEmpty()) throw MealCheckout.conflict(block);
     }
     jdbc.sql(
             "UPDATE meal_order SET status = :status, updated_at = CURRENT_TIMESTAMP WHERE id = :id")
@@ -303,6 +350,64 @@ public class MealOrders implements CalendarSource {
         .param("id", id)
         .update();
     event(id, desired, actor, desired.labelFor(order.mode()));
+  }
+
+  private String preparationBlock(long id) {
+    return jdbc.sql(
+            """
+        SELECT CASE WHEN %s THEN '仍有待确认的替换，请等候用户处理，或撤回旧提案后重新提出。'
+          WHEN %s THEN '原单仍有售罄或不可供的规格，请重新提替换、恢复供应或转异常。'
+          ELSE '' END FROM meal_order o WHERE o.id=:id
+        """
+                .formatted(PENDING_SUBSTITUTION, UNAVAILABLE_LINES))
+        .param("id", id)
+        .query(String.class)
+        .single();
+  }
+
+  public boolean stockIssue(long id) {
+    return !preparationBlock(id).isEmpty();
+  }
+
+  public List<Category> reportKinds(long id, Actor actor, boolean lock) {
+    if (actor.role() != Role.RESTAURANT && actor.role() != Role.COURIER) return List.of();
+    Order order = authorized(id, actor, Action.VIEW_RECORD, lock);
+    var categories = new java.util.ArrayList<Category>();
+    var state = order.status();
+    if (actor.role() == Role.RESTAURANT
+        && List.of(MealStatus.RESERVED, MealStatus.ACCEPTED, MealStatus.COOKING).contains(state)) {
+      if (lock) catalog.lockMenu(order.restaurantId(), false);
+      if (stockIssue(id)) categories.add(Category.SOLD_OUT);
+    }
+    if (state != MealStatus.DELIVERED && state.next(order.mode()) != null && late(order)) {
+      categories.add(Category.MEAL_LATE);
+    }
+    if (order.mode() == MealMode.DELIVERY
+        && (state == MealStatus.PICKED_UP
+            || state == MealStatus.IN_TRANSIT
+            || (state == MealStatus.READY && actor.role() == Role.RESTAURANT))) {
+      categories.add(Category.DELIVERY_FAILED);
+      if (state != MealStatus.READY) categories.add(Category.NO_RECIPIENT);
+    }
+    return List.copyOf(categories);
+  }
+
+  static String nextStep(MealStatus status, MealMode mode, Long courier) {
+    return switch (status) {
+      case RESERVED -> "接单";
+      case ACCEPTED -> "开始制作";
+      case COOKING -> "登记制作完成";
+      case READY -> mode == MealMode.DINE_IN ? "登记到店" : courier == null ? "分配配送员" : "等待配送员取餐";
+      case ARRIVED -> "登记就餐完成";
+      case PICKED_UP -> "配送员登记配送中";
+      case IN_TRANSIT -> "配送员登记送达";
+      case DELIVERED -> "待居民确认";
+      case DINED, CONFIRMED, CANCELLED -> "查看订单历史";
+    };
+  }
+
+  boolean late(Order order) {
+    return order.serviceDate().atTime(order.endTime()).isBefore(LocalDateTime.now(zone));
   }
 
   void event(long id, MealStatus status, Actor actor, String note) {
@@ -362,7 +467,6 @@ public class MealOrders implements CalendarSource {
 
   private boolean canAssign(Order order) {
     return order.mode() == MealMode.DELIVERY
-        && order.courierAccountId() == null
         && List.of(MealStatus.ACCEPTED, MealStatus.COOKING, MealStatus.READY)
             .contains(order.status());
   }

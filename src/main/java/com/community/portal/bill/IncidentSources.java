@@ -231,8 +231,10 @@ class IncidentSources {
 
   void requireCategory(Source source, BusinessRecord record, Category category) {
     if (source == Source.MEAL) {
-      if (category == Category.SOLD_OUT && !hasSubstitution(record.id())) {
-        throw conflict("请先从订单登记售罄替换提案。");
+      if (category == Category.SOLD_OUT
+          && !hasSubstitution(record.id())
+          && !meals.stockIssue(record.id())) {
+        throw conflict("订单当前无缺货规格或替换记录。");
       }
       if (category != Category.SOLD_OUT
           && category != Category.MEAL_LATE

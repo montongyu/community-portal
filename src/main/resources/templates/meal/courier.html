@@ -4,6 +4,7 @@
   <p><a class="button quiet back-link" th:href="@{/staff/courier/meals/orders}">返回配送订单</a></p>
   <h1 th:text="|配送 #${order.id}|"></h1>
   <p><span class="status" th:text="${order.status.label}"></span></p>
+  <p th:if="${order.status.name() == 'DELIVERED'}">待居民确认</p>
   <section class="panel">
     <h2>配送信息</h2>
     <dl class="details">
@@ -16,5 +17,6 @@
       <button type="submit" name="status" th:value="${order.next.name()}" th:text="${order.next.label}"></button>
     </form>
   </section>
+  <th:block th:replace="~{meal/follow-ups :: panel(${'/staff/courier/meals/orders/' + order.id})}"></th:block>
 </main>
 </html>

@@ -11,6 +11,7 @@ import com.community.portal.bill.IncidentTypes.Status;
 import com.community.portal.bill.IncidentTypes.Update;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.meal.MealOrders;
 import com.community.portal.web.FormText;
 import com.community.portal.web.ImageStorage;
 import com.community.portal.web.ImageStorage.StoredPhoto;
@@ -97,6 +98,8 @@ public class IncidentCases {
 
   public record Reference(long id, Category category) {}
 
+  public record StaffMealReference(long id, Category category, Status status) {}
+
   record Created(long id, boolean existing) {}
 
   private final JdbcClient jdbc;
@@ -104,18 +107,21 @@ public class IncidentCases {
   private final IncidentSources sources;
   private final ImageStorage images;
   private final ZoneId zone;
+  private final MealOrders meals;
 
   IncidentCases(
       JdbcClient jdbc,
       ManualUtilityReminders reminders,
       IncidentSources sources,
       ImageStorage images,
-      ZoneId zone) {
+      ZoneId zone,
+      MealOrders meals) {
     this.jdbc = jdbc;
     this.reminders = reminders;
     this.sources = sources;
     this.images = images;
     this.zone = zone;
+    this.meals = meals;
   }
 
   Long linked(long reminderId, Actor actor) {
@@ -263,6 +269,34 @@ public class IncidentCases {
       Source source, long sourceId, Registration form, MultipartFile attachment, Actor actor) {
     actor.requireRole(Role.ADMIN);
     return createCase(source, sourceId, form, attachment, actor);
+  }
+
+  @Transactional
+  public long reportMeal(long id, Category category, String description, Actor actor) {
+    if (!meals.reportKinds(id, actor, true).contains(category)) {
+      throw conflict("当前订单状态或角色不能上报此类异常，请刷新后再试。");
+    }
+    return createCase(
+            Source.MEAL,
+            id,
+            new Registration(category, LocalDateTime.now(zone), description, Severity.NORMAL),
+            null,
+            actor)
+        .id();
+  }
+
+  public List<StaffMealReference> staffMealReferences(long id, Actor actor) {
+    if ((actor.role() != Role.RESTAURANT && actor.role() != Role.COURIER)
+        || !sources.visible(Source.MEAL, id, actor)) return List.of();
+    return jdbc.sql(
+            """
+        SELECT id,category,status FROM incident_case
+        WHERE community_id=:community AND meal_order_id=:order ORDER BY id DESC
+        """)
+        .param("community", actor.communityId())
+        .param("order", id)
+        .query(StaffMealReference.class)
+        .list();
   }
 
   @Transactional

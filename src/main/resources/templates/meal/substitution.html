@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐替换提案', ~{::main})}">
 <main th:with="entry=${proposal.history}, path=${mealBase + '/orders/' + order.id}">
-  <p><a class="button quiet back-link" th:href="@{${path}}">返回订单详情</a></p>
+  <p><a class="button quiet back-link" th:href="@{${path}(stage=${orderFilter.stage},date=${orderFilter.date},
+      restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}">返回订单详情</a></p>
   <p class="notice" th:if="${notice != null}" th:text="${notice}"></p>
   <section class="panel stack">
     <h1 th:text="|替换提案 #${entry.id} · 助餐 #${order.id}|"></h1>
@@ -15,12 +16,19 @@
       <dt>差价</dt><dd th:text="|¥${entry.priceDifference}|"></dd>
       <dt>提出人及时间</dt><dd th:text="|${entry.proposer} · ${#temporals.format(entry.proposedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
       <th:block th:if="${entry.decidedAt != null}">
-        <dt>用户确认</dt><dd th:text="|${entry.responder} · ${#temporals.format(entry.decidedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
+        <dt>处理记录</dt><dd th:text="|${entry.responder} · ${#temporals.format(entry.decidedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
       </th:block>
+      <th:block th:if="${entry.withdrawalNote != null}"><dt>撤回原因</dt><dd th:text="${entry.withdrawalNote}"></dd></th:block>
     </dl>
     <form method="post" class="action-row" th:if="${canDecide}" th:action="@{${path + '/substitutions/' + entry.id}}">
       <button type="submit" name="accepted" value="true">同意替换</button>
       <button class="quiet" type="submit" name="accepted" value="false">拒绝替换</button>
+    </form>
+    <form method="post" class="stack" th:if="${currentActor.role.name() == 'RESTAURANT' && entry.decision.name() == 'PENDING'}"
+          th:action="@{${path + '/substitutions/' + entry.id + '/withdraw'}}">
+      <th:block th:replace="~{meal/order-context :: fields}"></th:block>
+      <label>撤回原因<input name="reason" maxlength="180" required></label>
+      <div><button class="quiet" type="submit">撤回提案</button></div>
     </form>
     <p class="secondary" th:if="${entry.decision.name() != 'ACCEPTED'}">确认前保留原明细。未回复时限、取消方式与差价结算待定。</p>
     <th:block th:if="${currentActor.role.name() == 'RESIDENT'}">
@@ -28,6 +36,7 @@
     </th:block>
     <form class="stack" method="post" th:if="${currentActor.role.name() == 'RESTAURANT' && entry.decision.name() != 'ACCEPTED'}"
           th:action="@{${path + '/substitutions/' + entry.id + '/incident'}}">
+      <th:block th:replace="~{meal/order-context :: fields}"></th:block>
       <label>售罄跟进说明（居民可见）<textarea name="description" required rows="2" maxlength="1000"></textarea></label>
       <button class="quiet" type="submit">转入异常中心</button>
     </form>

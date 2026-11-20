@@ -98,7 +98,7 @@ public class ImageStorage {
     return resource;
   }
 
-  void removeAfterCommit(UUID key) {
+  public void removeAfterCommit(UUID key) {
     TransactionSynchronizationManager.registerSynchronization(
         new TransactionSynchronization() {
           @Override
@@ -106,7 +106,7 @@ public class ImageStorage {
             try {
               Files.deleteIfExists(root.resolve(key.toString()));
             } catch (IOException failure) {
-              LOG.warn("Unable to clean up replaced avatar", failure);
+              LOG.warn("Unable to clean up unused image", failure);
             }
           }
         });

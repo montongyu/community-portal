@@ -1,0 +1,6 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="fields">
+  <input th:if="${orderFilter.stage != null}" type="hidden" name="stage" th:value="${orderFilter.stage}">
+  <input th:if="${orderFilter.date != null}" type="hidden" name="date" th:value="${orderFilter.date}">
+  <input th:if="${orderFilter.restaurantId != null}" type="hidden" name="restaurantId" th:value="${orderFilter.restaurantId}">
+  <input th:if="${orderFilter.mode != null}" type="hidden" name="mode" th:value="${orderFilter.mode}">
+</th:block>

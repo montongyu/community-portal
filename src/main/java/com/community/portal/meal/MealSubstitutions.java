@@ -4,6 +4,7 @@ import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.meal.MealCatalog.Supply;
+import com.community.portal.web.FormText;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -18,7 +19,7 @@ public class MealSubstitutions {
   private static final String HISTORY =
       """
       SELECT s.id, s.order_revision, s.decision, p.display_name AS proposer,
-        d.display_name AS responder, s.proposed_at, s.decided_at, s.price_difference
+        d.display_name AS responder, s.proposed_at, s.decided_at, s.price_difference, s.withdrawal_note
       FROM meal_substitution s JOIN portal_account p ON p.id = s.proposed_by
         LEFT JOIN portal_account d ON d.id = s.decided_by
       WHERE s.order_id = :order
@@ -27,7 +28,8 @@ public class MealSubstitutions {
   public enum Decision {
     PENDING("待用户确认"),
     ACCEPTED("已同意"),
-    REJECTED("已拒绝，待人工跟进");
+    REJECTED("已拒绝，待人工跟进"),
+    WITHDRAWN("餐厅已撤回");
 
     public final String label;
 
@@ -46,7 +48,8 @@ public class MealSubstitutions {
       String responder,
       OffsetDateTime proposedAt,
       OffsetDateTime decidedAt,
-      BigDecimal priceDifference) {}
+      BigDecimal priceDifference,
+      String withdrawalNote) {}
 
   public record Detail(
       History history, MealCheckout.Line original, MealCheckout.Line replacement) {}
@@ -91,12 +94,15 @@ public class MealSubstitutions {
           l.dish_name || '（' || l.portion || '／' || l.texture || '）→ ' ||
           d.name || '（' || v.portion || '／' || v.texture || '）' AS label
         FROM meal_order o JOIN meal_order_line l ON l.order_id = o.id
-          JOIN meal_slot t ON t.id = o.slot_id AND t.is_open
-          JOIN meal_supply original ON original.slot_id = t.id AND original.variant_id = l.variant_id
+          JOIN meal_slot t ON t.id = o.slot_id
+          JOIN meal_variant ov ON ov.id=l.variant_id
+          JOIN meal_dish od ON od.id=ov.dish_id
+          LEFT JOIN meal_supply original ON original.slot_id = t.id AND original.variant_id = l.variant_id
           JOIN meal_supply replacement ON replacement.slot_id = t.id AND replacement.status = 'AVAILABLE'
           JOIN meal_variant v ON v.id = replacement.variant_id AND v.enabled
-          JOIN meal_dish d ON d.id = v.dish_id AND d.restaurant_id = o.restaurant_id
-        WHERE o.id = :order AND original.status = 'SOLD_OUT' AND d.price = l.unit_price
+          JOIN meal_dish d ON d.id = v.dish_id AND d.restaurant_id = o.restaurant_id AND d.enabled
+        WHERE o.id = :order AND d.price = l.unit_price
+          AND (NOT od.enabled OR NOT ov.enabled OR original.status IS DISTINCT FROM 'AVAILABLE')
           AND NOT EXISTS (SELECT 1 FROM meal_order_line other
             WHERE other.order_id = o.id AND other.variant_id = v.id)
         ORDER BY l.variant_id, v.id
@@ -117,8 +123,9 @@ public class MealSubstitutions {
     var booking = booking(id);
     lockSlot(order, booking);
     var original = orderLine(id, originalId);
-    if (supply(booking.slotId(), originalId) != Supply.SOLD_OUT) {
-      throw MealCheckout.conflict("原菜品尚未标记售罄。");
+    if (catalog.option(order.restaurantId(), booking.slotId(), originalId, true).availability()
+        == Supply.AVAILABLE) {
+      throw MealCheckout.conflict("原菜品当前可供，无需提出缺货替换。");
     }
     var replacement = replacement(order, booking, replacementId, original);
     long proposal =
@@ -159,7 +166,7 @@ public class MealSubstitutions {
         .param("proposal", proposal)
         .param("order", id)
         .update();
-    orders.event(id, order.status(), actor, "菜品售罄，提出替换 #" + proposal + "，待用户确认。");
+    orders.event(id, order.status(), actor, "原菜无法供应，提出替换 #" + proposal + "，待用户确认。");
     return proposal;
   }
 
@@ -199,7 +206,8 @@ public class MealSubstitutions {
           .param("order", id)
           .param("original", original.variantId())
           .update();
-      jdbc.sql("UPDATE meal_order SET updated_at = clock_timestamp() WHERE id = :id")
+      jdbc.sql(
+              "UPDATE meal_order SET updated_at = clock_timestamp(), revision = revision + 1 WHERE id = :id")
           .param("id", id)
           .update();
     }
@@ -219,6 +227,27 @@ public class MealSubstitutions {
         accepted ? "用户同意替换 #" + proposal : "用户拒绝替换 #" + proposal + "，原明细保留，待餐厅跟进。");
   }
 
+  @Transactional
+  public void withdraw(long id, long proposal, String reason, Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    var order = orders.authorized(id, actor, Action.VIEW_RECORD, true);
+    requireReplaceable(order);
+    if (jdbc.sql(
+                """
+        UPDATE meal_substitution SET decision='WITHDRAWN',decided_by=:actor,decided_at=clock_timestamp(),
+          withdrawal_note=:note WHERE id=:proposal AND order_id=:order AND decision='PENDING'
+        """)
+            .param("actor", actor.accountId())
+            .param("note", FormText.required(reason, "撤回原因", 180))
+            .param("proposal", proposal)
+            .param("order", id)
+            .update()
+        == 0) {
+      throw MealCheckout.conflict("该提案已处理，请刷新订单。");
+    }
+    orders.event(id, order.status(), actor, "餐厅撤回替换 #" + proposal + "，原明细保留：" + reason.strip());
+  }
+
   private Booking booking(long order) {
     return jdbc.sql("SELECT slot_id, revision FROM meal_order WHERE id = :id")
         .param("id", order)
@@ -227,12 +256,12 @@ public class MealSubstitutions {
   }
 
   private void lockSlot(MealOrders.Order order, Booking booking) {
+    catalog.lockMenu(order.restaurantId(), false);
     var slot = catalog.slot(order.restaurantId(), booking.slotId(), false, true);
-    if (!slot.open()
-        || !slot.serviceDate().equals(order.serviceDate())
+    if (!slot.serviceDate().equals(order.serviceDate())
         || !slot.startTime().equals(order.startTime())
         || !slot.endTime().equals(order.endTime())) {
-      throw MealCheckout.conflict("原预约时段已变更或关闭。");
+      throw MealCheckout.conflict("原预约时段已变更。");
     }
   }
 

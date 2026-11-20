@@ -2,6 +2,7 @@ package com.community.portal.recurring;
 
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
 import com.community.portal.meal.MealCheckout;
 import com.community.portal.meal.MealMode;
 import com.community.portal.pet.PetTypes;
@@ -141,8 +142,16 @@ class RecurringController {
   }
 
   @GetMapping({"/staff/restaurant/plan-changes", "/staff/carer/plan-changes"})
-  String staffQueue(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("requests", repository.staffChanges(actor));
+  String staffQueue(
+      @RequestParam(required = false) Long mealOrderId,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    model.addAttribute(
+        "requests",
+        repository.staffChanges(actor).stream()
+            .filter(entry -> mealOrderId == null || mealOrderId.equals(entry.mealOrderId()))
+            .toList());
+    model.addAttribute("mealOrderId", mealOrderId);
     model.addAttribute("queue", queue(actor));
     return "recurring/staff";
   }
@@ -151,9 +160,14 @@ class RecurringController {
   String decide(
       @PathVariable long id,
       @RequestParam boolean approve,
+      @RequestParam(required = false) Long mealOrderId,
       @ModelAttribute("currentActor") Actor actor) {
     plans.decide(id, approve, actor);
-    return "redirect:" + queue(actor);
+    return "redirect:"
+        + queue(actor)
+        + (mealOrderId != null && actor.role() == Role.RESTAURANT
+            ? "?mealOrderId=" + mealOrderId
+            : "");
   }
 
   private String form(Business business, Actor actor, Model model) {

@@ -1,6 +1,7 @@
 package com.community.portal.meal;
 
 import com.community.portal.bill.IncidentCases;
+import com.community.portal.bill.IncidentTypes.Category;
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
@@ -32,6 +33,7 @@ public class MealController {
   private final MealOrders orders;
   private final MealSubstitutions substitutions;
   private final IncidentCases incidents;
+  private final MealWorkQueue queue;
 
   public MealController(
       MealAccess access,
@@ -39,13 +41,15 @@ public class MealController {
       MealCheckout checkout,
       MealOrders orders,
       MealSubstitutions substitutions,
-      IncidentCases incidents) {
+      IncidentCases incidents,
+      MealWorkQueue queue) {
     this.access = access;
     this.catalog = catalog;
     this.checkout = checkout;
     this.orders = orders;
     this.substitutions = substitutions;
     this.incidents = incidents;
+    this.queue = queue;
   }
 
   @GetMapping({"/resident/meals", "/staff/restaurant/meals"})
@@ -75,7 +79,7 @@ public class MealController {
     model.addAttribute("slots", slots);
     model.addAttribute("slot", slot);
     model.addAttribute("bookable", catalog.bookable(slot));
-    model.addAttribute("cards", catalog.cards(id, slot));
+    model.addAttribute("cards", catalog.cards(id, slot, actor.role() == Role.RESTAURANT));
     model.addAttribute("mealBase", base(actor));
     if (actor.role() == Role.RESTAURANT) {
       model.addAttribute("supplyStatuses", MealCatalog.Supply.values());
@@ -138,7 +142,17 @@ public class MealController {
     "/staff/restaurant/meals/orders",
     "/staff/courier/meals/orders"
   })
-  String orderList(@ModelAttribute("currentActor") Actor actor, Model model) {
+  String orderList(
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    if (actor.role() == Role.RESTAURANT) {
+      model.addAttribute("work", queue.list(filter, actor));
+      model.addAttribute("restaurants", access.restaurants(actor));
+      model.addAttribute("stages", MealWorkQueue.Stage.values());
+      model.addAttribute("modes", MealMode.values());
+      return "meal/work-queue";
+    }
     model.addAttribute("orders", orders.list(actor));
     model.addAttribute("mealBase", base(actor));
     return "meal/orders";
@@ -149,10 +163,15 @@ public class MealController {
     "/staff/restaurant/meals/orders/{id}",
     "/staff/courier/meals/orders/{id}"
   })
-  String order(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+  String order(
+      @PathVariable long id,
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     model.addAttribute("mealBase", base(actor));
     if (actor.role() == Role.COURIER) {
       model.addAttribute("order", orders.courier(id, actor));
+      followUps(id, actor, model);
       return "meal/courier";
     }
     var detail = orders.detail(id, actor);
@@ -160,6 +179,7 @@ public class MealController {
     model.addAttribute("substitutions", substitutions.history(id));
     if (actor.role() == Role.RESTAURANT) {
       model.addAttribute("candidates", substitutions.candidates(detail.order()));
+      followUps(id, actor, model);
     }
     return "meal/order";
   }
@@ -172,8 +192,11 @@ public class MealController {
   String advance(
       @PathVariable long id,
       @RequestParam MealStatus status,
-      @ModelAttribute("currentActor") Actor actor) {
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     orders.advance(id, status, actor);
+    queueContext(filter, actor, redirect);
     return redirectOrder(actor, id);
   }
 
@@ -184,6 +207,7 @@ public class MealController {
   String substitution(
       @PathVariable long id,
       @PathVariable long proposal,
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     var order = orders.authorized(id, actor, Action.VIEW_RECORD, false);
@@ -203,13 +227,16 @@ public class MealController {
   String propose(
       @PathVariable long id,
       @RequestParam String choice,
-      @ModelAttribute("currentActor") Actor actor) {
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     if (!choice.matches("[0-9]{1,18}:[0-9]{1,18}")) {
       throw MealCatalog.invalid("请选择原菜和替代规格。");
     }
     String[] selected = choice.split(":");
     long proposal =
         substitutions.propose(id, Long.parseLong(selected[0]), Long.parseLong(selected[1]), actor);
+    queueContext(filter, actor, redirect);
     return redirectOrder(actor, id) + "/substitutions/" + proposal;
   }
 
@@ -218,6 +245,7 @@ public class MealController {
       @PathVariable long id,
       @PathVariable long proposal,
       @RequestParam String description,
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
       @ModelAttribute("currentActor") Actor actor,
       RedirectAttributes redirect) {
     orders.authorized(id, actor, Action.VIEW_RECORD, false);
@@ -226,7 +254,21 @@ public class MealController {
       throw MealCheckout.conflict("已同意的提案无需按售罄待跟进上报。");
     }
     long incident = incidents.reportMealSubstitution(id, description, actor);
+    queueContext(filter, actor, redirect);
     redirect.addFlashAttribute("notice", "已关联异常 #" + incident + "，由社区跟进。");
+    return redirectOrder(actor, id) + "/substitutions/" + proposal;
+  }
+
+  @PostMapping("/staff/restaurant/meals/orders/{id}/substitutions/{proposal}/withdraw")
+  String withdraw(
+      @PathVariable long id,
+      @PathVariable long proposal,
+      @RequestParam String reason,
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    substitutions.withdraw(id, proposal, reason, actor);
+    queueContext(filter, actor, redirect);
     return redirectOrder(actor, id) + "/substitutions/" + proposal;
   }
 
@@ -244,9 +286,65 @@ public class MealController {
   String assign(
       @PathVariable long id,
       @RequestParam long courierId,
-      @ModelAttribute("currentActor") Actor actor) {
-    orders.assign(id, courierId, actor);
+      @RequestParam(required = false) Long expectedCourier,
+      @RequestParam(required = false) String reason,
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    orders.assign(id, courierId, expectedCourier, reason, actor);
+    queueContext(filter, actor, redirect);
     return redirectOrder(actor, id);
+  }
+
+  @PostMapping({
+    "/staff/restaurant/meals/orders/{id}/follow-ups",
+    "/staff/courier/meals/orders/{id}/follow-ups"
+  })
+  String report(
+      @PathVariable long id,
+      @RequestParam Category category,
+      @RequestParam String description,
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    long incident = incidents.reportMeal(id, category, description, actor);
+    queueContext(filter, actor, redirect);
+    redirect.addFlashAttribute("notice", "已关联异常 #" + incident + "，由社区跟进。");
+    return redirectOrder(actor, id) + "/follow-ups/" + incident;
+  }
+
+  @GetMapping({
+    "/staff/restaurant/meals/orders/{id}/follow-ups/{incident}",
+    "/staff/courier/meals/orders/{id}/follow-ups/{incident}"
+  })
+  String followUp(
+      @PathVariable long id,
+      @PathVariable long incident,
+      @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    var match =
+        incidents.staffMealReferences(id, actor).stream()
+            .filter(entry -> entry.id() == incident)
+            .findFirst()
+            .orElseThrow(() -> MealAccess.notFound("找不到该订单的异常记录。"));
+    model.addAttribute("orderId", id);
+    model.addAttribute("orderPath", base(actor) + "/orders/" + id);
+    model.addAttribute("entry", match);
+    return "meal/follow-up";
+  }
+
+  private void followUps(long id, Actor actor, Model model) {
+    model.addAttribute("reportKinds", orders.reportKinds(id, actor, false));
+    model.addAttribute("mealFollowUps", incidents.staffMealReferences(id, actor));
+  }
+
+  private void queueContext(MealWorkQueue.Filter filter, Actor actor, RedirectAttributes redirect) {
+    if (actor.role() != Role.RESTAURANT) return;
+    if (filter.stage() != null) redirect.addAttribute("stage", filter.stage());
+    if (filter.date() != null) redirect.addAttribute("date", filter.date().toString());
+    if (filter.restaurantId() != null) redirect.addAttribute("restaurantId", filter.restaurantId());
+    if (filter.mode() != null) redirect.addAttribute("mode", filter.mode());
   }
 
   @PostMapping("/staff/restaurant/meals/menu/{restaurant}/dish")
@@ -256,8 +354,8 @@ public class MealController {
       @RequestParam(required = false) Long slotId,
       MealCatalog.DishForm form,
       @ModelAttribute("currentActor") Actor actor) {
-    catalog.saveDish(restaurant, dishId, form, actor);
-    return redirectMenu(restaurant, slotId);
+    long saved = catalog.saveDish(restaurant, dishId, form, actor);
+    return redirectMenu(restaurant, slotId) + "#dish-" + saved;
   }
 
   @PostMapping("/staff/restaurant/meals/menu/{restaurant}/dishes/{dish}/variant")
@@ -270,7 +368,7 @@ public class MealController {
       @RequestParam(required = false) Long slotId,
       @ModelAttribute("currentActor") Actor actor) {
     catalog.saveVariant(restaurant, dish, portion, texture, enabled, actor);
-    return redirectMenu(restaurant, slotId);
+    return redirectMenu(restaurant, slotId) + "#dish-" + dish;
   }
 
   @PostMapping("/staff/restaurant/meals/menu/{restaurant}/slot")

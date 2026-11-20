@@ -131,7 +131,7 @@ public class MealCheckout {
                    concat(r.name, ' · ', d.name, ' · ', v.portion, ' · ', v.texture) AS label
             FROM meal_restaurant r JOIN meal_dish d ON d.restaurant_id = r.id
             JOIN meal_variant v ON v.dish_id = d.id
-            WHERE r.community_id = :community AND v.enabled
+            WHERE r.community_id = :community AND v.enabled AND d.enabled
             ORDER BY r.name, d.name, v.id
             """)
         .param("community", actor.communityId())
@@ -152,7 +152,22 @@ public class MealCheckout {
         || setup.quantities().values().stream().anyMatch(qty -> qty < 1 || qty > 99)) {
       throw MealCatalog.invalid("请选择就餐方式和 1 至 20 种规格，每种 1 至 99 份。");
     }
-    setup.quantities().keySet().forEach(id -> catalog.option(setup.restaurantId(), 0, id, false));
+    setup
+        .quantities()
+        .keySet()
+        .forEach(
+            id -> {
+              var option = catalog.option(setup.restaurantId(), 0, id, false);
+              if (!option.enabled() || !option.dishEnabled()) {
+                throw MealCatalog.invalid("计划包含已下架的菜品或已停用的规格，请重新选择。");
+              }
+            });
+  }
+
+  public void validatePlanForSave(PlanSetup setup, Actor actor) {
+    access.restaurant(setup.restaurantId(), actor);
+    catalog.lockMenu(setup.restaurantId(), false);
+    validatePlan(setup, actor);
   }
 
   @Transactional
@@ -354,6 +369,9 @@ public class MealCheckout {
       long restaurantId, Request request, MealAccess.Diner diner, Actor actor, boolean lock) {
     Form form = request.form();
     var restaurant = access.restaurant(restaurantId, actor);
+    if (lock) {
+      catalog.lockMenu(restaurantId, false);
+    }
     var slot = catalog.slot(restaurantId, form.slotId(), false, lock);
     if (!catalog.bookable(slot)) {
       throw conflict("所选日期的时段未开放或已开始，请选择其他时段。");
