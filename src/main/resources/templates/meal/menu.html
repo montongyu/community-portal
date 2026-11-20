@@ -5,7 +5,7 @@
   <script defer th:src="@{/assets/meal.js}"></script>
   <p><a class="button quiet back-link" th:href="@{/resident/meals}">返回社区助餐</a></p>
   <h1 th:text="${restaurant.name}"></h1>
-  <p class="secondary" th:text="|到店地址 · ${restaurant.address}|"></p>
+  <p class="secondary" th:if="${!bookable || diner == null}" th:text="|到店地址 · ${restaurant.address}|"></p>
   <section class="panel">
     <form class="stack" method="get" th:action="@{${menuPath}}">
       <div class="form-grid">
@@ -29,7 +29,6 @@
     <dl class="details" th:if="${diner != null}">
       <dt>饮食偏好</dt><dd th:text="${diner.preferences.empty ? '未填写' : diner.preferences}"></dd>
       <dt>忌口</dt><dd th:text="${diner.restrictions.empty ? '未填写' : diner.restrictions}"></dd>
-      <dt>档案送餐地址</dt><dd th:text="${diner.address.empty ? '未提供' : diner.address}"></dd>
     </dl>
   </section>
   <p class="notice" th:if="${cards.empty}">暂无菜品。</p>
@@ -61,14 +60,28 @@
         </ul>
       </section>
     </div>
-    <section class="panel stack" th:if="${bookable && diner != null}">
+    <section class="panel stack" th:if="${bookable && diner != null}" data-meal-booking>
       <h2>预约方式与联系人</h2>
       <label>就餐方式
         <select name="mode" required>
           <option th:each="mode : ${modes}" th:value="${mode.name()}" th:text="${mode.label}"></option>
         </select>
       </label>
-      <label>档案送餐地址（送餐时使用）<input name="deliveryAddress" readonly th:value="${diner.address}"></label>
+      <p class="secondary" data-meal-restaurant-address th:text="|到店地址 · ${restaurant.address}|"></p>
+      <div data-meal-delivery-address hidden>
+        <div class="stack">
+          <label>本次送餐地址
+            <input name="deliveryAddress" maxlength="250" autocomplete="off" disabled
+                   th:value="${diner.address}"
+                   th:placeholder="${diner.address.empty ? '档案未填写地址，请输入本次送达的详细地址' : '请输入本次送达的详细地址'}"
+                   aria-describedby="meal-delivery-note">
+          </label>
+          <div class="action-row">
+            <span class="secondary" id="meal-delivery-note">此地址只用于本次订单。</span>
+            <button type="button" class="quiet" data-meal-use-profile th:unless="${diner.address.empty}">使用档案地址</button>
+          </div>
+        </div>
+      </div>
       <div class="form-grid">
         <label>联系人<input name="contactName" maxlength="80" required th:value="${currentActor.displayName}"></label>
         <label>联系方式<input name="contactPhone" maxlength="80" required th:value="${diner.contact}"></label>

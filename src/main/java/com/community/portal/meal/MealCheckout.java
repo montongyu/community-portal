@@ -99,7 +99,7 @@ public class MealCheckout {
         actor.accountId(),
         actor.communityId(),
         request,
-        validate(restaurant, request, diner, actor, false));
+        validate(restaurant, request, diner, bookingAddress(request.form()), actor, false));
   }
 
   @Transactional
@@ -116,7 +116,13 @@ public class MealCheckout {
       return previous;
     }
     Preview current =
-        validate(review.preview().restaurant().id(), review.request(), diner, actor, true);
+        validate(
+            review.preview().restaurant().id(),
+            review.request(),
+            diner,
+            bookingAddress(review.request().form()),
+            actor,
+            true);
     if (!current.equals(review.preview())) {
       throw conflict("菜单或就餐人信息刚有变更，请重新选择并核对。");
     }
@@ -183,15 +189,13 @@ public class MealCheckout {
     long slot = occurrenceSlot(setup.restaurantId(), date, start, end);
     var request =
         new Request(
-            new Form(
-                item,
-                slot,
-                setup.mode(),
-                setup.contactName(),
-                setup.contactPhone(),
-                diner.address()),
+            new Form(item, slot, setup.mode(), setup.contactName(), setup.contactPhone(), null),
             setup.quantities());
-    return save(validate(setup.restaurantId(), request, diner, actor, true), token, actor);
+    return save(
+        validate(
+            setup.restaurantId(), request, diner, planAddress(setup.mode(), diner), actor, true),
+        token,
+        actor);
   }
 
   @Transactional
@@ -242,9 +246,10 @@ public class MealCheckout {
                   order.mode(),
                   order.contactName(),
                   order.contactPhone(),
-                  diner.address()),
+                  null),
               quantities);
-      validate(order.restaurantId(), request, diner, resident, true);
+      validate(
+          order.restaurantId(), request, diner, planAddress(order.mode(), diner), resident, true);
       jdbc.sql(
               """
           UPDATE meal_order SET slot_id = :slot, service_date = :day, start_time = :start,
@@ -365,8 +370,29 @@ public class MealCheckout {
         .orElse(null);
   }
 
+  private String bookingAddress(Form form) {
+    return form.mode() == MealMode.DELIVERY
+        ? FormText.required(FormText.trimWhitespace(form.deliveryAddress()), "本次送餐地址", 250)
+        : null;
+  }
+
+  private String planAddress(MealMode mode, MealAccess.Diner diner) {
+    if (mode != MealMode.DELIVERY) {
+      return null;
+    }
+    if (diner.address().isBlank()) {
+      throw MealCatalog.invalid("该就餐人没有可用送餐地址，请联系家庭负责人补充档案。");
+    }
+    return diner.address();
+  }
+
   private Preview validate(
-      long restaurantId, Request request, MealAccess.Diner diner, Actor actor, boolean lock) {
+      long restaurantId,
+      Request request,
+      MealAccess.Diner diner,
+      String address,
+      Actor actor,
+      boolean lock) {
     Form form = request.form();
     var restaurant = access.restaurant(restaurantId, actor);
     if (lock) {
@@ -381,16 +407,6 @@ public class MealCheckout {
     }
     String contact = FormText.required(form.contactName(), "联系人", 80);
     String phone = FormText.required(form.contactPhone(), "联系方式", 80);
-    String address = null;
-    if (form.mode() == MealMode.DELIVERY) {
-      if (diner.address().isBlank()) {
-        throw MealCatalog.invalid("该就餐人没有可用送餐地址，请联系家庭负责人补充档案。");
-      }
-      if (!diner.address().equals(form.deliveryAddress())) {
-        throw MealCatalog.invalid("送餐地址与所选就餐人的档案不一致，请重新核对。");
-      }
-      address = diner.address();
-    }
     if (request.quantities().isEmpty() || request.quantities().size() > 20) {
       throw MealCatalog.invalid("请选择 1 至 20 种菜品规格。");
     }

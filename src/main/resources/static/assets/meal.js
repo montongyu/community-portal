@@ -2,6 +2,28 @@ document.querySelectorAll("select[data-refresh]").forEach((select) => {
   select.addEventListener("change", () => select.form.requestSubmit());
 });
 
+const booking = document.querySelector("[data-meal-booking]");
+if (booking) {
+  const mode = booking.querySelector('select[name="mode"]');
+  const delivery = booking.querySelector("[data-meal-delivery-address]");
+  const restaurant = booking.querySelector("[data-meal-restaurant-address]");
+  const address = delivery.querySelector('input[name="deliveryAddress"]');
+  function updateAddress() {
+    const delivers = mode.value === "DELIVERY";
+    delivery.hidden = !delivers;
+    restaurant.hidden = delivers;
+    address.disabled = !delivers;
+    address.required = delivers;
+  }
+  mode.addEventListener("change", updateAddress);
+  addEventListener("pageshow", updateAddress);
+  booking.querySelector("[data-meal-use-profile]")?.addEventListener("click", () => {
+    address.value = address.defaultValue;
+    address.focus();
+  });
+  updateAddress();
+}
+
 const workList = document.querySelector("[data-meal-work-list]");
 if (workList) {
   const params = new URLSearchParams();

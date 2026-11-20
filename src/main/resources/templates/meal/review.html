@@ -12,7 +12,7 @@
       <dt>忌口</dt><dd th:text="${entry.restrictions.empty ? '未填写' : entry.restrictions}"></dd>
       <dt>就餐方式</dt><dd th:text="${entry.mode.label}"></dd>
       <dt>预约时段</dt><dd th:text="|${entry.slot.serviceDate} ${entry.slot.startTime}–${entry.slot.endTime}|"></dd>
-      <dt th:text="${entry.deliveryAddress == null ? '到店地址' : '送餐地址'}"></dt>
+      <dt th:text="${entry.deliveryAddress == null ? '到店地址' : '本次送餐地址'}"></dt>
       <dd th:text="${entry.deliveryAddress ?: entry.restaurant.address}"></dd>
       <dt>联系人</dt><dd th:text="|${entry.contactName} · ${entry.contactPhone}|"></dd>
     </dl>
