@@ -1,7 +1,7 @@
 package com.community.portal.identity;
 
 public enum Role {
-  RESIDENT("居民服务区", "居民／家属", "/resident"),
+  RESIDENT("居民服务区", "居民", "/resident"),
   ADMIN("社区管理后台", "社区管理员", "/admin"),
   PARTNER("合作人员工作台", "社区合作人员", "/partner"),
   RESTAURANT("餐厅工作台", "餐厅人员", "/staff/restaurant"),

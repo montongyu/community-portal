@@ -1,9 +1,9 @@
-<label xmlns:th="http://www.thymeleaf.org" th:fragment="choice(login)" class="auth-identity">
+<label xmlns:th="http://www.thymeleaf.org" th:fragment="choice" class="auth-identity">
   选择身份
   <select name="identity" required>
     <option value="" disabled hidden th:selected="${selectedIdentity == null}">请选择身份</option>
     <option th:each="entry : ${identities}" th:value="${entry.name()}"
             th:selected="${selectedIdentity == entry}"
-            th:text="${login && entry.name() == 'RESIDENT' ? '居民' : entry.identityName}"></option>
+            th:text="${entry.identityName}"></option>
   </select>
 </label>
