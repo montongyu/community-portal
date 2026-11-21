@@ -67,9 +67,6 @@
               <span class="calendar-date-prefix" th:text="|${month.monthValue} 月 |"></span>
               <span th:text="${day.date.dayOfMonth}"></span><span class="calendar-date-prefix"> 日</span>
             </time>
-            <a class="button quiet calendar-add-memo"
-               th:href="@{/resident/calendar/memos/new(date=${day.date},memoOnly=${memoOnly})}"
-               th:aria-label="|为 ${day.date} 添加备忘录|" title="添加备忘录">+</a>
           </h3>
           <ul class="calendar-items" th:unless="${day.entries.empty}">
             <li th:each="entry : ${day.entries}">
