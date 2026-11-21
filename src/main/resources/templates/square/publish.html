@@ -9,7 +9,7 @@
     <form class="stack" method="post" th:action="@{${draft == null ? '/resident/square/new' : '/resident/square/topics/' + draft.slug() + '/edit'}}">
       <input type="hidden" name="version" th:if="${draft != null}" th:value="${submittedVersion ?: draft.version}">
       <label>标题<input name="title" maxlength="100" th:value="${topicInput != null ? topicInput.title : draft?.title}" required></label>
-      <div class="form-grid">
+      <div class="form-grid square-publish-fields">
         <label>分类
           <select name="category" required>
             <option value="">选择分类</option>

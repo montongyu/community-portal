@@ -52,7 +52,7 @@
   </p>
   <th:block th:replace="~{pet/reschedule :: panel}"></th:block>
   <th:block th:replace="~{pet/replacements :: changes}"></th:block>
-  <section class="panel" th:each="entry : ${detail.entries}" th:with="a=${entry.application},
+  <section class="panel" th:each="entry : ${detail.entries}" th:attr="data-pet-thread=${entry.application.id}" th:with="a=${entry.application},
       thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id},
       meetingOpen=${open || (pendingReplacement != null && pendingReplacement.candidateId == a.id && (state == 'CONFIRMED' || state == 'ARRIVED'))}">
     <h2 th:text="|${a.displayName}的申请|"></h2>
@@ -61,16 +61,17 @@
     <p class="secondary" th:text="|${a.experience}|"></p>
     <span class="status" th:if="${chosen}">已选定</span>
     <h3>任务内沟通</h3>
-    <ul class="record-list">
+    <ul class="record-list" data-pet-messages>
       <li th:each="message : ${entry.messages}">
         <strong th:text="${message.name}"></strong>
         <span class="secondary" th:text="${#temporals.format(message.sentAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></span>
         <p th:text="${message.note}"></p>
       </li>
     </ul>
-    <form class="stack" method="post" th:if="${!closed && (owner || currentActor.role.name() == 'CARER')}"
+    <form class="stack" method="post" data-pet-message th:if="${!closed && (owner || currentActor.role.name() == 'CARER')}"
           th:action="@{${thread + '/message'}}">
       <label>沟通内容<textarea name="note" maxlength="600" required placeholder="确认照护事项和见面安排，住址和门锁信息请使用专用交接流程。"></textarea></label>
+      <p class="notice error" role="alert" hidden></p>
       <button class="quiet" type="submit">发送沟通消息</button>
     </form>
     <h3>首次见面或试照护</h3>
@@ -118,5 +119,6 @@
       </li>
     </ol>
   </section>
+  <script defer th:src="@{/assets/pet-message.js}"></script>
 </main>
 </html>

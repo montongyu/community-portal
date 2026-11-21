@@ -12,7 +12,7 @@
         <label th:unless="${diners.empty}">就餐人
           <select name="itemId" data-refresh>
             <option th:each="entry : ${diners}" th:value="${entry.id}" th:selected="${diner?.id == entry.id}"
-                    th:text="|${entry.name} · ${entry.householdName}|"></option>
+                    th:text="${entry.name}"></option>
           </select>
         </label>
         <label th:unless="${slots.empty}">服务日期与时段

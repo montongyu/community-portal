@@ -3,6 +3,7 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{/admin/square/reviews(archived=${post.deleted()})}">返回审核列表</a></p>
   <h1 th:text="|#${post.id} · ${post.title}|"></h1>
+  <p class="notice error" role="alert" th:if="${reviewError != null && (post.deleted() || post.status.name() != 'PENDING' || post.version != post.latestVersion)}" th:text="${reviewError}"></p>
   <section class="panel">
     <p class="secondary" th:text="|${post.author} · ${post.category} · ${#temporals.format(post.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
     <span class="status" th:text="${post.status.label()}"></span>
@@ -15,9 +16,10 @@
   </section>
   <section class="panel" th:if="${!post.deleted() && post.status.name() == 'PENDING' && post.version == post.latestVersion}">
     <h2>审核操作</h2>
+    <p class="notice error" role="alert" th:if="${reviewError}" th:text="${reviewError}"></p>
     <form class="stack" method="post" th:action="@{/admin/square/reviews/{id}(id=${post.id})}">
       <input type="hidden" name="version" th:value="${post.version}">
-      <label>审核说明（驳回必填）<textarea name="reason" maxlength="500"></textarea></label>
+      <label>审核说明（驳回必填）<textarea name="reason" maxlength="500" th:text="${reviewReason}"></textarea></label>
       <div class="action-row">
         <button type="submit" name="decision" value="APPROVED">通过</button>
         <button type="submit" class="quiet" name="decision" value="REJECTED">驳回</button>

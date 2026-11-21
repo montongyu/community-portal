@@ -2,6 +2,8 @@ package com.community.portal.web;
 
 import com.community.portal.identity.Actor;
 import com.community.portal.web.SquarePosts.Status;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,6 +12,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
@@ -52,8 +55,19 @@ class SquareReviewController {
       @RequestParam(required = false) Integer version,
       @RequestParam Status decision,
       @RequestParam(required = false) String reason,
-      @ModelAttribute("currentActor") Actor actor) {
-    posts.review(id, version, decision, reason, actor);
+      @ModelAttribute("currentActor") Actor actor,
+      Model model,
+      HttpServletResponse response) {
+    try {
+      posts.review(id, version, decision, reason, actor);
+    } catch (ResponseStatusException failure) {
+      if (failure.getStatusCode() != HttpStatus.BAD_REQUEST
+          && failure.getStatusCode() != HttpStatus.CONFLICT) throw failure;
+      response.setStatus(failure.getStatusCode().value());
+      model.addAttribute("reviewError", failure.getReason());
+      model.addAttribute("reviewReason", reason);
+      return detail(id, null, actor, model);
+    }
     return "redirect:/admin/square/reviews/" + id;
   }
 
