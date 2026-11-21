@@ -14,20 +14,32 @@ ROOT = Path(__file__).resolve().parents[2]
 PRIVATE = ROOT / "secrets/campus-test"
 EVIDENCE = ROOT / ".verify/campus-test"
 PROJECT = "community-portal-campus-test"
-MAIN = "江南大学模拟社区"
+MAIN = "江南大学"
 CONTROL = "栖云对照模拟社区"
-ADDRESS = "虚构的青篱街 16 号模拟楼 201"
+ADDRESS = "晴杉苑 6 栋 302 室"
 PHONE = "010-5550-0148"
-HOME_NAME = "青篱家庭（模拟）"
-ARCHIVE_NAME = "可删除空家庭（模拟）"
-RESTAURANT = "青篱校园食堂（模拟）"
+HOME_NAME = "沐阳家庭"
+ARCHIVE_NAME = "子谦家庭"
+RESTAURANT = "桂雨食堂"
+RESTAURANT_ADDRESS = "桂雨路 18 号大学生活动中心一层"
+PRIMARY_DISH = "桂香南瓜饭"
+ALTERNATE_DISH = "香菇软饭"
 WATER = "SIM-CAMPUS-W-016"
 ELECTRIC = "SIM-CAMPUS-E-016"
-PET_NAME = "云团（模拟）"
-PUBLIC_TITLE = "青篱旧书交换（模拟公开）"
-PENDING_TITLE = "共享工具角活动（模拟待审核）"
-GROUP_NAME = "青篱读书小组（模拟）"
-WISH_TITLE = "增设书籍交换架（模拟）"
+PET_NAME = "云团"
+PET_NOTES = "家猫，按照护卡定量添粮。"
+REPAIR_LOCATION = "晴杉苑 6 栋北侧楼梯"
+REPAIR_DESCRIPTION = "北侧楼梯二楼的感应灯不亮，晚自习回来时台阶看不清。"
+REMINDER_REASON = "晴杉苑 6 栋停电回访"
+INCIDENT_DESCRIPTION = "晴杉苑 6 栋晚间短时停电，等待核实和回访。"
+PUBLIC_TITLE = "周六旧书交换"
+PUBLIC_BODY = "周六下午在桂雨食堂旁的活动室组织旧书交换，有闲置教材的同学可以留言。"
+PENDING_TITLE = "宿舍工具借用角开放征集"
+PENDING_BODY = "想在晴杉苑大厅设个工具借用角，先征集螺丝刀、打气筒等常用工具。"
+GROUP_NAME = "午后读书小组"
+GROUP_DESCRIPTION = "周三午休在活动室交流最近读过的书。"
+WISH_TITLE = "在宿舍大厅增设旧书交换架"
+WISH_DESCRIPTION = "希望在晴杉苑大厅设置书架，方便交换教材和闲置书。"
 PARTNER_DETAILS = "/admin/repair-partners"
 PET_QUALIFICATION = "/admin/pet-qualifications"
 CATALOG = "/admin/community-catalog"
@@ -37,18 +49,18 @@ MANUAL = "/admin/utility-reminders"
 SQUARE = "/resident/square"
 REVIEWS = "/admin/square/reviews"
 ROLES = {
-    "owner": ("campus_resident", "青篱居民小乔", "RESIDENT"),
-    "family": ("campus_family", "青篱家属小禾", "RESIDENT"),
-    "invitee": ("campus_invitee", "青篱受邀小川", "RESIDENT"),
-    "neighbor": ("campus_neighbor", "青篱邻居小桥", "RESIDENT"),
-    "admin": ("campus_admin", "模拟社区管理员", "ADMIN"),
-    "kitchen": ("campus_kitchen", "模拟餐厅人员", "RESTAURANT"),
-    "courier": ("campus_courier", "模拟配送人员", "COURIER"),
-    "repair": ("campus_repair", "模拟维修人员", "PARTNER"),
-    "carer": ("campus_carer", "模拟照护者", "CARER"),
-    "pending": ("campus_pending", "模拟待审核维修人员", "PARTNER"),
-    "outside": ("campus_outside", "栖云对照居民", "RESIDENT"),
-    "out_admin": ("campus_out_admin", "栖云对照管理员", "ADMIN"),
+    "owner": ("campus_resident", "李沐阳", "RESIDENT"),
+    "family": ("campus_family", "陈思涵", "RESIDENT"),
+    "invitee": ("campus_invitee", "沈知远", "RESIDENT"),
+    "neighbor": ("campus_neighbor", "宋子谦", "RESIDENT"),
+    "admin": ("campus_admin", "许文清", "ADMIN"),
+    "kitchen": ("campus_kitchen", "赵明霞", "RESTAURANT"),
+    "courier": ("campus_courier", "周嘉宁", "COURIER"),
+    "repair": ("campus_repair", "孙建平", "PARTNER"),
+    "carer": ("campus_carer", "林雨桐", "CARER"),
+    "pending": ("campus_pending", "唐启文", "PARTNER"),
+    "outside": ("campus_outside", "顾清禾", "RESIDENT"),
+    "out_admin": ("campus_out_admin", "方以宁", "ADMIN"),
 }
 STAGE5 = runpy.run_path(str(ROOT / "scripts/stage5/portal_acceptance.py"))
 Portal, FormToken, match, location, ZONE = (
@@ -253,7 +265,7 @@ class Campus:
         for key, client in (("family", family), ("invitee", invitee)):
             def invite():
                 owner.action(self.home + "/invitations", {"username": self.accounts[key]["username"],
-                                                            "relationship": "模拟家庭成员"}, referer=self.home)
+                                                            "relationship": "亲属"}, referer=self.home)
                 return match(r'action="(/resident/households/invitations/\d+/respond)"', client.page(HOUSEHOLDS))
 
             invitation = self.once("invitation_" + key, invite)
@@ -265,10 +277,10 @@ class Campus:
         self.family_id = option(panel, self.accounts["family"]["displayName"])
         self.once("family_meal_profile", lambda: location(owner, self.home + "/items", {
             "itemId": self.diner, "kind": "MEMBER", "name": self.accounts["owner"]["displayName"],
-            "address": ADDRESS, "contact": PHONE, "preferences": "清淡软食", "restrictions": "模拟不吃花生",
+            "address": ADDRESS, "contact": PHONE, "preferences": "清淡软食", "restrictions": "不吃花生",
         }, referer=self.home))
         self.once("family_pet", lambda: location(owner, self.home + "/items", {
-            "kind": "PET", "name": PET_NAME, "notes": "模拟家猫，按卡片定量添粮",
+            "kind": "PET", "name": PET_NAME, "notes": PET_NOTES,
         }, referer=self.home))
         for action in ("VIEW_RECORD", "CREATE_SERVICE", "CONFIRM", "RESCHEDULE", "CANCEL"):
             self.grant("MEAL", self.diner, action)
@@ -281,7 +293,7 @@ class Campus:
     def meals(self):
         admin, kitchen, owner, family = (self.login(key) for key in ("admin", "kitchen", "owner", "family"))
         def restaurant():
-            admin.action(CATALOG + "/restaurants", {"name": RESTAURANT, "address": "虚构的青篱街 8 号餐厅"},
+            admin.action(CATALOG + "/restaurants", {"name": RESTAURANT, "address": RESTAURANT_ADDRESS},
                          referer=CATALOG)
             return option(admin.page(CATALOG), RESTAURANT)
 
@@ -306,12 +318,12 @@ class Campus:
         def dish(name, ingredients):
             kitchen.action(menu + "/dish", {
                 "name": name, "price": "12.00", "ingredients": ingredients, "slotId": self.slots[4],
-                "proofNote": "虚构供货单，图片仅供测试", "elderNote": "可选小份", "childNote": "模拟供餐",
+                "proofNote": "厨房当日食材登记", "elderNote": "可选小份", "childNote": "可选软饭",
             }, referer=menu_view)
             return match(r'id="dish-(\d+)">\s*<h2>' + re.escape(name) + r"</h2>", kitchen.page(menu_view))
 
-        primary = self.once("meal_primary", lambda: dish("桂香南瓜饭（模拟）", "南瓜、米饭"))
-        alternate = self.once("meal_alternate", lambda: dish("软糯菌菇饭（模拟）", "菌菇、米饭"))
+        primary = self.once("meal_primary", lambda: dish(PRIMARY_DISH, "南瓜、米饭"))
+        alternate = self.once("meal_alternate", lambda: dish(ALTERNATE_DISH, "菌菇、米饭"))
         for purpose in ("PROOF", "PHOTO"):
             self.once("meal_upload_" + purpose.lower(), lambda: location(kitchen, f"{menu}/dishes/{primary}/asset", {
                 "slotId": self.slots[4], "purpose": purpose,
@@ -337,10 +349,10 @@ class Campus:
             for key in (self.primary, large, replacement):
                 self.once(f"meal_supply_{offset}_{key}", lambda: supply(offset, key, "AVAILABLE"))
 
-        def book(client, offset, mode):
+        def book(client, offset, mode, contact_name):
             _, response = client.action(resident + "/review", {
                 "itemId": self.diner, "slotId": self.slots[offset], "qty_" + self.primary: 1, "mode": mode,
-                "contactName": "模拟订餐联系人", "contactPhone": PHONE, "deliveryAddress": ADDRESS,
+                "contactName": contact_name, "contactPhone": PHONE, "deliveryAddress": ADDRESS,
             }, expected=200, referer=f"{resident}?itemId={self.diner}&slotId={self.slots[offset]}")
             html = response.decode("utf-8")
             token = match(r'name="token"[^>]*value="([^"]+)"', html)
@@ -350,14 +362,16 @@ class Campus:
                                         urlencode({"token": token, "_csrf": csrf.value}).encode())
             return urlsplit(headers["Location"]).path
 
-        self.once("meal_dine_waiting", lambda: book(owner, 4, "DINE_IN"))
-        delivery = self.once("meal_delivery_waiting_dispatch", lambda: book(family, 5, "DELIVERY"))
+        owner_name = self.accounts["owner"]["displayName"]
+        family_name = self.accounts["family"]["displayName"]
+        self.once("meal_dine_waiting", lambda: book(owner, 4, "DINE_IN", owner_name))
+        delivery = self.once("meal_delivery_waiting_dispatch", lambda: book(family, 5, "DELIVERY", family_name))
         staff = delivery.replace("/resident", "/staff/restaurant")
         for status in ("ACCEPTED", "COOKING", "READY"):
             self.once("meal_delivery_" + status.lower(), lambda: location(kitchen, staff + "/advance", {
                 "status": status,
             }, referer=staff))
-        self.once("meal_substitute_practice", lambda: book(owner, 6, "DINE_IN"))
+        self.once("meal_substitute_practice", lambda: book(owner, 6, "DINE_IN", owner_name))
         self.once("meal_substitute_sold_out", lambda: supply(6, self.primary, "SOLD_OUT"))
 
     def pet(self):
@@ -379,22 +393,22 @@ class Campus:
         self.once("pet_waiting_application", lambda: location(owner, "/resident/pets", {
             "petId": pet_id, "petType": "CAT", "date": self.day(5), "start": "09:30", "end": "10:30",
             "durationMinutes": 30, "items": ["FEED", "WATER"], "fee": "18.00", "feeBasis": "VISIT",
-            "careCard": "每次模拟添粮并补水", "address": ADDRESS, "contact": PHONE, "handover": "模拟当面交接",
+            "careCard": "每次按照护卡添粮并补水", "address": ADDRESS, "contact": PHONE, "handover": "在楼下当面交接",
         }, referer="/resident/pets/new"))
 
     def repairs(self):
         admin, owner = (self.login(key) for key in ("admin", "owner"))
         partner = PARTNER_DETAILS + "/" + self.state["steps"]["review_repair"]
         self.once("repair_partner_profile", lambda: location(admin, partner, {
-            "status": "ACTIVE", "organization": "青篱模拟维修组", "contact": PHONE, "coverage": "模拟社区",
-            "categories": ["LIGHTING", "DRAINAGE", "WATER_DELIVERY", "PRIVATE_DRAINAGE"], "note": "仅供本机验收",
+            "status": "ACTIVE", "organization": "晴杉校园维修组", "contact": PHONE, "coverage": "晴杉苑与桂雨食堂",
+            "categories": ["LIGHTING", "DRAINAGE", "WATER_DELIVERY", "PRIVATE_DRAINAGE"], "note": "负责照明、排水和送水",
         }, referer=partner))
         self.once("repair_check_fee", lambda: location(admin, CATALOG + "/repair-check-fee", {
             "amount": "25.00",
         }, referer=CATALOG))
         self.once("repair_waiting_acceptance", lambda: location(owner, "/resident/repairs", {
-            "locationDetails": "虚构的青篱街 16 号模拟楼北侧楼梯",
-            "description": "【模拟公共报修】北侧楼梯照明不亮，待社区受理。",
+            "locationDetails": REPAIR_LOCATION,
+            "description": REPAIR_DESCRIPTION,
         }, referer="/resident/repairs/new", file=("photo", self.image)))
 
     def utilities(self):
@@ -426,14 +440,14 @@ class Campus:
             "feedbackId": match(r'name="feedbackId"[^>]*value="(\d+)"', admin.page(admin_history)),
         }, referer=admin_history))
         manual = self.once("manual_reminder", lambda: location(admin, MANUAL, {
-            "accountId": electric, "category": "OUTAGE_CHECK", "reason": "【模拟】青篱楼栋停电回访",
+            "accountId": electric, "category": "OUTAGE_CHECK", "reason": REMINDER_REASON,
             "note": "请居民反馈是否恢复供电", "informationAt": self.clock(), "source": "虚构值班电话记录",
         }, referer=MANUAL + "/new"))
         self.once("manual_reminder_sent", lambda: location(admin, manual + "/send", {}, referer=manual))
         def record_message():
             inbox = owner.page("/resident/messages")
             for entry in sorted(set(re.findall(r'href="(/resident/messages/\d+)\?', inbox))):
-                if "青篱楼栋停电回访" in owner.page(entry):
+                if REMINDER_REASON in owner.page(entry):
                     return entry
             raise ValueError("Owner did not receive the manual reminder.")
 
@@ -445,7 +459,7 @@ class Campus:
         }, referer=manual))
         self.once("incident_waiting_assignment", lambda: location(admin, manual + "/incident", {
             "category": "OUTAGE_CHECK", "detectedAt": self.clock(), "severity": "NORMAL",
-            "description": "【模拟异常】青篱楼栋停电，待分派人员跟进。",
+            "description": INCIDENT_DESCRIPTION,
         }, referer=manual + "/incident", file=("attachment", self.image)))
         assert waiting in owner.page("/resident/bills")
 
@@ -456,36 +470,37 @@ class Campus:
             "business": "MEAL", "itemId": self.diner, "startsOn": dates[0].isoformat(),
             "endsOn": dates[-1].isoformat(), "startTime": "11:00", "endTime": "12:00",
             "weekdays": [date.strftime("%A").upper() for date in dates], "restaurantId": self.restaurant,
-            "mode": "DINE_IN", "contactName": "模拟周期联系人", "contactPhone": PHONE, "qty-" + self.primary: 1,
+            "mode": "DINE_IN", "contactName": self.accounts["family"]["displayName"],
+            "contactPhone": PHONE, "qty-" + self.primary: 1,
         }, referer="/resident/plans/new?business=MEAL"))
 
     def square(self):
         owner, admin = self.login("owner"), self.login("admin")
         def publish(title, body):
             owner.action(SQUARE + "/new", {
-                "title": title, "body": body, "category": "邻里互助", "tags": "校园,模拟",
+                "title": title, "body": body, "category": "邻里互助", "tags": "校园,生活",
             }, referer=SQUARE + "/new")
             return match(r'href="(/resident/square/topics/post-\d+)(?:\?[^"]*)?"[^>]*>\s*' + re.escape(title),
                          owner.page(SQUARE + "/mine"))
 
-        public = self.once("post_public", lambda: publish(PUBLIC_TITLE, "虚构的旧书交流活动，欢迎用模拟账号回复或点赞。"))
+        public = self.once("post_public", lambda: publish(PUBLIC_TITLE, PUBLIC_BODY))
         pid = public.rsplit("-", 1)[1]
         review = REVIEWS + "/" + pid
         self.once("post_public_approved", lambda: location(admin, review, {
             "version": match(r'name="version"[^>]*value="(\d+)"', admin.page(review)),
             "decision": "APPROVED", "reason": "审核通过，内容为虚构资料",
         }, referer=review))
-        self.once("post_pending", lambda: publish(PENDING_TITLE, "请实际使用管理员审核这条虚构投稿。"))
+        self.once("post_pending", lambda: publish(PENDING_TITLE, PENDING_BODY))
         groups = "/admin/square/groups"
 
         def group():
-            admin.action(groups, {"name": GROUP_NAME, "description": "模拟加入社区读书活动。"}, referer=groups)
+            admin.action(groups, {"name": GROUP_NAME, "description": GROUP_DESCRIPTION}, referer=groups)
             return match(r'href="(/resident/square/groups/\d+)"[^>]*>\s*' + re.escape(GROUP_NAME),
                          owner.page(SQUARE + "/groups"))
 
         self.once("square_group", group)
         self.once("square_wish", lambda: location(owner, SQUARE + "/wishlist", {
-            "title": WISH_TITLE, "description": "模拟愿望，供其他居民支持以及社区管理员记录处理进度。",
+            "title": WISH_TITLE, "description": WISH_DESCRIPTION,
         }, referer=SQUARE + "/wishlist"))
 
     def run(self):
