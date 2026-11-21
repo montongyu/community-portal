@@ -1,7 +1,7 @@
 package com.community.portal.repair;
 
 public enum RepairCategory {
-  LIGHTING("公共照明维修", false),
+  LIGHTING("公共报修", false),
   DRAINAGE("公共排水疏通", false),
   WATER_DELIVERY("送桶装水", true),
   PRIVATE_DRAINAGE("住户下水疏通", true);

@@ -98,20 +98,6 @@ public class RepairService implements CalendarSource {
       boolean canRequestReopen,
       List<RepairFeedback.Entry> feedback) {}
 
-  public List<Facility> facilities(Actor actor, boolean publicDrainage) {
-    actor.requireRole(Role.RESIDENT);
-    return jdbc.sql(
-            """
-        SELECT id, code, location, service_category FROM repair_facility
-        WHERE community_id = :community AND (service_category = 'DRAINAGE') = :drainage
-        ORDER BY location
-        """)
-        .param("community", actor.communityId())
-        .param("drainage", publicDrainage)
-        .query(Facility.class)
-        .list();
-  }
-
   public List<Summary> list(Actor actor) {
     if (actor.role() != Role.ADMIN
         && actor.role() != Role.RESIDENT
@@ -120,7 +106,9 @@ public class RepairService implements CalendarSource {
     }
     return jdbc.sql(
             """
-        SELECT r.id, f.location, r.service_category AS category, r.status, r.updated_at, m.primary_id AS merged_into
+        SELECT r.id, CASE WHEN r.service_category IN ('LIGHTING','DRAINAGE')
+          THEN coalesce(f.location, r.location_details) END AS location,
+          r.service_category AS category, r.status, r.updated_at, m.primary_id AS merged_into
         FROM repair_order r LEFT JOIN repair_facility f ON f.id = r.facility_id
         LEFT JOIN repair_public_merge m ON m.original_id = r.id
         LEFT JOIN repair_booking b ON b.order_id = r.id
@@ -153,7 +141,9 @@ public class RepairService implements CalendarSource {
     CalendarEntry entry(ZoneId zone) {
       var subject =
           !category.privateService
-              ? new CalendarEntry.Subject("facility-" + facilityId, facilityName)
+              ? new CalendarEntry.Subject(
+                  facilityId == null ? "public-repair-" + id : "facility-" + facilityId,
+                  facilityName)
               : itemId == null
                   ? new CalendarEntry.Subject("self", "我本人")
                   : new CalendarEntry.Subject("member-" + itemId, itemName);
@@ -182,7 +172,8 @@ public class RepairService implements CalendarSource {
     return jdbc
         .sql(
             """
-            SELECT r.id, b.item_id, i.name AS item_name, f.id AS facility_id, f.location AS facility_name,
+            SELECT r.id, b.item_id, i.name AS item_name, f.id AS facility_id,
+                   coalesce(f.location,r.location_details) AS facility_name,
                    r.service_category AS category, r.status, b.starts_at, b.ends_at,
                    EXISTS (SELECT 1 FROM repair_quote q WHERE q.order_id = r.id
                      AND q.round_no = r.round_no AND q.decision IS NULL) AS pending_quote
@@ -253,7 +244,7 @@ public class RepairService implements CalendarSource {
         };
     return new Detail(
         order,
-        privateService ? null : facility(order.getFacilityId(), actor),
+        order.getFacilityId() == null ? null : facility(order.getFacilityId(), actor),
         history,
         photos,
         partners,
@@ -279,29 +270,29 @@ public class RepairService implements CalendarSource {
 
   @Transactional
   public long submit(
-      long facilityId,
+      RepairCategory category,
       String locationDetails,
       String description,
       String impactScope,
       MultipartFile photo,
       Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    Facility facility = facility(facilityId, actor);
-    String location = FormText.optional(locationDetails, "具体位置", 160);
+    if (category.privateService) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请使用对应的便民预约入口。");
+    }
+    String location = FormText.required(FormText.trimWhitespace(locationDetails), "具体位置", 160);
     String problem = FormText.required(description, "问题描述", 1200);
+    String impact =
+        category == RepairCategory.DRAINAGE
+            ? FormText.required(FormText.trimWhitespace(impactScope), "公共区域影响范围", 250)
+            : "";
     ImageStorage.StoredPhoto stored = storage.save(photo);
     Instant now = Instant.now();
     RepairOrder order =
         new RepairOrder(
-            actor.communityId(),
-            actor.accountId(),
-            facility.id(),
-            facility.serviceCategory(),
-            location,
-            problem,
-            now);
-    if (order.getCategory() == RepairCategory.DRAINAGE) {
-      order.recordImpact(FormText.required(impactScope, "公共区域影响范围", 250));
+            actor.communityId(), actor.accountId(), null, category.name(), location, problem, now);
+    if (category == RepairCategory.DRAINAGE) {
+      order.recordImpact(impact);
     }
     orders.save(order);
     addPhoto(order, stored, "REPORT");
@@ -314,13 +305,29 @@ public class RepairService implements CalendarSource {
     return bookings.subjects(actor);
   }
 
-  public BigDecimal checkFee() {
-    return fees.checkFee();
+  public BigDecimal checkFee(Actor actor) {
+    if (actor.role() != Role.ADMIN && actor.role() != Role.RESIDENT) {
+      throw new AccessDeniedException("当前身份无权查看便民服务设置。");
+    }
+    return fees.checkFee(actor.communityId());
   }
 
   @Transactional
-  public long book(RepairCategory category, RepairBookings.Form form, Actor actor) {
+  public void saveCheckFee(BigDecimal amount, Actor actor) {
+    fees.saveCheckFee(amount, actor);
+  }
+
+  @Transactional
+  public long book(
+      RepairCategory category, RepairBookings.Form form, BigDecimal reviewedFee, Actor actor) {
     actor.requireRole(Role.RESIDENT);
+    if (!category.privateService) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到对应的便民预约。");
+    }
+    BigDecimal checkFee =
+        category == RepairCategory.PRIVATE_DRAINAGE
+            ? fees.verifyCheckFee(actor.communityId(), reviewedFee)
+            : null;
     String description = bookings.description(form, category);
     String location =
         category == RepairCategory.PRIVATE_DRAINAGE
@@ -338,7 +345,7 @@ public class RepairService implements CalendarSource {
                 Instant.now()));
     bookings.save(order.getId(), category, form, actor);
     if (category == RepairCategory.PRIVATE_DRAINAGE) {
-      fees.addCheckFee(order);
+      fees.addCheckFee(order, checkFee);
     }
     event(order, null, actor, "居民提交" + category.label + "预约。");
     return order.getId();

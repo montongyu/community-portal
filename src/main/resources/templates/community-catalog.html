@@ -5,6 +5,17 @@
   <a class="button quiet" th:href="@{/admin}">返回管理工作台</a>
   <h1>社区基础资料</h1>
   <p th:if="${catalogResult}" class="notice" role="status" th:text="${catalogResult}"></p>
+  <section class="panel" id="convenience-settings">
+    <h2>便民服务设置</h2>
+    <p class="secondary" th:text="${checkFee == null ? '上门检查费未配置。' : '当前上门检查费 ¥' + checkFee}"></p>
+    <form class="stack" method="post" th:action="@{/admin/community-catalog/repair-check-fee}">
+      <label>住户下水疏通上门检查费（元）
+        <input name="amount" type="number" min="0" max="99999999.99" step="0.01" th:value="${checkFee}" required>
+      </label>
+      <p class="secondary">保存后仅影响新预约，已提交订单的金额继续沿用预约时公示的金额。</p>
+      <div><button type="submit">保存检查费</button></div>
+    </form>
+  </section>
   <section class="panel">
     <h2>餐厅</h2>
     <p th:if="${restaurants.empty}" class="secondary">尚未登记餐厅。</p>

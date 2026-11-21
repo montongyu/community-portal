@@ -3,6 +3,7 @@ package com.community.portal.repair;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
+import java.sql.Types;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Objects;
@@ -45,13 +46,14 @@ class PublicRepairTracking {
   private static final String ORDER_SCOPE =
       """
       SELECT id, facility_id, location_details, service_category AS category, status
-      FROM repair_order WHERE id = :id AND community_id = :community AND facility_id IS NOT NULL
+      FROM repair_order WHERE id = :id AND community_id = :community
+        AND service_category IN ('LIGHTING','DRAINAGE')
       """;
   private static final String SUMMARIES =
       """
-      SELECT o.id, f.location, o.service_category AS category, o.status
-      FROM repair_order o JOIN repair_facility f ON f.id = o.facility_id AND f.community_id = o.community_id
-      WHERE o.community_id = :community
+      SELECT o.id, coalesce(f.location,o.location_details) AS location, o.service_category AS category, o.status
+      FROM repair_order o LEFT JOIN repair_facility f ON f.id = o.facility_id AND f.community_id = o.community_id
+      WHERE o.community_id = :community AND o.service_category IN ('LIGHTING','DRAINAGE')
       """;
 
   // Every member of the merged public issue is a potential recipient. Aliases are fixed SQL
@@ -90,21 +92,6 @@ class PublicRepairTracking {
         .list();
   }
 
-  List<Summary> similar(long facility, Actor actor) {
-    actor.requireRole(Role.RESIDENT);
-    return jdbc.sql(
-            SUMMARIES
-                + """
-        AND o.facility_id = :facility AND o.status <> 'COMPLETED'
-        AND NOT EXISTS (SELECT 1 FROM repair_public_merge m WHERE m.original_id = o.id)
-        ORDER BY o.id DESC LIMIT 12
-        """)
-        .param("community", actor.communityId())
-        .param("facility", facility)
-        .query(Summary.class)
-        .list();
-  }
-
   List<Summary> similar(RepairOrder order, Actor actor) {
     if (order.getCategory().privateService
         || order.getStatus() == RepairStatus.COMPLETED
@@ -115,15 +102,15 @@ class PublicRepairTracking {
             SUMMARIES
                 + """
         AND o.id <> :id AND o.service_category = :category AND o.status <> 'COMPLETED'
-        AND (o.facility_id = :facility OR
-          (btrim(:location) <> '' AND lower(btrim(o.location_details)) = lower(btrim(:location))))
+        AND (o.facility_id = :facility OR ((o.facility_id IS NULL OR :facility IS NULL)
+          AND btrim(:location) <> '' AND lower(btrim(o.location_details)) = lower(btrim(:location))))
         AND NOT EXISTS (SELECT 1 FROM repair_public_merge m WHERE m.original_id = o.id)
         ORDER BY o.id DESC LIMIT 12
         """)
         .param("community", actor.communityId())
         .param("id", order.getId())
         .param("category", order.getServiceCategory())
-        .param("facility", order.getFacilityId())
+        .param("facility", order.getFacilityId(), Types.BIGINT)
         .param("location", order.getLocationDetails())
         .query(Summary.class)
         .list();
@@ -191,9 +178,11 @@ class PublicRepairTracking {
   }
 
   private boolean sameLocation(Location from, Location to) {
-    return Objects.equals(from.facilityId(), to.facilityId())
-        || (!from.locationDetails().isBlank()
-            && from.locationDetails().strip().equalsIgnoreCase(to.locationDetails().strip()));
+    if (from.facilityId() != null && to.facilityId() != null) {
+      return Objects.equals(from.facilityId(), to.facilityId());
+    }
+    return !from.locationDetails().isBlank()
+        && from.locationDetails().strip().equalsIgnoreCase(to.locationDetails().strip());
   }
 
   private boolean hasChildren(long id) {

@@ -6,20 +6,24 @@
   <h1 th:text="|预约${category.label}|"></h1>
   <section class="panel">
     <p class="notice" th:if="${water}">派单后会展示本次送水总价，确认后方可履约。</p>
-    <p class="notice" th:if="${!water and checkFee == null}">社区尚未配置上门检查费，暂不能预约住户疏通。</p>
+    <p th:unless="${water}">适用于住户室内或私人下水堵塞。社区受理派单后，由居民确认上门检查费；现场检查后再确认报价，追加费用另行确认，完成后由居民验收。</p>
+    <p class="notice" th:if="${!water and checkFee == null}">社区暂未开通，请联系社区。</p>
+    <p class="notice" role="alert" th:if="${checkFeeChanged == true}">检查费已有变更，请核对下方当前金额后重新提交。</p>
     <p class="notice" th:if="${!water and checkFee != null}" th:text="|上门检查费为 ¥${checkFee}。检查费和现场报价分别确认。|"></p>
     <form class="stack" th:if="${water or checkFee != null}" method="post" th:action="@{/resident/repairs/book/{category}(category=${category.name()})}">
-      <label th:unless="${subjects.empty}">服务对象
+      <input th:unless="${water}" type="hidden" name="expectedCheckFee" th:value="${checkFee}">
+      <label>服务对象
         <select name="itemId">
           <option value="">我本人</option>
           <option th:each="subject : ${subjects}" th:value="${subject.itemId}"
+                  th:selected="${bookingForm?.itemId == subject.itemId}"
                   th:text="|${subject.householdName} · ${subject.name}|"></option>
         </select>
       </label>
-      <label>服务地址<input name="address" maxlength="250" required></label>
+      <label>服务地址<input name="address" maxlength="250" th:value="${bookingForm?.address}" required></label>
       <div class="form-grid">
-        <label>预约开始<input name="startsAt" type="datetime-local" required></label>
-        <label>预约结束<input name="endsAt" type="datetime-local" required></label>
+        <label>预约开始<input name="startsAt" type="datetime-local" th:value="${bookingForm?.startsAt}" required></label>
+        <label>预约结束<input name="endsAt" type="datetime-local" th:value="${bookingForm?.endsAt}" required></label>
       </div>
       <th:block th:if="${water}">
         <label>桶装水品牌和规格<input name="spec" maxlength="120" placeholder="例如 18.9 L" required></label>
@@ -27,8 +31,8 @@
         <label class="check"><input name="exchangeBucket" type="checkbox" value="true">需要换空桶</label>
       </th:block>
       <th:block th:unless="${water}">
-        <label>住户堵塞位置<input name="obstruction" maxlength="160" required></label>
-        <label>堵塞现象<textarea name="symptoms" maxlength="1200" required></textarea></label>
+        <label>住户堵塞位置<input name="obstruction" maxlength="160" th:value="${bookingForm?.obstruction}" required></label>
+        <label>堵塞现象<textarea name="symptoms" maxlength="1200" th:text="${bookingForm?.symptoms}" required></textarea></label>
       </th:block>
       <button type="submit">提交预约</button>
     </form>

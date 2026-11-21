@@ -49,34 +49,25 @@ public class RepairController {
   }
 
   @GetMapping({"/resident/repairs/new", "/resident/repairs/public-drainage"})
-  String form(
-      @ModelAttribute("currentActor") Actor actor,
-      jakarta.servlet.http.HttpServletRequest request,
-      @RequestParam(required = false) Long facilityId,
-      Model model) {
-    boolean drainage = request.getServletPath().endsWith("/public-drainage");
-    model.addAttribute("publicDrainage", drainage);
-    var facilities = repairs.facilities(actor, drainage);
-    if (facilityId != null && facilities.stream().noneMatch(f -> f.id() == facilityId)) {
-      throw PublicRepairTracking.missing();
-    }
-    model.addAttribute("facilities", facilities);
-    model.addAttribute("selectedFacility", facilityId);
-    model.addAttribute(
-        "publicSuggestions", facilityId == null ? List.of() : tracking.similar(facilityId, actor));
+  String form(jakarta.servlet.http.HttpServletRequest request, Model model) {
+    model.addAttribute("publicDrainage", request.getServletPath().endsWith("/public-drainage"));
     return "repair/new";
   }
 
-  @PostMapping("/resident/repairs")
+  @PostMapping({"/resident/repairs", "/resident/repairs/public-drainage"})
   String submit(
-      @RequestParam long facilityId,
-      @RequestParam(defaultValue = "") String locationDetails,
+      jakarta.servlet.http.HttpServletRequest request,
+      @RequestParam String locationDetails,
       @RequestParam String description,
       @RequestParam(defaultValue = "") String impactScope,
       @RequestParam MultipartFile photo,
       @ModelAttribute("currentActor") Actor actor) {
+    var category =
+        request.getServletPath().endsWith("/public-drainage")
+            ? RepairCategory.DRAINAGE
+            : RepairCategory.LIGHTING;
     return redirect(
-        repairs.submit(facilityId, locationDetails, description, impactScope, photo, actor), actor);
+        repairs.submit(category, locationDetails, description, impactScope, photo, actor), actor);
   }
 
   @GetMapping("/resident/repairs/book/{category}")
@@ -87,18 +78,37 @@ public class RepairController {
     if (!category.privateService) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到对应的便民预约。");
     }
-    model.addAttribute("category", category);
-    model.addAttribute("subjects", repairs.bookingSubjects(actor));
-    model.addAttribute("checkFee", repairs.checkFee());
-    return "repair/booking";
+    return bookingPage(category, actor, repairs.checkFee(actor), null, model);
   }
 
   @PostMapping("/resident/repairs/book/{category}")
   String book(
       @PathVariable RepairCategory category,
       RepairBookings.Form form,
-      @ModelAttribute("currentActor") Actor actor) {
-    return redirect(repairs.book(category, form, actor), actor);
+      @RequestParam(required = false) BigDecimal expectedCheckFee,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model,
+      jakarta.servlet.http.HttpServletResponse response) {
+    try {
+      return redirect(repairs.book(category, form, expectedCheckFee, actor), actor);
+    } catch (RepairFees.CheckFeeChanged changed) {
+      response.setStatus(HttpStatus.CONFLICT.value());
+      model.addAttribute("checkFeeChanged", changed.current != null);
+      return bookingPage(category, actor, changed.current, form, model);
+    }
+  }
+
+  private String bookingPage(
+      RepairCategory category,
+      Actor actor,
+      BigDecimal price,
+      RepairBookings.Form form,
+      Model model) {
+    model.addAttribute("category", category);
+    model.addAttribute("subjects", repairs.bookingSubjects(actor));
+    model.addAttribute("checkFee", price);
+    model.addAttribute("bookingForm", form);
+    return "repair/booking";
   }
 
   @GetMapping({"/resident/repairs/{id}", "/admin/repairs/{id}", "/partner/repairs/{id}"})

@@ -21,6 +21,8 @@
       <dt>服务类别</dt><dd th:text="${order.category.label}"></dd>
       <th:block th:if="${detail.facility != null}">
         <dt>设施编号</dt><dd th:text="${detail.facility.code}"></dd>
+      </th:block>
+      <th:block th:unless="${order.category.privateService}">
         <dt>社区受理人</dt><dd th:text="${detail.coordinator ?: '待受理'}"></dd>
       </th:block>
       <th:block th:if="${!order.impactScope.empty}">

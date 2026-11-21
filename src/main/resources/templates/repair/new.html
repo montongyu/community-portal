@@ -1,37 +1,14 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout :: frame('提交公共报修', ~{::main})}">
+      th:replace="~{layout :: frame(${publicDrainage ? '提交公共排水疏通' : '提交公共报修'}, ~{::main})}">
 <main>
   <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回我的报修</a></p>
   <h1 th:text="${publicDrainage ? '提交公共排水疏通' : '提交公共报修'}">提交公共报修</h1>
-  <p class="notice" th:if="${facilities.empty}">本社区暂无可选设施，请联系社区管理员。</p>
-  <section class="panel" th:unless="${facilities.empty}">
-    <form class="stack" method="get" th:action="@{${publicDrainage ? '/resident/repairs/public-drainage' : '/resident/repairs/new'}}">
-      <label>先查同一设施的未结报修<select name="facilityId" required>
-        <option value="">请选择设施</option>
-        <option th:each="facility : ${facilities}" th:value="${facility.id}" th:selected="${facility.id == selectedFacility}"
-                th:text="${facility.location}"></option>
-      </select></label>
-      <button class="quiet" type="submit">查找相似工单</button>
-    </form>
-    <th:block th:if="${selectedFacility != null}">
-      <p th:if="${publicSuggestions.empty}" class="secondary">这个设施暂无未结公开报修。</p>
-      <ul class="record-list" th:unless="${publicSuggestions.empty}">
-        <li th:each="item : ${publicSuggestions}">
-          <a th:href="@{/resident/repairs/{id}/public(id=${item.id})}"
-             th:text="|工单 #${item.id} · ${item.location} · ${item.status.label}|"></a>
-        </li>
-      </ul>
-    </th:block>
-    <form class="stack" method="post" enctype="multipart/form-data" th:action="@{/resident/repairs}">
-      <label>设施位置
-        <select name="facilityId" required>
-          <option value="">请选择楼栋、楼层和设施</option>
-          <option th:each="facility : ${facilities}" th:value="${facility.id}" th:selected="${facility.id == selectedFacility}"
-                  th:text="|${facility.location}（${facility.code}）|"></option>
-        </select>
-      </label>
-      <label>具体位置（选填）<input name="locationDetails" maxlength="160" placeholder="例如靠近西侧楼梯"></label>
+  <section class="panel">
+    <form class="stack" method="post" enctype="multipart/form-data"
+          th:action="@{${publicDrainage ? '/resident/repairs/public-drainage' : '/resident/repairs'}}">
+      <label>具体位置<input name="locationDetails" maxlength="160" required
+          th:placeholder="${publicDrainage ? '例如东门旁公共排水沟' : '例如 3 栋 2 楼西侧楼梯'}"></label>
       <label th:if="${publicDrainage}">公共区域影响范围<input name="impactScope" maxlength="250" required></label>
       <label>问题描述<textarea name="description" maxlength="1200" required></textarea></label>
       <label>现场照片（JPG 或 PNG，最大 5 MB）

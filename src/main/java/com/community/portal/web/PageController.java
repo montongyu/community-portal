@@ -61,7 +61,44 @@ public class PageController {
   }
 
   @GetMapping({"/admin", "/partner", "/staff/restaurant", "/staff/courier", "/staff/carer"})
-  String workspace() {
+  String workspace(@ModelAttribute("currentActor") Actor actor, Model model) {
+    String pending =
+        switch (actor.role()) {
+          case ADMIN ->
+              """
+          SELECT count(*) FROM repair_order r WHERE r.community_id=:community
+            AND (r.status='SUBMITTED' OR (r.status='AWAITING_INSPECTION'
+              AND r.service_category IN ('LIGHTING','DRAINAGE')))
+            AND NOT EXISTS (SELECT 1 FROM repair_public_merge m WHERE m.original_id=r.id)
+          """;
+          case PARTNER ->
+              """
+          SELECT count(*) FROM repair_order WHERE community_id=:community AND assignee_account_id=:account
+            AND status='ASSIGNED'
+          """;
+          case RESTAURANT ->
+              """
+          SELECT count(*) FROM meal_order o JOIN meal_restaurant_staff s ON s.restaurant_id=o.restaurant_id
+            WHERE o.community_id=:community AND s.account_id=:account AND o.status='RESERVED'
+          """;
+          case COURIER ->
+              """
+          SELECT count(*) FROM meal_order WHERE community_id=:community AND courier_account_id=:account
+            AND status IN ('READY','PICKED_UP','IN_TRANSIT')
+          """;
+          case CARER ->
+              """
+          SELECT count(*) FROM pet_task t JOIN pet_application p ON p.id=t.selected_id AND p.task_id=t.id
+            WHERE t.community_id=:community AND p.carer_id=:account
+              AND t.state IN ('SELECTED','CONFIRMED','ARRIVED')
+          """;
+          case RESIDENT -> throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        };
+    var query = jdbc.sql(pending).param("community", actor.communityId());
+    if (actor.role() != Role.ADMIN) {
+      query.param("account", actor.accountId());
+    }
+    model.addAttribute("workCount", query.query(Long.class).single());
     return "workspace";
   }
 

@@ -1,4 +1,4 @@
-const menu = document.querySelector(".resident-menu");
+const menu = document.querySelector(".portal-menu");
 if (menu) {
   const narrow = window.matchMedia("(max-width: 760px)");
   const menuKey = "portal-narrow-menu";

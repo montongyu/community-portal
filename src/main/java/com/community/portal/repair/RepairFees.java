@@ -1,6 +1,7 @@
 package com.community.portal.repair;
 
 import com.community.portal.identity.Actor;
+import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -51,22 +52,61 @@ class RepairFees {
       OffsetDateTime decidedAt) {}
 
   private final JdbcClient jdbc;
-  private final BigDecimal checkFee;
+  private final BigDecimal fallbackCheckFee;
 
   RepairFees(JdbcClient jdbc, @Value("${app.repair.check-fee:}") String checkFee) {
     this.jdbc = jdbc;
-    this.checkFee = checkFee.isBlank() ? null : validAmount(new BigDecimal(checkFee.strip()));
+    this.fallbackCheckFee =
+        checkFee.isBlank() ? null : validAmount(new BigDecimal(checkFee.strip()));
   }
 
-  BigDecimal checkFee() {
-    return checkFee;
+  BigDecimal checkFee(long community) {
+    return jdbc.sql("SELECT check_fee FROM repair_service_settings WHERE community_id = :community")
+        .param("community", community)
+        .query(BigDecimal.class)
+        .optional()
+        .orElse(fallbackCheckFee);
   }
 
-  private BigDecimal requireCheckFee() {
-    if (checkFee == null) {
-      throw conflict("社区尚未配置上门检查费，暂不能安排住户疏通检查。");
+  void saveCheckFee(BigDecimal amount, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    BigDecimal price = validAmount(amount);
+    lockCommunity(actor.communityId(), " FOR NO KEY UPDATE");
+    jdbc.sql(
+            """
+        INSERT INTO repair_service_settings (community_id, check_fee, updated_by)
+        VALUES (:community, :amount, :actor)
+        ON CONFLICT (community_id) DO UPDATE SET check_fee = EXCLUDED.check_fee,
+          updated_by = EXCLUDED.updated_by, updated_at = CURRENT_TIMESTAMP
+        """)
+        .param("community", actor.communityId())
+        .param("amount", price)
+        .param("actor", actor.accountId())
+        .update();
+  }
+
+  BigDecimal verifyCheckFee(long community, BigDecimal reviewed) {
+    lockCommunity(community, " FOR SHARE");
+    BigDecimal current = checkFee(community);
+    if (current == null || reviewed == null || current.compareTo(reviewed) != 0) {
+      throw new CheckFeeChanged(current);
     }
-    return checkFee;
+    return current;
+  }
+
+  private void lockCommunity(long community, String lock) {
+    jdbc.sql("SELECT id FROM community WHERE id = :community" + lock)
+        .param("community", community)
+        .query(Long.class)
+        .single();
+  }
+
+  static class CheckFeeChanged extends RuntimeException {
+    final BigDecimal current;
+
+    CheckFeeChanged(BigDecimal current) {
+      this.current = current;
+    }
   }
 
   List<Quote> history(long order) {
@@ -84,19 +124,27 @@ class RepairFees {
         .list();
   }
 
-  void addCheckFee(RepairOrder order) {
-    insert(order, Kind.CHECK, requireCheckFee(), "当前配置的检查费，确认前不安排现场检查。", null);
+  void addCheckFee(RepairOrder order, BigDecimal price) {
+    insert(order, Kind.CHECK, price, "预约时公示的检查费，确认前不安排现场检查。", null);
   }
 
   void propose(RepairOrder order, Kind kind, BigDecimal amount, String note, Actor actor) {
-    if (kind != nextQuote(order.getCategory(), history(order.getId()))) {
+    var previous = history(order.getId());
+    if (kind != nextQuote(order.getCategory(), previous)) {
       throw conflict("当前阶段无法提交此类报价，请刷新后查看费用进度。");
     }
-    BigDecimal configuredPrice = kind == Kind.CHECK ? requireCheckFee() : null;
+    BigDecimal originalPrice =
+        kind == Kind.CHECK
+            ? previous.stream()
+                .filter(q -> q.kind() == Kind.CHECK)
+                .findFirst()
+                .map(Quote::amount)
+                .orElseThrow(() -> conflict("该预约缺少原检查费记录，请联系社区核对。"))
+            : null;
     BigDecimal price =
-        amount == null && configuredPrice != null ? configuredPrice : validAmount(amount);
-    if (kind == Kind.CHECK && price.compareTo(configuredPrice) != 0) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "检查费须使用公布的配置金额。");
+        originalPrice != null && amount == null ? originalPrice : validAmount(amount);
+    if (originalPrice != null && price.compareTo(originalPrice) != 0) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请使用该订单预约时记录的检查费。");
     }
     insert(order, kind, price, FormText.required(note, "报价说明", 400), actor.accountId());
   }

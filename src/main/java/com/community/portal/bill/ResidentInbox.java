@@ -70,7 +70,7 @@ public class ResidentInbox {
              (b.id IS NOT NULL AND m.invalidated_at IS NULL AND %s) AS can_view_bill,
              m.meal_substitution_id,
              CASE WHEN mh.owner_account_id = :actor OR %s THEN mo.id END AS meal_order_id,
-             ho.id AS repair_order_id, COALESCE(ho.facility_id IS NOT NULL, false) AS public_repair,
+             ho.id AS repair_order_id, COALESCE(ho.service_category IN ('LIGHTING','DRAINAGE'), false) AS public_repair,
              sn.kind AS service_kind, COALESCE(ss.cancelled, false) AS service_cancelled,
              CASE WHEN ss.origin_id IS NOT NULL AND m.invalidated_at IS NULL AND %s THEN
                CASE ss.kind

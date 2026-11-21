@@ -29,15 +29,16 @@ public class RepairHandoffs {
       EXISTS (
         SELECT 1 FROM repair_order r LEFT JOIN repair_booking b ON b.order_id = r.id
           LEFT JOIN household h ON h.id = b.household_id
-        WHERE r.id = %1$s AND ((r.facility_id IS NULL AND %2$s)
-          OR (r.facility_id IS NOT NULL AND EXISTS
+        WHERE r.id = %1$s AND ((r.service_category IN ('WATER_DELIVERY','PRIVATE_DRAINAGE') AND %2$s)
+          OR (r.service_category IN ('LIGHTING','DRAINAGE') AND EXISTS
             (SELECT 1 FROM (%3$s) p WHERE p.resident_id = %4$s)))
       )
       """
         .formatted(
             order,
             RepairBookings.RESIDENT_VIEW.replace(":account", account),
-            PublicRepairTracking.participants("r.id"),
+            PublicRepairTracking.participants(
+                "COALESCE((SELECT primary_id FROM repair_public_merge WHERE original_id=r.id),r.id)"),
             account);
   }
 

@@ -3,7 +3,7 @@
       th:replace="~{layout :: screen(${title}, ${content}, ~{})}"></html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="screen(title, content, rail)"
       th:attr="data-appearance-mode=${currentActor?.appearanceMode},data-appearance-hue=${currentActor?.themeHue},data-appearance-account=${currentActor?.accountId},data-appearance-name=${currentActor?.displayName}"
-      th:with="resident=${currentActor?.role?.name() == 'RESIDENT'}, squareSection=${portalPath == '/resident/square' || portalPath == '/resident/square/mine' || portalPath == '/resident/square/groups' || portalPath == '/resident/square/wishlist'}">
+      th:with="signedIn=${currentActor != null}, resident=${currentActor?.role?.name() == 'RESIDENT'}, squareSection=${portalPath == '/resident/square' || portalPath == '/resident/square/mine' || portalPath == '/resident/square/groups' || portalPath == '/resident/square/wishlist'}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,7 +23,7 @@
 </head>
 <body>
   <a class="skip-link" href="#portal-content">跳到主要内容</a>
-  <header class="site-header portal-header" th:classappend="${resident ? 'resident-header' : ''}">
+  <header class="site-header portal-header" th:classappend="${signedIn ? 'portal-signed-header' : ''}">
     <div class="portal-wrap header-inner">
       <a class="brand" th:href="@{/}">社区一站式服务平台</a>
       <form th:if="${squareSection}" role="search" class="portal-search" method="get" th:action="@{/resident/square}">
@@ -43,18 +43,11 @@
           <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
         </a>
       </div>
-      <nav th:if="${currentActor != null && !resident}" aria-label="账号">
-        <span class="identity-badge" th:text="${currentActor.role.identityName}"></span>
-        <span th:text="|${currentActor.communityName} · ${currentActor.displayName}|"></span>
-        <form method="post" th:action="@{/logout}">
-          <button class="quiet" type="submit">退出登录</button>
-        </form>
-      </nav>
     </div>
   </header>
-  <div class="portal-wrap portal-shell" th:classappend="${resident ? 'resident-shell' : 'staff-shell'}">
-    <th:block th:if="${resident}" th:insert="~{portal-nav :: resident}"></th:block>
-    <script th:if="${resident}" th:src="@{/assets/portal-ui.js}"></script>
+  <div class="portal-wrap portal-shell" th:classappend="${signedIn ? 'portal-signed-shell' : ''}">
+    <th:block th:if="${signedIn}" th:insert="~{portal-nav :: navigation}"></th:block>
+    <script th:if="${signedIn}" th:src="@{/assets/portal-ui.js}"></script>
     <div id="portal-content" tabindex="-1" class="portal-content" th:classappend="${rail != null ? 'with-rail' : ''}">
       <th:block th:replace="${content}"></th:block>
       <th:block th:replace="${rail}"></th:block>
