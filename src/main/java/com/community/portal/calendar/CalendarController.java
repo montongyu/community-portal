@@ -50,6 +50,9 @@ class CalendarController {
             ? null
             : selected.plusMonths(1));
     model.addAttribute("today", today);
+    model.addAttribute(
+        "memoDefaultDate", YearMonth.from(today).equals(selected) ? today : selected.atDay(1));
+    model.addAttribute("memoOnly", category == Category.MEMO);
     return "calendar/month";
   }
 

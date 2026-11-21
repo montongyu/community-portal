@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame(${memo == null ? '添加备忘录' : '编辑备忘录'}, ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{${calendarLink}}">返回家庭日历</a></p>
+  <h1 th:text="${memo == null ? '添加备忘录' : '编辑备忘录'}"></h1>
+  <section class="panel">
+    <form class="stack" method="post"
+          th:action="${memo == null} ? @{/resident/calendar/memos} : @{/resident/calendar/memos/{id}/edit(id=${memo.id})}">
+      <input type="hidden" name="memoOnly" th:value="${memoOnly}">
+      <label>日期
+        <input type="date" name="date" min="0001-01-01" max="9999-12-31" th:value="${date}" required>
+      </label>
+      <label>标题
+        <input name="title" maxlength="100" th:value="${memo?.title}" required>
+      </label>
+      <label>内容（选填）
+        <textarea name="body" maxlength="2000" rows="5" th:text="${memo?.body}"></textarea>
+      </label>
+      <div class="action-row">
+        <button type="submit">保存备忘录</button>
+        <a class="button quiet" th:href="@{${calendarLink}}">取消</a>
+      </div>
+    </form>
+  </section>
+</main>
+</html>

@@ -20,7 +20,8 @@ public record CalendarEntry(
     MEAL("社区助餐", "/resident/meals/orders/"),
     PET("宠物照护", "/resident/pets/"),
     REPAIR("报修与便民", "/resident/repairs/"),
-    BILL("水电账单", "/resident/bills/");
+    BILL("水电账单", "/resident/bills/"),
+    MEMO("备忘录", "/resident/calendar/memos/");
 
     public final String label;
     private final String detailPrefix;

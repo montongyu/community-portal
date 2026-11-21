@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -69,9 +70,17 @@ class ResidentCalendar {
             .toList();
     return new MonthView(
         days,
-        visible.stream().map(CalendarEntry::category).distinct().sorted().toList(),
+        Stream.concat(visible.stream().map(CalendarEntry::category), Stream.of(Category.MEMO))
+            .distinct()
+            .sorted()
+            .toList(),
         subjects.values().stream().sorted(Comparator.comparing(Subject::label)).toList(),
-        visible.stream().map(CalendarEntry::status).distinct().sorted().toList(),
+        visible.stream()
+            .map(CalendarEntry::status)
+            .filter(s -> !s.isEmpty())
+            .distinct()
+            .sorted()
+            .toList(),
         filtered.size());
   }
 }

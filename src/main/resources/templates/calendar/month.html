@@ -4,7 +4,8 @@
   <p><a class="button quiet back-link" th:href="@{/resident}">居民服务区</a></p>
   <div class="calendar-heading">
     <h1>家庭日历</h1>
-    <nav class="calendar-navigation" aria-label="切换日历月份">
+    <nav class="calendar-navigation" aria-label="日历操作">
+      <a class="button" th:href="@{/resident/calendar/memos/new(date=${memoDefaultDate},memoOnly=${memoOnly})}">添加备忘录</a>
       <a th:href="@{/resident/plans}">周期计划</a>
       <a class="button quiet" th:if="${previous != null}" th:href="@{/resident/calendar(month=${previous})}">上一月</a>
       <a class="button quiet" th:href="@{/resident/calendar}">本月</a>
@@ -15,7 +16,7 @@
     <form class="stack" method="get" th:action="@{/resident/calendar}">
       <div class="calendar-filters">
         <label>年月<input type="month" name="month" min="0001-01" max="9999-12" th:value="${month}" required></label>
-        <label>服务类别
+        <label>类别
           <select name="category">
             <option value="">全部可见类别</option>
             <option th:each="category : ${monthView.categories}" th:value="${category}"
@@ -66,16 +67,23 @@
               <span class="calendar-date-prefix" th:text="|${month.monthValue} 月 |"></span>
               <span th:text="${day.date.dayOfMonth}"></span><span class="calendar-date-prefix"> 日</span>
             </time>
+            <a class="button quiet calendar-add-memo"
+               th:href="@{/resident/calendar/memos/new(date=${day.date},memoOnly=${memoOnly})}"
+               th:aria-label="|为 ${day.date} 添加备忘录|" title="添加备忘录">+</a>
           </h3>
           <ul class="calendar-items" th:unless="${day.entries.empty}">
             <li th:each="entry : ${day.entries}">
               <a class="calendar-item" th:classappend="|calendar-${entry.category.name().toLowerCase()}|"
-                 th:href="@{${entry.href()}}">
-                <span class="calendar-time" th:text="${entry.timeLabel()}"></span>
+                 th:with="memo=${entry.category.name() == 'MEMO'}"
+                 th:href="${memo and memoOnly} ? @{${entry.href()}(memoOnly=true)} : @{${entry.href()}}">
+                <span class="calendar-time" th:unless="${memo}" th:text="${entry.timeLabel()}"></span>
                 <strong th:text="${entry.title}"></strong>
-                <span class="calendar-subject" th:text="${entry.subject.label}"></span>
-                <span class="calendar-state" th:text="${entry.status}"></span>
-                <span class="secondary" th:unless="${entry.nextStep.empty}" th:text="${entry.nextStep}"></span>
+                <span class="calendar-memo-label" th:if="${memo}">备忘录</span>
+                <th:block th:unless="${memo}">
+                  <span class="calendar-subject" th:text="${entry.subject.label}"></span>
+                  <span class="calendar-state" th:text="${entry.status}"></span>
+                  <span class="secondary" th:unless="${entry.nextStep.empty}" th:text="${entry.nextStep}"></span>
+                </th:block>
               </a>
             </li>
           </ul>

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('个人备忘录', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{${calendarLink}}">返回家庭日历</a></p>
+  <h1 th:text="${confirmDelete == true ? '删除备忘录' : '个人备忘录'}"></h1>
+  <section class="panel stack">
+    <time class="secondary" th:datetime="${memo.date}" th:text="${memo.date}"></time>
+    <h2 class="memo-text" th:text="${memo.title}"></h2>
+    <p th:unless="${memo.body.empty}" class="memo-text" th:text="${memo.body}"></p>
+    <div class="action-row" th:unless="${confirmDelete}">
+      <a class="button" th:href="@{/resident/calendar/memos/{id}/edit(id=${memo.id},memoOnly=${memoOnly})}">编辑备忘录</a>
+      <a class="button quiet" th:href="@{/resident/calendar/memos/{id}/delete(id=${memo.id},memoOnly=${memoOnly})}">删除备忘录</a>
+    </div>
+    <form class="stack" th:if="${confirmDelete}" method="post"
+          th:action="@{/resident/calendar/memos/{id}/delete(id=${memo.id})}">
+      <input type="hidden" name="memoOnly" th:value="${memoOnly}">
+      <p>确定删除这条备忘录吗？</p>
+      <div class="action-row">
+        <button type="submit">确认删除</button>
+        <a class="button quiet" th:href="@{/resident/calendar/memos/{id}(id=${memo.id},memoOnly=${memoOnly})}">取消</a>
+      </div>
+    </form>
+  </section>
+</main>
+</html>

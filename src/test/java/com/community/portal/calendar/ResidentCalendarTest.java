@@ -53,7 +53,7 @@ class ResidentCalendarTest {
         calendar.load(
             JANUARY, new ResidentCalendar.Filters(Category.REPAIR, "self", "已派单"), RESIDENT);
 
-    assertEquals(List.of(Category.REPAIR, Category.BILL), filtered.categories());
+    assertEquals(List.of(Category.REPAIR, Category.BILL, Category.MEMO), filtered.categories());
     assertEquals(1, filtered.count());
     var populatedDays = filtered.days().stream().filter(day -> !day.entries().isEmpty()).toList();
     assertEquals(1, populatedDays.size());
@@ -61,5 +61,32 @@ class ResidentCalendarTest {
     assertEquals(List.of(entry), populatedDays.getFirst().entries());
     assertEquals("12-31 23:30 至 01-01 00:30", entry.timeLabel());
     assertEquals("全天", bill.timeLabel());
+  }
+
+  @Test
+  void memoFilterKeepsAllDatesVisibleEvenWhenEmpty() {
+    var memo =
+        new CalendarEntry(
+            Category.MEMO,
+            1,
+            "个人备忘",
+            new Subject("self", "我本人"),
+            "",
+            "",
+            LocalDateTime.parse("2027-01-31T00:00"),
+            null);
+    var calendar = new ResidentCalendar(List.of((month, resident) -> List.of(memo)));
+    var visible =
+        calendar.load(JANUARY, new ResidentCalendar.Filters(Category.MEMO, null, null), RESIDENT);
+    var empty =
+        calendar.load(
+            JANUARY, new ResidentCalendar.Filters(Category.MEMO, "utility-1", null), RESIDENT);
+
+    assertEquals(1, visible.count());
+    assertEquals(List.of(), visible.statuses());
+    assertEquals(0, empty.count());
+    assertEquals(List.of(Category.MEMO), empty.categories());
+    assertEquals(31, empty.days().stream().filter(ResidentCalendar.Day::inMonth).count());
+    assertEquals(0, empty.days().size() % 7);
   }
 }
