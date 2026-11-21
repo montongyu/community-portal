@@ -21,7 +21,7 @@
   <script th:if="${squareSection || portalPath == '/resident/square/new' || (portalPath != null && #strings.startsWith(portalPath,'/resident/square/topics/'))}"
           th:src="@{/assets/square-interactions.js}"></script>
 </head>
-<body>
+<body th:classappend="${currentActor?.role?.name() == 'ADMIN' ? 'portal-admin' : ''}">
   <a class="skip-link" href="#portal-content">跳到主要内容</a>
   <header class="site-header portal-header" th:classappend="${signedIn ? 'portal-signed-header' : ''}">
     <div class="portal-wrap header-inner">
