@@ -4,7 +4,6 @@ import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import java.time.OffsetDateTime;
 import java.util.List;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -13,13 +12,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class SquareCommunity {
-  private static final String GROUPS =
-      """
-      SELECT g.id, g.name, g.description,
-        (SELECT count(*) FROM square_group_member m WHERE m.group_id = g.id) AS members,
-        EXISTS (SELECT 1 FROM square_group_member m WHERE m.group_id = g.id AND m.resident_id = :actor) AS joined
-      FROM square_group g WHERE g.community_id = :community
-      """;
   private static final String WISHES =
       """
       SELECT w.id, w.title, w.description, w.status, w.revision, w.created_at, a.display_name AS author,
@@ -32,8 +24,6 @@ class SquareCommunity {
   SquareCommunity(JdbcClient jdbc) {
     this.jdbc = jdbc;
   }
-
-  public record Group(long id, String name, String description, long members, boolean joined) {}
 
   public record Wish(
       long id,
@@ -66,79 +56,6 @@ class SquareCommunity {
 
     public boolean finished() {
       return this == DONE || this == DECLINED;
-    }
-  }
-
-  List<Group> groups(boolean mine, Actor actor) {
-    allowReader(actor);
-    String membership =
-        mine
-            ? """
-        AND EXISTS (SELECT 1 FROM square_group_member m WHERE m.group_id = g.id AND m.resident_id = :actor)
-        """
-            : "";
-    return asReader(GROUPS + membership + " ORDER BY g.id", actor).query(Group.class).list();
-  }
-
-  Group group(long id, Actor actor) {
-    allowReader(actor);
-    return asReader(GROUPS + " AND g.id = :id", actor)
-        .param("id", id)
-        .query(Group.class)
-        .optional()
-        .orElseThrow(() -> missing("群组"));
-  }
-
-  void saveGroup(Long id, String name, String description, Actor actor) {
-    actor.requireRole(Role.ADMIN);
-    String cleanName = FormText.required(name, "群组名称", 80);
-    String cleanDescription = FormText.required(description, "群组说明", 1000);
-    try {
-      if (id == null) {
-        scoped(
-                """
-            INSERT INTO square_group (community_id, name, description) VALUES (:community, :name, :description)
-            """,
-                actor)
-            .param("name", cleanName)
-            .param("description", cleanDescription)
-            .update();
-      } else {
-        int updated =
-            scoped(
-                    """
-            UPDATE square_group SET name = :name, description = :description
-            WHERE id = :id AND community_id = :community
-            """,
-                    actor)
-                .param("id", id)
-                .param("name", cleanName)
-                .param("description", cleanDescription)
-                .update();
-        if (updated != 1) throw missing("群组");
-      }
-    } catch (DuplicateKeyException duplicate) {
-      throw new ResponseStatusException(HttpStatus.CONFLICT, "本社区已有同名群组。");
-    }
-  }
-
-  void join(long id, boolean join, Actor actor) {
-    actor.requireRole(Role.RESIDENT);
-    group(id, actor);
-    if (join) {
-      jdbc.sql(
-              """
-          INSERT INTO square_group_member (group_id, resident_id) VALUES (:id, :actor)
-          ON CONFLICT DO NOTHING
-          """)
-          .param("id", id)
-          .param("actor", actor.accountId())
-          .update();
-    } else {
-      jdbc.sql("DELETE FROM square_group_member WHERE group_id = :id AND resident_id = :actor")
-          .param("id", id)
-          .param("actor", actor.accountId())
-          .update();
     }
   }
 

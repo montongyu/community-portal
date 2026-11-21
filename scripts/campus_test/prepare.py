@@ -36,8 +36,6 @@ PUBLIC_TITLE = "周六旧书交换"
 PUBLIC_BODY = "周六下午在桂雨食堂旁的活动室组织旧书交换，有闲置教材的同学可以留言。"
 PENDING_TITLE = "宿舍工具借用角开放征集"
 PENDING_BODY = "想在晴杉苑大厅设个工具借用角，先征集螺丝刀、打气筒等常用工具。"
-GROUP_NAME = "午后读书小组"
-GROUP_DESCRIPTION = "周三午休在活动室交流最近读过的书。"
 WISH_TITLE = "在宿舍大厅增设旧书交换架"
 WISH_DESCRIPTION = "希望在晴杉苑大厅设置书架，方便交换教材和闲置书。"
 PARTNER_DETAILS = "/admin/repair-partners"
@@ -491,14 +489,18 @@ class Campus:
             "decision": "APPROVED", "reason": "审核通过，内容为虚构资料",
         }, referer=review))
         self.once("post_pending", lambda: publish(PENDING_TITLE, PENDING_BODY))
-        groups = "/admin/square/groups"
+        def event(name, description, offset, capacity_mode, capacity=None):
+            fields = {"name": name, "description": description, "location": "桂雨活动室",
+                      "startsAt": self.day(offset) + "T14:00", "endsAt": self.day(offset) + "T16:00",
+                      "capacityMode": capacity_mode}
+            if capacity is not None:
+                fields["capacity"] = capacity
+            return location(admin, "/admin/square/events", fields, referer="/admin/square/events/new")
 
-        def group():
-            admin.action(groups, {"name": GROUP_NAME, "description": GROUP_DESCRIPTION}, referer=groups)
-            return match(r'href="(/resident/square/groups/\d+)"[^>]*>\s*' + re.escape(GROUP_NAME),
-                         owner.page(SQUARE + "/groups"))
-
-        self.once("square_group", group)
+        self.once("square_event_photography", lambda: event(
+            "校园摄影体验", "一起学习校园摄影和构图。", 10, "LIMITED", 1))
+        self.once("square_event_books", lambda: event(
+            "旧书交换会", "带一本闲置书来交换。", 12, "UNLIMITED"))
         self.once("square_wish", lambda: location(owner, SQUARE + "/wishlist", {
             "title": WISH_TITLE, "description": WISH_DESCRIPTION,
         }, referer=SQUARE + "/wishlist"))

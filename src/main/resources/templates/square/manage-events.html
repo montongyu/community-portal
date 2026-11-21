@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('活动管理', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin}">返回工作台</a></p>
+  <div class="page-heading">
+    <h1>活动管理</h1>
+    <a class="button" th:href="@{/admin/square/events/new}">发布活动</a>
+  </div>
+  <p class="panel empty-state" th:if="${events.empty}">本社区暂无活动。</p>
+  <article class="panel" th:each="event : ${events}">
+    <h2><a th:href="@{/admin/square/events/{id}(id=${event.id})}" th:text="${event.name}"></a></h2>
+    <div th:replace="~{square/event-parts :: facts(${event}, ${now})}"></div>
+  </article>
+</main>
+</html>

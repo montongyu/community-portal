@@ -20,32 +20,6 @@ class SquareCommunityController {
     this.community = community;
   }
 
-  @PostMapping("/resident/square/groups/{id}")
-  String membership(
-      @PathVariable long id,
-      @RequestParam boolean join,
-      @ModelAttribute("currentActor") Actor actor) {
-    community.join(id, join, actor);
-    return "redirect:/resident/square/groups/" + id;
-  }
-
-  @GetMapping("/admin/square/groups")
-  String manageGroups(@ModelAttribute("currentActor") Actor actor, Model model) {
-    actor.requireRole(Role.ADMIN);
-    model.addAttribute("groups", community.groups(false, actor));
-    return "square/manage-groups";
-  }
-
-  @PostMapping("/admin/square/groups")
-  String saveGroup(
-      @RequestParam(required = false) Long id,
-      @RequestParam String name,
-      @RequestParam String description,
-      @ModelAttribute("currentActor") Actor actor) {
-    community.saveGroup(id, name, description, actor);
-    return "redirect:/admin/square/groups";
-  }
-
   @PostMapping("/resident/square/wishlist")
   String submitWish(
       @RequestParam String title,

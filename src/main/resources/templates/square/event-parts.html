@@ -1,0 +1,22 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <div th:fragment="facts(event,now)">
+    <div class="action-row">
+      <span class="status" th:text="${event.status(now)}"></span>
+      <span class="status" th:if="${currentActor.role.name() == 'RESIDENT'}"
+            th:text="${event.joined ? '已报名' : '未报名'}"></span>
+    </div>
+    <dl class="details">
+      <dt>时间</dt>
+      <dd class="event-time" th:with="start=${event.startsAt.atZoneSameInstant(@portalZone)}, end=${event.endsAt.atZoneSameInstant(@portalZone)}">
+        <time th:datetime="${event.startsAt}" th:text="${#temporals.format(start, 'yyyy-MM-dd HH:mm')}"></time>
+        <span>–</span>
+        <time th:datetime="${event.endsAt}"
+              th:text="${#temporals.format(end, start.toLocalDate().equals(end.toLocalDate()) ? 'HH:mm' : 'yyyy-MM-dd HH:mm')}"></time>
+      </dd>
+      <dt>地点</dt><dd th:text="${event.location}"></dd>
+      <dt>报名人数</dt>
+      <dd th:text="${event.capacity == null ? '不限人数 · 已报名 ' + event.signedCount + ' 人' :
+              '已报名 ' + event.signedCount + ' / ' + event.capacity + ' 人'}"></dd>
+    </dl>
+  </div>
+</th:block>

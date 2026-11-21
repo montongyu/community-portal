@@ -203,6 +203,7 @@ th { background: var(--surface-soft); }
 .details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
 .details dt { font-weight: 650; }
 .details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.details dd.event-time { white-space: normal; }
 .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .photo { display: block; max-width: min(100%, 440px); max-height: 350px; margin: 8px 0; border-radius: 6px; }
 details summary { color: var(--accent); cursor: pointer; font-weight: 650; }

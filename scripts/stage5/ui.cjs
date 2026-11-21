@@ -86,7 +86,7 @@ async function run() {
       ["/resident/square/topics/repair-tools", "共享工具角"],
       ["/resident/square/topics/autumn-table", "植物换盆交流"],
       ["/resident/square/mine", "我的社区"],
-      ["/resident/square/groups", "本社区群组"],
+      ["/resident/square/events", "全部活动"],
       ["/resident/square/wishlist", "提交建议"]
     ];
     for (const [route, text] of pages) {

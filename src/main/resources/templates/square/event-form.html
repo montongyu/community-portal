@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${eventId == null ? '发布活动' : '修改活动'}, ~{::main})}">
+<main>
+  <p><a class="button quiet back-link"
+        th:href="${eventId == null} ? @{/admin/square/events} : @{/admin/square/events/{id}(id=${eventId})}">返回</a></p>
+  <h1 th:text="${eventId == null ? '发布活动' : '修改活动'}"></h1>
+  <section class="panel">
+    <p class="notice error" role="alert" th:if="${eventError}" th:text="${eventError}"></p>
+    <form method="post" class="stack" data-event-capacity
+          th:action="${eventId == null} ? @{/admin/square/events} : @{/admin/square/events/{id}/edit(id=${eventId})}">
+      <label>活动名称<input name="name" maxlength="100" required th:value="${input.name}"></label>
+      <label>活动说明<textarea name="description" maxlength="1500" required th:text="${input.description}"></textarea></label>
+      <label>活动地点<input name="location" maxlength="160" required th:value="${input.location}"></label>
+      <div class="form-grid">
+        <label>开始时间<input type="datetime-local" name="startsAt" required th:value="${input.startsAt}"></label>
+        <label>结束时间<input type="datetime-local" name="endsAt" required th:value="${input.endsAt}"></label>
+      </div>
+      <fieldset>
+        <legend>报名人数</legend>
+        <label class="check">
+          <input type="radio" name="capacityMode" value="UNLIMITED" required th:checked="${input.capacityMode?.name() == 'UNLIMITED'}">不限人数
+        </label>
+        <label class="check">
+          <input type="radio" name="capacityMode" value="LIMITED" required th:checked="${input.capacityMode?.name() == 'LIMITED'}">限制人数
+        </label>
+        <label data-event-limit>人数上限（限制人数时填写）
+          <input type="number" name="capacity" min="1" step="1" th:value="${input.capacity}">
+        </label>
+      </fieldset>
+      <button type="submit" th:text="${eventId == null ? '发布活动' : '保存修改'}"></button>
+    </form>
+  </section>
+  <script defer th:src="@{/assets/event-form.js}"></script>
+</main>
+</html>

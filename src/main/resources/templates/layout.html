@@ -3,7 +3,7 @@
       th:replace="~{layout :: screen(${title}, ${content}, ~{})}"></html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:fragment="screen(title, content, rail)"
       th:attr="data-appearance-mode=${currentActor?.appearanceMode},data-appearance-hue=${currentActor?.themeHue},data-appearance-account=${currentActor?.accountId},data-appearance-name=${currentActor?.displayName}"
-      th:with="signedIn=${currentActor != null}, resident=${currentActor?.role?.name() == 'RESIDENT'}, squareSection=${portalPath == '/resident/square' || portalPath == '/resident/square/mine' || portalPath == '/resident/square/groups' || portalPath == '/resident/square/wishlist'}">
+      th:with="signedIn=${currentActor != null}, resident=${currentActor?.role?.name() == 'RESIDENT'}, squareSection=${portalPath == '/resident/square' || portalPath == '/resident/square/mine' || portalPath == '/resident/square/events' || portalPath == '/resident/square/wishlist'}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">

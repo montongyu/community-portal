@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: screen('活动', ~{::main}, ~{square/fragments :: rail})}">
+<main>
+  <th:block th:replace="~{square/fragments :: sections}"></th:block>
+  <div id="square-tab-content">
+    <h1 class="sr-only">活动</h1>
+    <nav class="square-tabs square-subtabs" data-square-local data-square-subtabs="mine" data-square-default="false" aria-label="活动范围">
+      <span class="square-tab-indicator" aria-hidden="true"></span>
+      <a class="button" th:href="@{/resident/square/events}" th:aria-current="${!mine ? 'page' : null}">全部活动</a>
+      <a class="button" th:href="@{/resident/square/events(mine=true)}" th:aria-current="${mine ? 'page' : null}">我报名的</a>
+    </nav>
+    <div data-square-subcontent>
+      <p class="panel empty-state" th:if="${events.empty}" th:text="${mine ? '你还没有报名活动。' : '本社区暂无活动。'}"></p>
+      <article class="panel" th:each="event : ${events}">
+        <h2><a class="topic-title-link" th:href="@{/resident/square/events/{id}(id=${event.id},mine=${mine ? true : null})}" th:text="${event.name}"></a></h2>
+        <div th:replace="~{square/event-parts :: facts(${event}, ${now})}"></div>
+      </article>
+    </div>
+  </div>
+</main>
+</html>

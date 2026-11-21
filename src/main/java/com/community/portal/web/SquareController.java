@@ -32,13 +32,19 @@ class SquareController {
   private final SquarePosts posts;
   private final SquareActivity activity;
   private final SquareCommunity community;
+  private final SquareEvents events;
   private final ZoneId portalZone;
 
   SquareController(
-      SquarePosts posts, SquareActivity activity, SquareCommunity community, ZoneId portalZone) {
+      SquarePosts posts,
+      SquareActivity activity,
+      SquareCommunity community,
+      SquareEvents events,
+      ZoneId portalZone) {
     this.posts = posts;
     this.activity = activity;
     this.community = community;
+    this.events = events;
     this.portalZone = portalZone;
   }
 
@@ -345,22 +351,48 @@ class SquareController {
     return "square/mine";
   }
 
-  @GetMapping("/groups")
-  String groups(
+  @GetMapping("/events")
+  String events(
       @RequestParam(defaultValue = "false") boolean mine,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     model.addAttribute("mine", mine);
-    model.addAttribute("groups", community.groups(mine, actor));
+    model.addAttribute("events", events.residentList(mine, actor));
+    model.addAttribute("now", events.now());
     rail(model, available(actor), actor);
-    return "square/groups";
+    return "square/events";
   }
 
-  @GetMapping("/groups/{id}")
-  String group(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("group", community.group(id, actor));
+  @GetMapping("/events/{id}")
+  String event(
+      @PathVariable long id,
+      @RequestParam(defaultValue = "false") boolean mine,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    model.addAttribute("event", events.residentDetail(id, actor));
+    model.addAttribute("now", events.now());
+    model.addAttribute("mine", mine);
     rail(model, available(actor), actor);
-    return "square/group";
+    return "square/event";
+  }
+
+  @PostMapping("/events/{id}/signup")
+  String eventSignup(
+      @PathVariable long id,
+      @RequestParam boolean join,
+      @RequestParam(defaultValue = "false") boolean mine,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model,
+      HttpServletResponse response) {
+    try {
+      events.signup(id, join, actor);
+    } catch (ResponseStatusException failure) {
+      if (failure.getStatusCode() != HttpStatus.CONFLICT) throw failure;
+      response.setStatus(HttpStatus.CONFLICT.value());
+      model.addAttribute("eventError", failure.getReason());
+      return event(id, mine, actor, model);
+    }
+    return "redirect:/resident/square/events/" + id + (mine ? "?mine=true" : "");
   }
 
   @GetMapping("/wishlist")

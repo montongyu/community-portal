@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('活动详情与报名名单', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/square/events}">返回活动管理</a></p>
+  <h1 th:text="${event.name}"></h1>
+  <section class="panel">
+    <div th:replace="~{square/event-parts :: facts(${event}, ${now})}"></div>
+    <p class="square-body" th:text="${event.description}"></p>
+    <div class="action-row" th:if="${event.cancelledAt == null}">
+      <a class="button quiet" th:href="@{/admin/square/events/{id}/edit(id=${event.id})}">修改活动</a>
+    </div>
+    <details th:if="${event.cancelledAt == null}">
+      <summary class="button quiet">取消活动</summary>
+      <form class="stack" method="post" th:action="@{/admin/square/events/{id}/cancel(id=${event.id})}">
+        <p>取消后将关闭报名，并保留报名记录。</p>
+        <button type="submit">确认取消活动</button>
+      </form>
+    </details>
+  </section>
+  <section class="panel">
+    <h2>报名名单</h2>
+    <p class="empty-state" th:if="${entries.empty}">暂无报名记录。</p>
+    <ul class="record-list" th:unless="${entries.empty}">
+      <li th:each="entry : ${entries}">
+        <strong th:text="${entry.displayName}"></strong>
+        <span class="status" th:text="${entry.withdrawnAt != null ? '已取消报名' : (event.cancelledAt == null ? '已报名' : '活动取消前已报名')}"></span>
+        <p class="secondary" th:text="|报名时间 ${#temporals.format(entry.signedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+        <p class="secondary" th:if="${entry.withdrawnAt != null}"
+           th:text="|取消报名时间 ${#temporals.format(entry.withdrawnAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>报名历史</h2>
+    <p class="empty-state" th:if="${signupHistory.empty}">暂无报名历史。</p>
+    <ol class="timeline" th:unless="${signupHistory.empty}">
+      <li th:each="entry : ${signupHistory}">
+        <strong th:text="|${entry.displayName} · ${entry.action == 'JOINED' ? '报名' : '取消报名'}|"></strong>
+        <p class="secondary" th:text="${#temporals.format(entry.occurredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></p>
+      </li>
+    </ol>
+  </section>
+</main>
+</html>
