@@ -14,7 +14,7 @@
                   th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime} · ${entry.open ? '已开放' : '未开放'}|"></option>
         </select>
       </label>
-      <button class="quiet" type="submit">查看时段供应</button>
+      <button class="quiet" type="submit">查看时段</button>
     </form>
     <div th:if="${slot != null}" class="page-actions">
       <p th:text="|当前时段：${slot.serviceDate} ${slot.startTime}–${slot.endTime} · ${slot.open ? '已开放' : '已关闭'}|"></p>
@@ -33,33 +33,6 @@
         <button type="submit">保存时段</button>
       </form>
     </details>
-  </section>
-  <section class="panel" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}"
-           th:id="|dish-${dish.id}|">
-    <h2 th:text="${dish.name}"></h2>
-    <p th:unless="${dish.enabled}" class="status">已下架</p>
-    <a class="button" th:href="@{${dishPath + '/availability'}(slotId=${slot?.id})}">批量设置供应时段</a>
-    <p th:if="${card.stopped() || card.soldOut()}" class="status"
-       th:text="${card.stopped() ? '停止供应' : '已售罄'}"></p>
-    <h3>所选时段的供应状态</h3>
-    <p class="secondary" th:if="${slot == null}">请先保存一个服务时段。</p>
-    <ul class="record-list">
-      <li th:each="option : ${card.options}" th:id="|variant-${option.id}|">
-        <strong th:text="|${option.portion} · ${option.texture}|"></strong>
-        <span class="status" th:if="${!option.enabled}">规格已停用</span>
-        <form method="post" class="stack" th:if="${slot != null}" th:action="@{${menuPath + '/supply'}}">
-          <input type="hidden" name="slotId" th:value="${slot.id}">
-          <input type="hidden" name="variantId" th:value="${option.id}">
-          <label th:attr="aria-label=|${dish.name} ${option.portion}供应状态|">供应状态
-            <select name="supply">
-              <option th:each="supply : ${supplyStatuses}" th:value="${supply.name()}" th:selected="${option.supply == supply}" th:text="${supply.label}"></option>
-            </select>
-          </label>
-          <button class="quiet" type="submit">保存供应状态</button>
-        </form>
-      </li>
-      <li th:if="${card.options.empty}">暂无规格，请先在「菜品管理」中添加。</li>
-    </ul>
   </section>
 </main>
 </html>

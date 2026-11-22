@@ -417,12 +417,13 @@ public class MealCatalog {
   }
 
   @Transactional
-  public void setSupply(long restaurant, long slot, long variant, Supply supply, Actor actor) {
+  public long setSupply(long restaurant, long slot, long variant, Supply supply, Actor actor) {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
     slot(restaurant, slot, true, false);
-    option(restaurant, slot, variant, false);
+    long dish = option(restaurant, slot, variant, false).dishId();
     writeSupply(slot, variant, supply);
+    return dish;
   }
 
   void lockMenu(long restaurant, boolean write) {

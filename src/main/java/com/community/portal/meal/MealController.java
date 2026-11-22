@@ -76,13 +76,12 @@ public class MealController {
     model.addAttribute("restaurant", restaurant);
     model.addAttribute("slots", slots);
     model.addAttribute("slot", slot);
-    model.addAttribute("bookable", catalog.bookable(slot));
-    model.addAttribute("cards", catalog.cards(id, slot, actor.role() == Role.RESTAURANT));
     model.addAttribute("mealBase", base(actor));
     if (actor.role() == Role.RESTAURANT) {
-      model.addAttribute("supplyStatuses", MealCatalog.Supply.values());
       return "meal/manage";
     }
+    model.addAttribute("bookable", catalog.bookable(slot));
+    model.addAttribute("cards", catalog.cards(id, slot, false));
     var diners = access.bookingDiners(actor);
     Long selected =
         itemId == null && !diners.isEmpty() ? Long.valueOf(diners.getFirst().id()) : itemId;
@@ -374,9 +373,11 @@ public class MealController {
       @RequestParam long slotId,
       @RequestParam long variantId,
       @RequestParam MealCatalog.Supply supply,
-      @ModelAttribute("currentActor") Actor actor) {
-    catalog.setSupply(restaurant, slotId, variantId, supply, actor);
-    return redirectMenu(restaurant, slotId);
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    long dish = catalog.setSupply(restaurant, slotId, variantId, supply, actor);
+    redirect.addFlashAttribute("notice", "规格供应状态已保存。");
+    return MealDishController.editUrl(restaurant, dish, slotId) + "#dish-supply";
   }
 
   @PostMapping("/staff/restaurant/meals/menu/{restaurant}/dishes/{dish}/asset")

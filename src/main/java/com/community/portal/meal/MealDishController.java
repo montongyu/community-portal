@@ -5,6 +5,10 @@ import com.community.portal.meal.MealCatalog.DishForm;
 import com.community.portal.meal.MealCatalog.InitialSupply;
 import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.format.annotation.DateTimeFormat.ISO;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.validation.BindingResult;
@@ -23,11 +27,22 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class MealDishController {
   private final MealCatalog catalog;
   private final MealAccess access;
+  private final MealMenuOperations operations;
+  private final ZoneId zone;
 
-  MealDishController(MealCatalog catalog, MealAccess access) {
+  MealDishController(
+      MealCatalog catalog, MealAccess access, MealMenuOperations operations, ZoneId zone) {
     this.catalog = catalog;
     this.access = access;
+    this.operations = operations;
+    this.zone = zone;
   }
+
+  record BatchFilter(
+      Boolean batch,
+      Long variantId,
+      @DateTimeFormat(iso = ISO.DATE) LocalDate from,
+      @DateTimeFormat(iso = ISO.DATE) LocalDate to) {}
 
   @GetMapping("/dishes")
   String dishes(
@@ -58,10 +73,14 @@ class MealDishController {
       @PathVariable long dish,
       @RequestParam(required = false) Long slotId,
       @ModelAttribute("currentActor") Actor actor,
+      @ModelAttribute BatchFilter batch,
       Model model) {
     var slot = scope(restaurant, slotId, actor, model);
     var card = card(restaurant, dish, slot, model);
     var d = card.dish();
+    if (batch != null && Boolean.TRUE.equals(batch.batch()) && !card.options().isEmpty()) {
+      supplyBatch(restaurant, card, batch, model);
+    }
     model.addAttribute(
         "dishForm",
         new DishForm(
@@ -144,7 +163,7 @@ class MealDishController {
       response.setStatus(error.getStatusCode().value());
       model.addAttribute("stockError", error.getReason());
       model.addAttribute("stockInput", total);
-      return edit(restaurant, dish, slotId, actor, model);
+      return edit(restaurant, dish, slotId, actor, null, model);
     }
     return editUrl(restaurant, dish, slotId) + "#dish-stock";
   }
@@ -183,7 +202,27 @@ class MealDishController {
             .findFirst()
             .orElseThrow(() -> MealAccess.notFound("未找到该餐厅的菜品。"));
     model.addAttribute("card", card);
+    model.addAttribute("supplyStatuses", MealCatalog.Supply.values());
+    model.addAttribute("batchOpen", false);
     return card;
+  }
+
+  private void supplyBatch(
+      long restaurant, MealCatalog.Card card, BatchFilter filter, Model model) {
+    var option =
+        filter.variantId() == null
+            ? card.options().getFirst()
+            : card.options().stream()
+                .filter(o -> o.id() == filter.variantId())
+                .findFirst()
+                .orElseThrow(() -> MealAccess.notFound("未找到该菜品的规格。"));
+    LocalDate from = filter.from() == null ? LocalDate.now(zone) : filter.from();
+    LocalDate to = filter.to() == null ? from.plusDays(30) : filter.to();
+    model.addAttribute("batchOpen", true);
+    model.addAttribute("option", option);
+    model.addAttribute("from", from);
+    model.addAttribute("to", to);
+    model.addAttribute("entries", operations.availability(restaurant, option.id(), from, to));
   }
 
   private static int quantity(String total) {

@@ -4,7 +4,6 @@ import com.community.portal.identity.Actor;
 import com.community.portal.meal.MealMenuOperations.Kind;
 import com.community.portal.meal.MealMenuOperations.Operation;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.format.annotation.DateTimeFormat.ISO;
@@ -23,12 +22,10 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class MealMenuController {
   private final MealCatalog catalog;
   private final MealMenuOperations operations;
-  private final ZoneId zone;
 
-  MealMenuController(MealCatalog catalog, MealMenuOperations operations, ZoneId zone) {
+  MealMenuController(MealCatalog catalog, MealMenuOperations operations) {
     this.catalog = catalog;
     this.operations = operations;
-    this.zone = zone;
   }
 
   @GetMapping("/dishes/{dish}/availability")
@@ -40,34 +37,10 @@ class MealMenuController {
       @RequestParam(required = false) @DateTimeFormat(iso = ISO.DATE) LocalDate to,
       @RequestParam(required = false) Long slotId,
       @ModelAttribute("currentActor") Actor actor,
-      Model model) {
+      RedirectAttributes redirect) {
     catalog.staff(restaurant, actor);
-    var card =
-        catalog.cards(restaurant, null, true).stream()
-            .filter(c -> c.dish().id() == dish)
-            .findFirst()
-            .orElseThrow(() -> MealAccess.notFound("未找到该餐厅的菜品。"));
-    var option =
-        variantId == null
-            ? card.options().stream().findFirst().orElse(null)
-            : card.options().stream()
-                .filter(o -> o.id() == variantId)
-                .findFirst()
-                .orElseThrow(() -> MealAccess.notFound("未找到该菜品的规格。"));
-    LocalDate first = from == null ? LocalDate.now(zone) : from;
-    LocalDate last = to == null ? first.plusDays(30) : to;
-    model.addAttribute("menuPath", menu(restaurant, slotId));
-    model.addAttribute("path", menu(restaurant, null) + "/dishes/" + dish + "/availability");
-    model.addAttribute("card", card);
-    model.addAttribute("option", option);
-    model.addAttribute("from", first);
-    model.addAttribute("to", last);
-    model.addAttribute("slotId", slotId);
-    model.addAttribute(
-        "entries",
-        option == null ? List.of() : operations.availability(restaurant, option.id(), first, last));
-    model.addAttribute("supplies", MealCatalog.Supply.values());
-    return "meal/availability";
+    catalog.requireDish(restaurant, dish);
+    return batchEdit(restaurant, dish, slotId, variantId, from, to, redirect);
   }
 
   @PostMapping("/dishes/{dish}/availability")
@@ -84,12 +57,23 @@ class MealMenuController {
       RedirectAttributes redirect) {
     operations.supply(restaurant, dish, variantId, slots, supply, actor);
     redirect.addFlashAttribute("notice", "所选时段的规格供应已保存。");
-    redirect
-        .addAttribute("variantId", variantId)
-        .addAttribute("from", from.toString())
-        .addAttribute("to", to.toString());
+    return batchEdit(restaurant, dish, slotId, variantId, from, to, redirect);
+  }
+
+  private String batchEdit(
+      long restaurant,
+      long dish,
+      Long slotId,
+      Long variantId,
+      LocalDate from,
+      LocalDate to,
+      RedirectAttributes redirect) {
+    redirect.addAttribute("batch", true);
     if (slotId != null) redirect.addAttribute("slotId", slotId);
-    return "redirect:" + menu(restaurant, null) + "/dishes/" + dish + "/availability";
+    if (variantId != null) redirect.addAttribute("variantId", variantId);
+    if (from != null) redirect.addAttribute("from", from.toString());
+    if (to != null) redirect.addAttribute("to", to.toString());
+    return MealDishController.editUrl(restaurant, dish, null) + "#dish-supply-batch";
   }
 
   @GetMapping("/manage/{kind}/{id}")

@@ -1,13 +1,8 @@
-<!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('设置供应时段', ~{::main})}">
-<main>
-  <p><a class="button quiet back-link" th:href="@{${menuPath + '#dish-' + card.dish.id}}">返回菜单维护</a></p>
-  <h1 th:text="|设置供应时段 · ${card.dish.name}|"></h1>
-  <p class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
-  <p th:if="${option == null}">请先在「菜品管理」中添加规格。</p>
-  <section th:if="${option != null}" class="panel stack">
-    <form method="get" th:action="@{${path}}" class="stack">
-      <input type="hidden" name="slotId" th:value="${slotId}">
+<div id="dish-supply-batch" th:fragment="batch" th:if="${option != null}" class="stack">
+    <h3>批量设置供应状态</h3>
+    <form method="get" th:action="@{${dishPath + '/edit'}} + '#dish-supply-batch'" class="stack">
+      <input type="hidden" name="batch" value="true">
+      <input type="hidden" name="slotId" th:value="${slot?.id}">
       <div class="form-grid">
         <label>菜品规格<select name="variantId">
           <option th:each="entry : ${card.options}" th:value="${entry.id}" th:selected="${entry.id == option.id}"
@@ -20,8 +15,8 @@
     </form>
     <p th:if="${entries.empty || entries.?[open].empty}">所选日期内没有已开放时段。可扩大日期范围，或<a th:href="@{${menuPath + '#meal-slots'}}">新增或开放时段</a>。</p>
     <p th:if="${!card.dish.enabled || !option.enabled}" class="notice">菜品已下架或规格已停用。启用后，供应状态才会用于新预约。</p>
-    <form method="post" th:action="@{${path}}" class="stack" th:unless="${entries.empty}">
-      <input type="hidden" name="slotId" th:value="${slotId}">
+    <form method="post" th:action="@{${dishPath + '/availability'}}" class="stack" th:unless="${entries.empty}">
+      <input type="hidden" name="slotId" th:value="${slot?.id}">
       <input type="hidden" name="variantId" th:value="${option.id}">
       <input type="hidden" name="from" th:value="${from}">
       <input type="hidden" name="to" th:value="${to}">
@@ -34,11 +29,9 @@
       </fieldset>
       <label>应用供应状态<select name="supply" required>
         <option value="">请选择供应状态</option>
-        <option th:each="supply : ${supplies}" th:value="${supply.name()}" th:text="${supply.label}"></option>
+        <option th:each="supply : ${supplyStatuses}" th:value="${supply.name()}" th:text="${supply.label}"></option>
       </select></label>
       <p>未选中的时段保持原设置。停止某个时段供餐时，请勾选该时段并选择「不可供」。关闭营业时段须在时段管理中操作。</p>
       <div><button type="submit">保存所选时段</button></div>
     </form>
-  </section>
-</main>
-</html>
+</div>
