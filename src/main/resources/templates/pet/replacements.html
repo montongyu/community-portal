@@ -31,7 +31,7 @@
       </th:block>
       <p class="secondary" th:text="|由 ${entry.proposer} 提出 · ${#temporals.format(entry.proposedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
       <p th:text="|主人${entry.ownerAt == null ? '待确认' : '已确认'} · 新照护者${entry.candidateAt == null ? '待确认' : '已确认'}|"></p>
-      <p th:if="${entry.pending()}">双方登记会面并确认前，原约定继续有效。</p>
+      <p th:if="${entry.pending()}">换人提案生效前，原约定继续有效。</p>
       <form method="post" th:if="${entry.pending() && (state == 'CONFIRMED' || state == 'ARRIVED') &&
             ((owner && entry.ownerAt == null) || (currentActor.accountId == entry.candidateAccount && entry.candidateAt == null))}"
             th:action="@{${target + '/confirm'}}">

@@ -67,7 +67,7 @@ class MealWorkQueue {
         WITH work AS (
           SELECT o.id,o.restaurant_name,o.mode,o.status,o.service_date,o.start_time,o.end_time,
             o.courier_account_id AS courier_id, supply.short_supply,
-            CASE WHEN o.status IN ('DINED','CONFIRMED','CANCELLED') THEN 'FINISHED'
+            CASE WHEN o.status IN ('ARRIVED','DINED','CONFIRMED','CANCELLED') THEN 'FINISHED'
               WHEN supply.short_supply OR o.status='DELIVERED' OR o.service_date + o.end_time < :now
                 OR EXISTS (SELECT 1 FROM incident_case c WHERE c.meal_order_id=o.id
                    AND c.status NOT IN ('RESOLVED','CLOSED')) THEN 'FOLLOW_UP'

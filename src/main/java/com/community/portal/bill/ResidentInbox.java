@@ -3,7 +3,6 @@ package com.community.portal.bill;
 import com.community.portal.bill.BillTypes.Status;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
-import com.community.portal.identity.Role;
 import com.community.portal.repair.RepairHandoffs;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -44,11 +43,12 @@ public class ResidentInbox {
           + SOURCE_LINK
           + """
       JOIN portal_account a ON a.id = m.recipient_id AND a.account_status = 'ENABLED'
-      JOIN community_role r ON r.account_id = a.id AND r.role = 'RESIDENT'
-        AND r.community_id = COALESCE(u.community_id, mo.community_id, ho.community_id, sn.community_id)
+      JOIN community_role r ON r.account_id = a.id AND r.id = :membership
+        AND r.community_id = COALESCE(m.event_community_id, u.community_id, mo.community_id,
+          ho.community_id, sn.community_id)
       """;
   private static final String INBOX_SCOPE =
-      "m.recipient_id = :actor AND ((u.community_id = :community AND "
+      "m.recipient_id = :actor AND (m.event_community_id = :community OR (r.role = 'RESIDENT' AND ((u.community_id = :community AND "
           + BillQueries.residentScope(":actor", "'RECEIVE_BILL'")
           + ") OR (mo.community_id = :community AND (mo.created_by = :actor OR "
           + mealGrant("RECEIVE_ALERT")
@@ -56,7 +56,7 @@ public class ResidentInbox {
           + RepairHandoffs.residentScope("ho.id", ":actor")
           + ") OR (sn.community_id = :community AND "
           + ServiceNoticePolicy.visible("sn", ":actor")
-          + "))";
+          + "))))";
   private static final String LIVE =
       "m.invalidated_at IS NULL AND (sn.id IS NULL OR ss.origin_id IS NOT NULL)";
   private static final String SELECT_MESSAGE =
@@ -78,7 +78,7 @@ public class ResidentInbox {
                  WHEN 'REPAIR_QUOTE' THEN '/resident/repairs/' || ss.repair_id || '#quote-' || ss.origin_id
                  WHEN 'RECURRING_CHANGE' THEN '/resident/plans/' || ss.plan_id || '#occurrence-' || ss.occurrence_date
                  ELSE '/resident/pets/' || ss.pet_id END
-               END AS service_url
+               END AS service_url, m.event_title, m.event_url
       """
               .formatted(
                   BillQueries.STATUS,
@@ -129,7 +129,22 @@ public class ResidentInbox {
       boolean publicRepair,
       ServiceNoticePolicy.Kind serviceKind,
       boolean serviceCancelled,
-      String serviceUrl) {
+      String serviceUrl,
+      String eventTitle,
+      String eventUrl) {
+
+    public boolean business() {
+      return eventTitle != null;
+    }
+
+    public String summary() {
+      if (business()) return "业务状态有更新，请查看详情。";
+      if (manual()) return "社区发送了一条水电事项提醒。";
+      if (repair()) return "工单处理人员有调整。";
+      if (meal()) return "餐厅提出了菜品替换。";
+      if (service()) return "相关服务有更新。";
+      return "请核对账期及截止日期。";
+    }
 
     public boolean expired() {
       return invalidatedAt != null;
@@ -148,6 +163,7 @@ public class ResidentInbox {
     }
 
     public String title() {
+      if (business()) return eventTitle;
       if (service()) {
         if (expired()) {
           return "业务通知（已失效）";
@@ -243,9 +259,26 @@ public class ResidentInbox {
     }
   }
 
+  void markAllRead(Actor actor) {
+    scoped(
+            "UPDATE portal_message SET read_at = clock_timestamp() WHERE id IN (SELECT m.id "
+                + INBOX_FROM
+                + " WHERE "
+                + INBOX_SCOPE
+                + " AND "
+                + LIVE
+                + " AND m.read_at IS NULL)"
+                + " AND read_at IS NULL AND invalidated_at IS NULL",
+            actor)
+        .update();
+  }
+
   private JdbcClient.StatementSpec scoped(String sql, Actor actor) {
-    actor.requireRole(Role.RESIDENT);
-    return jdbc.sql(sql).param("actor", actor.accountId()).param("community", actor.communityId());
+    if (actor == null) throw notFound();
+    return jdbc.sql(sql)
+        .param("actor", actor.accountId())
+        .param("community", actor.communityId())
+        .param("membership", actor.membershipId());
   }
 
   static ResponseStatusException notFound() {

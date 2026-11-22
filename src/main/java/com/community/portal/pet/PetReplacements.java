@@ -166,7 +166,7 @@ class PetReplacements {
         jdbc.sql(
                 """
         INSERT INTO pet_application (task_id, carer_id, starts_at, ends_at, note)
-        VALUES (:task, :carer, :start, :end, '主人邀请换人，等待会面及确认。')
+        VALUES (:task, :carer, :start, :end, '雇主发出换人邀请，等待相关人员确认。')
         ON CONFLICT (task_id, carer_id) DO UPDATE SET starts_at = EXCLUDED.starts_at, ends_at = EXCLUDED.ends_at,
           owner_met = false, carer_met = false, trial_allowed = false, meeting_kind = NULL,
           meeting_start = NULL, meeting_end = NULL, meeting_note = NULL
@@ -198,7 +198,7 @@ class PetReplacements {
             .param("actor", actor.accountId())
             .query(Long.class)
             .single();
-    pets.event(id, actor, "提出换人 #" + replacement + "，新约定等待会面与双方确认。");
+    pets.event(id, actor, "提出换人 #" + replacement + "，新约定等待相关人员确认。");
   }
 
   @Transactional
@@ -222,9 +222,6 @@ class PetReplacements {
       throw PetCare.conflict("原约定已改约，请撤回并重新发起换人。");
     }
     var candidate = pets.application(task, proposal.candidateId());
-    if (!candidate.ownerMet() || !candidate.carerMet()) {
-      throw PetCare.conflict("新照护者和主人须先登记首次见面或试照护。");
-    }
     pets.checkAppointment(task, candidate, actor);
     String changes =
         owner

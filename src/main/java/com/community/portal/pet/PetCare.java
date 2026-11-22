@@ -75,7 +75,9 @@ public class PetCare implements CalendarSource {
       SELECT p.id, p.carer_id, a.display_name, p.starts_at, p.ends_at, p.note, q.experience,
         p.meeting_kind, p.meeting_start, p.meeting_end, p.meeting_note, p.trial_allowed, p.owner_met, p.carer_met
       FROM pet_application p JOIN portal_account a ON a.id = p.carer_id
-      JOIN pet_qualification q ON q.account_id = p.carer_id WHERE p.task_id = :id
+      JOIN pet_task t ON t.id = p.task_id
+      JOIN pet_qualification q ON q.account_id = p.carer_id AND q.community_id = t.community_id
+        AND q.pet_type = t.pet_type WHERE p.task_id = :id
       """;
 
   public record Pet(long id, long householdId, String name, String notes) {}
@@ -94,13 +96,6 @@ public class PetCare implements CalendarSource {
       String address,
       String contact,
       String handover) {}
-
-  public record MeetingForm(
-      Meeting kind,
-      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime start,
-      @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end,
-      String note,
-      Boolean trialAllowed) {}
 
   public record Summary(
       long id,
@@ -313,8 +308,7 @@ public class PetCare implements CalendarSource {
             SELECT t.id, t.pet_id, i.name AS pet_name, t.state, a.starts_at, a.ends_at
             FROM pet_task t JOIN pet_agreement a ON a.task_id = t.id AND a.application_id = t.selected_id
             JOIN household_item i ON i.id = t.pet_id
-            WHERE t.community_id = :community AND t.owner_confirmed_at IS NOT NULL
-              AND t.carer_confirmed_at IS NOT NULL
+            WHERE t.community_id = :community
               AND t.state IN ('CONFIRMED', 'ARRIVED', 'LEFT', 'VERIFIED')
               AND a.starts_at < :end AND a.ends_at > :start AND
             """
@@ -424,7 +418,10 @@ public class PetCare implements CalendarSource {
     boolean managing = resident && allowed(task, Action.CONFIRM, actor);
     boolean recurring = resident && recurring(id);
     var qualification =
-        resident ? null : dossier.qualification(actor.accountId(), actor.communityId());
+        resident
+            ? null
+            : dossier.qualification(actor.accountId(), actor.communityId(), task.petType());
+    boolean qualified = qualification != null && qualification.approvedFor(task.petType());
     var summary =
         jdbc.sql(TASKS + " AND t.id = :id")
             .param("community", actor.communityId())
@@ -439,16 +436,12 @@ public class PetCare implements CalendarSource {
             .map(application -> new Entry(application, messages(application.id())))
             .toList(),
         managing,
-        !resident
-            && task.state() == State.OPEN
-            && own == null
-            && qualification != null
-            && qualification.approvedFor(task.petType()),
+        !resident && task.state() == State.OPEN && own == null && qualified,
         selected,
         participant ? task.selectedId() : null,
         participant && task.ownerConfirmedAt() != null,
         participant && task.carerConfirmedAt() != null,
-        accessInfo(task, managing, selected, own),
+        accessInfo(task, managing, selected, qualified),
         participant ? agreement(id) : null,
         participant ? checklist(id) : List.of(),
         participant ? keys(id) : List.of(),
@@ -465,6 +458,7 @@ public class PetCare implements CalendarSource {
     Task task = task(id, actor, true);
     requireState(task, State.OPEN);
     dossier.requireQualified(actor.accountId(), actor.communityId(), task.petType());
+    if (startTime == null) throw bad("请选择可到访时间。");
     OffsetDateTime start =
         zoned(task.windowStart().atZoneSameInstant(zone).toLocalDate().atTime(startTime));
     OffsetDateTime end = start.plusMinutes(task.durationMinutes());
@@ -509,70 +503,11 @@ public class PetCare implements CalendarSource {
   }
 
   @Transactional
-  public void planMeeting(long id, long candidate, MeetingForm form, Actor actor) {
-    Task task = task(id, actor, true);
-    ownerAction(task, actor);
-    requireMeetingStage(task, candidate);
-    Application application = application(task, candidate);
-    if (form.kind() == null
-        || form.start() == null
-        || form.end() == null
-        || !form.start().isBefore(form.end())
-        || zoned(form.end()).isAfter(application.startsAt())) {
-      throw bad("请填写首次见面或试照护的有效时段，结束须早于正式到访。");
-    }
-    boolean grant = Boolean.TRUE.equals(form.trialAllowed());
-    if (grant && (form.kind() != Meeting.TRIAL || form.start().plusHours(2).isBefore(form.end()))) {
-      throw bad("限时访问仅用于试照护，每次最多两小时。");
-    }
-    if (application.ownerMet() || application.carerMet()) {
-      throw conflict("见面已被一方登记，请先完成本次确认。");
-    }
-    jdbc.sql(
-            """
-        UPDATE pet_application SET meeting_kind = :kind, meeting_start = :start, meeting_end = :end,
-          meeting_note = :note, trial_allowed = :grant WHERE id = :id
-        """)
-        .param("id", candidate)
-        .param("kind", form.kind().name())
-        .param("start", zoned(form.start()))
-        .param("end", zoned(form.end()))
-        .param("grant", grant)
-        .param("note", FormText.required(form.note(), "见面说明", 350))
-        .update();
-    event(id, actor, grant ? "安排试照护并授予当次限时访问。" : "安排" + form.kind().label + "。");
-  }
-
-  @Transactional
-  public void meetingDone(long id, long candidate, Actor actor) {
-    Task task = task(id, actor, true);
-    requireMeetingStage(task, candidate);
-    Application app = application(task, candidate);
-    ownThread(task, app, actor);
-    if (app.meetingKind() == null || OffsetDateTime.now(zone).isBefore(app.meetingStart())) {
-      throw conflict("请在已安排的见面或试照护开始后登记。");
-    }
-    boolean resident = actor.role() == Role.RESIDENT;
-    String column = resident ? "owner_met" : "carer_met";
-    if (jdbc.sql(
-                "UPDATE pet_application SET " + column + " = true WHERE id = :id AND NOT " + column)
-            .param("id", candidate)
-            .update()
-        != 1) {
-      throw conflict("本方已登记，无需重复提交。");
-    }
-    event(id, actor, "登记已完成" + app.meetingKind().label + "。");
-  }
-
-  @Transactional
   public void select(long id, long candidate, Actor actor) {
     Task task = task(id, actor, true);
     ownerAction(task, actor);
     requireState(task, State.OPEN);
     Application app = application(task, candidate);
-    if (!(app.ownerMet() && app.carerMet())) {
-      throw conflict("双方登记首次见面或试照护后才能选定。");
-    }
     checkAppointment(task, app, actor);
     String items =
         String.join("、", checklist(id).stream().map(entry -> entry.item().label).toList());
@@ -592,41 +527,12 @@ public class PetCare implements CalendarSource {
         .param("fee", task.fee())
         .param("basis", task.feeBasis().name())
         .update();
-    jdbc.sql("UPDATE pet_task SET selected_id = :app, state = 'SELECTED' WHERE id = :id")
+    jdbc.sql(
+            "UPDATE pet_task SET selected_id = :app, state = 'CONFIRMED', owner_confirmed_at = clock_timestamp() WHERE id = :id")
         .param("id", id)
         .param("app", candidate)
         .update();
-    event(id, actor, "选定照护者，照护卡第 1 版等待双方确认。");
-  }
-
-  @Transactional
-  public void confirm(long id, Actor actor) {
-    Task task = task(id, actor, true);
-    boolean resident = actor.role() == Role.RESIDENT;
-    if (resident) {
-      ownerAction(task, actor);
-    } else {
-      selected(task, actor);
-    }
-    requireState(task, State.SELECTED);
-    checkAppointment(task, application(task, task.selectedId()), actor);
-    String column = resident ? "owner_confirmed_at" : "carer_confirmed_at";
-    if (jdbc.sql(
-                "UPDATE pet_task SET "
-                    + column
-                    + " = CURRENT_TIMESTAMP WHERE id = :id AND "
-                    + column
-                    + " IS NULL")
-            .param("id", id)
-            .update()
-        != 1) {
-      throw conflict("本方已经确认。");
-    }
-    event(id, actor, resident ? "主人确认照护约定。" : "照护者确认照护约定。");
-    if ((resident ? task.carerConfirmedAt() : task.ownerConfirmedAt()) != null) {
-      state(id, State.CONFIRMED);
-      event(id, actor, "双方已确认，开放当次正式履约所需信息。");
-    }
+    event(id, actor, "雇主同意申请，照护预约已确认。");
   }
 
   void checkAppointment(Task task, Application app, Actor actor) {
@@ -769,6 +675,7 @@ public class PetCare implements CalendarSource {
 
   @Transactional
   public void terminate(long id, String note, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
     Task task = task(id, actor, true);
     if (!allowed(task, Action.CANCEL, actor)) {
       throw new AccessDeniedException("当前账号没有该宠物的取消权限。");
@@ -780,7 +687,7 @@ public class PetCare implements CalendarSource {
       throw conflict("该任务已结束。");
     }
     state(id, State.TERMINATED);
-    event(id, actor, "任务终止：" + FormText.required(note, "终止原因", 300));
+    event(id, actor, "取消预约：" + FormText.required(note, "取消原因", 300));
   }
 
   private boolean recurring(long id) {
@@ -830,7 +737,7 @@ public class PetCare implements CalendarSource {
             .param("id", id)
             .query(Boolean.class)
             .single()) {
-      throw conflict("本次已有候选申请。请先完成双方确认再申请改约，或取消本次需求。");
+      throw conflict("本次已有候选申请。请先确定照护者再申请改约，或取消本次需求。");
     }
     var start = zoned(date.atTime(startTime));
     var end = zoned(date.atTime(endTime));
@@ -965,39 +872,13 @@ public class PetCare implements CalendarSource {
     throw missing();
   }
 
-  private void requireMeetingStage(Task task, long application) {
-    if (task.state() != State.OPEN && !pendingReplacementCandidate(task, application)) {
-      throw conflict("照护状态或换人提案已变化，请刷新后重试。");
-    }
-  }
-
-  private boolean pendingReplacementCandidate(Task task, long application) {
-    return (task.state() == State.CONFIRMED || task.state() == State.ARRIVED)
-        && jdbc.sql(
-                """
-            SELECT EXISTS (SELECT 1 FROM pet_replacement
-              WHERE task_id = :task AND candidate_application_id = :app
-                AND effective_at IS NULL AND withdrawn_at IS NULL)
-            """)
-            .param("task", task.id())
-            .param("app", application)
-            .query(Boolean.class)
-            .single();
-  }
-
-  private AccessInfo accessInfo(Task task, boolean resident, boolean selected, Application own) {
+  private AccessInfo accessInfo(Task task, boolean resident, boolean selected, boolean qualified) {
     if ((!task.state().closed() && resident) || (selected && task.state().liveVisit())) {
       return new AccessInfo(
           task.privateAddress(), task.privateContact(), task.privateHandover(), "入户与交接");
     }
-    OffsetDateTime now = OffsetDateTime.now(zone);
-    if (own != null
-        && (task.state() == State.OPEN || pendingReplacementCandidate(task, own.id()))
-        && own.trialAllowed()
-        && !now.isBefore(own.meetingStart())
-        && now.isBefore(own.meetingEnd())
-        && !(own.ownerMet() && own.carerMet())) {
-      return new AccessInfo(task.privateAddress(), task.privateContact(), null, "试照护限时授权");
+    if (task.state() == State.OPEN && qualified) {
+      return new AccessInfo(null, task.privateContact(), null, "联系雇主");
     }
     return null;
   }

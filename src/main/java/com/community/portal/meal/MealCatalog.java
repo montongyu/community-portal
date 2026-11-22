@@ -191,8 +191,17 @@ public class MealCatalog {
   }
 
   @Transactional
-  public long saveDish(long restaurant, Long dish, DishForm form, Actor actor) {
+  public long saveDish(
+      long restaurant,
+      Long dish,
+      DishForm form,
+      MultipartFile photo,
+      MultipartFile snapshot,
+      Actor actor) {
     staff(restaurant, actor);
+    if (dish == null && (photo == null || photo.isEmpty())) {
+      throw invalid("新增菜品必须上传菜品图片。");
+    }
     String name = FormText.required(form.name(), "菜名", 120);
     BigDecimal price = form.price();
     if (price == null
@@ -244,10 +253,13 @@ public class MealCatalog {
     if (dish != null) {
       statement.param("dish", dish);
     }
-    return statement
-        .query(Long.class)
-        .optional()
-        .orElseThrow(() -> MealAccess.notFound("未找到该餐厅的菜品。"));
+    long saved =
+        statement.query(Long.class).optional().orElseThrow(() -> MealAccess.notFound("未找到该餐厅的菜品。"));
+    if (photo != null && !photo.isEmpty())
+      storeAsset(saved, AssetPurpose.PHOTO, storage.save(photo));
+    if (snapshot != null && !snapshot.isEmpty())
+      storeAsset(saved, AssetPurpose.PROOF, storage.save(snapshot));
+    return saved;
   }
 
   @Transactional
@@ -341,6 +353,12 @@ public class MealCatalog {
   }
 
   void storeAsset(long dish, AssetPurpose purpose, ImageStorage.StoredPhoto photo) {
+    var prior =
+        jdbc.sql("SELECT storage_key FROM meal_asset WHERE dish_id = :dish AND purpose = :purpose")
+            .param("dish", dish)
+            .param("purpose", purpose.name())
+            .query(UUID.class)
+            .optional();
     jdbc.sql(
             """
         INSERT INTO meal_asset (dish_id, purpose, storage_key, media_type)
@@ -353,6 +371,7 @@ public class MealCatalog {
         .param("key", photo.key())
         .param("type", photo.mediaType())
         .update();
+    prior.ifPresent(storage::removeAfterCommit);
   }
 
   Attachment attachment(long restaurant, long dish, AssetPurpose purpose, Actor actor) {

@@ -10,7 +10,7 @@
   <th:block th:if="${currentActor.role.name() == 'RESIDENT'}">
     <th:block th:replace="~{incident/source-links :: links(${@incidentCases.references('MEAL', order.id, currentActor)}, '/resident/incidents')}"></th:block>
   </th:block>
-  <p><span class="status" th:text="${order.status.labelFor(order.mode)}"></span></p>
+  <p><span class="status" th:text="${order.status.name() == 'ARRIVED' ? order.status.label : order.status.labelFor(order.mode)}"></span></p>
   <section class="panel stack" th:if="${currentActor.role.name() == 'RESTAURANT' || detail.next != null}">
     <h2>当前该做什么</h2>
     <p th:text="${detail.preparationBlock.empty ? detail.nextStep : detail.preparationBlock}"></p>

@@ -27,7 +27,8 @@ class PetDossier {
     }
   }
 
-  public record Review(String label, String note, String reviewer, OffsetDateTime reviewedAt) {}
+  public record Review(
+      String label, String reason, String note, String reviewer, OffsetDateTime reviewedAt) {}
 
   private static final String QUALIFICATIONS =
       """
@@ -43,17 +44,18 @@ class PetDossier {
     this.jdbc = jdbc;
   }
 
-  Qualification qualification(long account, long community) {
-    return jdbc.sql(QUALIFICATIONS + " AND q.account_id = :account")
+  Qualification qualification(long account, long community, PetTypes.Kind kind) {
+    return jdbc.sql(QUALIFICATIONS + " AND q.account_id = :account AND q.pet_type = :kind")
         .param("community", community)
         .param("account", account)
+        .param("kind", kind.name())
         .query(Qualification.class)
         .optional()
         .orElse(null);
   }
 
   void requireQualified(long account, long community, PetTypes.Kind kind) {
-    Qualification qualification = qualification(account, community);
+    Qualification qualification = qualification(account, community, kind);
     if (qualification == null || !qualification.approvedFor(kind)) {
       throw new AccessDeniedException("此宠物类型的照护接单资格须审核通过。");
     }
@@ -106,14 +108,14 @@ class PetDossier {
                 """
         INSERT INTO pet_qualification (account_id, community_id, pet_type, experience, status)
         VALUES (:actor, :community, :kind, :experience, 'PENDING')
-        ON CONFLICT (account_id) DO UPDATE SET experience = EXCLUDED.experience, pet_type = EXCLUDED.pet_type,
+        ON CONFLICT (account_id, community_id, pet_type) DO UPDATE SET experience = EXCLUDED.experience,
           status = 'PENDING', submitted_at = CURRENT_TIMESTAMP
         WHERE pet_qualification.status = 'REJECTED' AND pet_qualification.community_id = EXCLUDED.community_id
         """)
             .param("actor", actor.accountId())
             .param("community", actor.communityId())
             .param("kind", kind.name())
-            .param("experience", FormText.required(experience, "照护经验", 800))
+            .param("experience", FormText.required(experience, "申请理由", 800))
             .update()
         != 1) {
       throw PetCare.conflict("资格已提交或获准，请查看现有审核记录。");
@@ -128,36 +130,47 @@ class PetDossier {
         .list();
   }
 
-  public List<Review> reviews(long account, Actor actor) {
-    if (qualification(account, actor.communityId()) == null
-        || (actor.role() != Role.ADMIN
-            && (actor.role() != Role.CARER || actor.accountId() != account))) {
+  public List<Review> reviews(long account, PetTypes.Kind kind, Actor actor) {
+    if (actor.role() != Role.ADMIN
+        && (actor.role() != Role.CARER || actor.accountId() != account)) {
       return List.of();
     }
     return jdbc.sql(
             """
         SELECT CASE r.result WHEN 'APPROVED' THEN '通过' ELSE '未通过' END AS label,
-          r.note, a.display_name AS reviewer, r.reviewed_at
+          r.experience AS reason, r.note, a.display_name AS reviewer, r.reviewed_at
         FROM pet_qualification_review r JOIN portal_account a ON a.id = r.reviewed_by
-        WHERE r.account_id = :id ORDER BY r.id DESC
+        JOIN community_role carer ON carer.account_id = r.account_id AND carer.role = 'CARER'
+          AND carer.community_id = :community
+        WHERE r.account_id = :id AND r.pet_type = :kind ORDER BY r.id DESC
         """)
         .param("id", account)
+        .param("kind", kind.name())
+        .param("community", actor.communityId())
         .query(Review.class)
         .list();
   }
 
   @Transactional
   public void review(
-      long account, PetTypes.QualificationDecision decision, String note, Actor actor) {
+      long account,
+      PetTypes.Kind kind,
+      PetTypes.QualificationDecision decision,
+      String note,
+      Actor actor) {
     actor.requireRole(Role.ADMIN);
-    String reason = FormText.required(note, "审核依据", 350);
-    if (qualification(account, actor.communityId()) == null
+    String reason =
+        decision == PetTypes.QualificationDecision.REJECTED
+            ? FormText.required(note, "驳回理由", 350)
+            : FormText.optional(note, "审核意见", 350);
+    if (qualification(account, actor.communityId(), kind) == null
         || jdbc.sql(
                     """
         UPDATE pet_qualification SET status = :status WHERE account_id = :account
-          AND community_id = :community AND status = 'PENDING'
+          AND community_id = :community AND pet_type = :kind AND status = 'PENDING'
         """)
                 .param("status", decision.name())
+                .param("kind", kind.name())
                 .param("account", account)
                 .param("community", actor.communityId())
                 .update()
@@ -167,11 +180,13 @@ class PetDossier {
     jdbc.sql(
             """
         INSERT INTO pet_qualification_review (account_id, reviewed_by, result, note, experience, pet_type)
-        SELECT account_id, :actor, status, :note, experience, pet_type FROM pet_qualification WHERE account_id = :id
+        SELECT account_id, :actor, status, :note, experience, pet_type FROM pet_qualification WHERE account_id = :id AND community_id = :community AND pet_type = :kind
         """)
         .param("actor", actor.accountId())
         .param("note", reason)
         .param("id", account)
+        .param("community", actor.communityId())
+        .param("kind", kind.name())
         .update();
   }
 }

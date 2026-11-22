@@ -179,7 +179,7 @@ class MealMenuOperations {
             EXISTS (SELECT 1 FROM meal_order_line l WHERE l.order_id=o.id AND l.variant_id IN (SELECT id FROM options))
             OR EXISTS (SELECT 1 FROM meal_substitution s WHERE s.order_id=o.id AND
               (s.original_variant_id IN (SELECT id FROM options) OR s.replacement_variant_id IN (SELECT id FROM options))))))
-        ORDER BY CASE WHEN o.status IN ('DINED','CONFIRMED','CANCELLED') THEN 1 ELSE 0 END,
+        ORDER BY CASE WHEN o.status IN ('ARRIVED','DINED','CONFIRMED','CANCELLED') THEN 1 ELSE 0 END,
           o.service_date,o.start_time,o.id LIMIT 20
         """
                 .formatted(VARIANTS))

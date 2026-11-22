@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('录入水电账单', ~{::main})}">
 <main>
+  <th:block><nav th:replace="~{household/utility-tabs :: tabs('bills')}"></nav></th:block>
   <p><a class="button quiet back-link" th:href="@{/admin/bills}">返回水电账单</a></p>
   <h1>录入水电账单</h1>
   <section class="panel">

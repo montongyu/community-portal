@@ -36,14 +36,9 @@
       <a class="button quiet" th:href="@{/admin/household-membership-conflicts}">家庭归属核对</a>
     </section>
     <section class="panel">
-      <h2>水电人工提醒</h2>
-      <p>登记并发送本社区水电提醒，查看反馈和核查记录。</p>
-      <a class="button" th:href="@{/admin/utility-reminders}">管理水电人工提醒</a>
-    </section>
-    <section class="panel">
-      <h2>水电账单</h2>
-      <p>录入本社区账单，核对居民反馈，查询更正记录。</p>
-      <a class="button" th:href="@{/admin/bills}">管理水电账单</a>
+      <h2>水电管理</h2>
+      <p>管理账单、人工提醒和户号关联。</p>
+      <a class="button" th:href="@{/admin/utilities}">水电管理</a>
     </section>
     <section class="panel">
       <h2>宠物照护审核</h2>
@@ -59,11 +54,6 @@
       <h2>合作人员</h2>
       <p>维护档案、服务类别、服务时段和合作状态。</p>
       <a class="button" th:href="@{/admin/repair-partners}">管理合作人员</a>
-    </section>
-    <section class="panel">
-      <h2>水电户号关联</h2>
-      <p>为本社区家庭关联已核对的水电户号。</p>
-      <a class="button" th:href="@{/admin/utility-links}">管理户号关联</a>
     </section>
   </div>
   <div class="grid" th:case="'PARTNER'">
@@ -108,10 +98,6 @@
     <section class="panel">
       <h2>周期到访变更</h2>
       <a class="button" th:href="@{/staff/carer/plan-changes}">处理改约和取消</a>
-    </section>
-    <section class="panel">
-      <h2>宠物接单资格</h2>
-      <a class="button" th:href="@{/staff/carer/qualification}">查看或提交接单资格</a>
     </section>
   </div>
 </main>

@@ -38,7 +38,11 @@
     <div class="grid">
       <section class="panel" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}">
         <h2 th:text="${dish.name}"></h2>
-        <img class="meal-photo" th:if="${dish.hasPhoto}" th:src="@{${dishPath + '/PHOTO'}}" th:alt="${dish.name}">
+        <a class="meal-image-link" th:if="${dish.hasPhoto}" th:href="@{${dishPath + '/PHOTO'}}" target="_blank" rel="noopener"
+           th:aria-label="|放大查看${dish.name}图片|">
+          <img class="meal-photo" loading="lazy" th:src="@{${dishPath + '/PHOTO'}}" th:alt="${dish.name}">
+        </a>
+        <div class="meal-photo meal-photo-placeholder" th:unless="${dish.hasPhoto}">暂无菜品图片</div>
         <p th:text="|¥${dish.price}／份|"></p>
         <dl class="details">
           <dt>主要食材</dt><dd th:text="${dish.ingredients}"></dd>
@@ -46,7 +50,12 @@
           <dt>儿童适用</dt><dd><strong th:if="${dish.childRecommended}">儿童推荐 · </strong><span th:text="${dish.childNote}"></span></dd>
           <dt>食材证明说明</dt><dd th:text="${dish.proofNote}"></dd>
         </dl>
-        <p><a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材证明</a></p>
+        <details th:if="${dish.hasProof}">
+          <summary>食材快照</summary>
+          <a class="meal-image-link" th:href="@{${dishPath + '/PROOF'}}" target="_blank" rel="noopener" aria-label="放大查看食材快照">
+            <img class="meal-photo" loading="lazy" th:src="@{${dishPath + '/PROOF'}}" alt="食材快照">
+          </a>
+        </details>
         <ul class="record-list">
           <li th:each="option : ${card.options}">
             <strong th:text="|${option.portion} · ${option.texture}|"></strong>

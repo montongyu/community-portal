@@ -655,3 +655,6 @@ a.topic-tag {
   .portal-header-actions { gap: 4px; }
   .appearance-panel { inset-inline-end: -27px; }
 }
+
+.meal-image-link { display: inline-block; max-width: 100%; }
+.meal-photo-placeholder { display: grid; place-items: center; min-height: 7rem; border: 1px dashed currentColor; border-radius: .6rem; }

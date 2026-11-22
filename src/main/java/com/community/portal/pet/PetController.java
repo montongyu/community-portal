@@ -22,16 +22,19 @@ class PetController {
   private final PetDossier dossier;
   private final PetReplacements replacements;
   private final PetRescheduling rescheduling;
+  private final PetRefusals refusals;
 
   PetController(
       PetCare pets,
       PetDossier dossier,
       PetReplacements replacements,
-      PetRescheduling rescheduling) {
+      PetRescheduling rescheduling,
+      PetRefusals refusals) {
     this.pets = pets;
     this.dossier = dossier;
     this.replacements = replacements;
     this.rescheduling = rescheduling;
+    this.refusals = refusals;
   }
 
   public record Audit(PetDossier.Qualification qualification, List<PetDossier.Review> reviews) {}
@@ -62,6 +65,7 @@ class PetController {
   String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
     var detail = pets.detail(id, actor);
     model.addAttribute("detail", detail);
+    model.addAttribute("refusals", refusals.history(detail, actor));
     model.addAttribute("rescheduling", rescheduling.panel(detail, actor));
     var changes = replacements.visible(detail, actor);
     model.addAttribute("replacements", changes);
@@ -74,7 +78,6 @@ class PetController {
             .orElse(null));
     model.addAttribute("replacementCandidates", replacements.candidates(detail, actor));
     model.addAttribute("petBase", base(actor));
-    model.addAttribute("meetingKinds", PetTypes.Meeting.values());
     model.addAttribute("keySteps", PetTypes.KeyStep.values());
     return "pet/detail";
   }
@@ -165,28 +168,6 @@ class PetController {
     return redirect(id, actor);
   }
 
-  @PostMapping("/resident/pets/{id}/applications/{candidate}/meeting")
-  String plan(
-      @PathVariable long id,
-      @PathVariable long candidate,
-      PetCare.MeetingForm form,
-      @ModelAttribute("currentActor") Actor actor) {
-    pets.planMeeting(id, candidate, form, actor);
-    return redirect(id, actor);
-  }
-
-  @PostMapping({
-    "/resident/pets/{id}/applications/{candidate}/met",
-    "/staff/carer/pets/{id}/applications/{candidate}/met"
-  })
-  String met(
-      @PathVariable long id,
-      @PathVariable long candidate,
-      @ModelAttribute("currentActor") Actor actor) {
-    pets.meetingDone(id, candidate, actor);
-    return redirect(id, actor);
-  }
-
   @PostMapping("/resident/pets/{id}/applications/{candidate}/select")
   String select(
       @PathVariable long id,
@@ -196,10 +177,29 @@ class PetController {
     return redirect(id, actor);
   }
 
-  @PostMapping({"/resident/pets/{id}/confirm", "/staff/carer/pets/{id}/confirm"})
-  String confirm(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
-    pets.confirm(id, actor);
-    return redirect(id, actor);
+  @PostMapping("/staff/carer/pets/{id}/refusals")
+  String refuse(
+      @PathVariable long id,
+      @RequestParam String reason,
+      @ModelAttribute("currentActor") Actor actor) {
+    refusals.submit(id, reason, actor);
+    return redirect(id, actor) + "#dispatch-refusal";
+  }
+
+  @GetMapping("/admin/pet-refusals")
+  String pendingRefusals(@ModelAttribute("currentActor") Actor actor, Model model) {
+    model.addAttribute("refs", refusals.managed(actor));
+    return "pet/refusals-admin";
+  }
+
+  @PostMapping("/admin/pet-refusals/{id}")
+  String reviewRefusal(
+      @PathVariable long id,
+      @RequestParam PetRefusals.Decision decision,
+      @RequestParam String note,
+      @ModelAttribute("currentActor") Actor actor) {
+    refusals.recordDecision(id, decision, note, actor);
+    return "redirect:/admin/pet-refusals#refusal-" + id;
   }
 
   @PostMapping("/staff/carer/pets/{id}/arrive")
@@ -247,11 +247,15 @@ class PetController {
     return redirect(id, actor);
   }
 
-  @PostMapping("/resident/pets/{id}/terminate")
+  @PostMapping({"/resident/pets/{id}/cancel", "/resident/pets/{id}/terminate"})
   String terminate(
       @PathVariable long id,
       @RequestParam String note,
+      @RequestParam(defaultValue = "false") boolean confirmed,
       @ModelAttribute("currentActor") Actor actor) {
+    if (!confirmed)
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "请核对取消原因并确认。");
     pets.terminate(id, note, actor);
     return redirect(id, actor);
   }
@@ -267,9 +271,22 @@ class PetController {
 
   @GetMapping("/staff/carer/qualification")
   String qualification(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("profile", dossier.qualification(actor.accountId(), actor.communityId()));
-    model.addAttribute("reviews", dossier.reviews(actor.accountId(), actor));
     model.addAttribute("kinds", PetTypes.Kind.values());
+    model.addAttribute(
+        "profiles",
+        java.util.Arrays.stream(PetTypes.Kind.values())
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    kind -> kind,
+                    kind ->
+                        java.util.Optional.ofNullable(
+                            dossier.qualification(actor.accountId(), actor.communityId(), kind)))));
+    model.addAttribute(
+        "histories",
+        java.util.Arrays.stream(PetTypes.Kind.values())
+            .collect(
+                java.util.stream.Collectors.toMap(
+                    kind -> kind, kind -> dossier.reviews(actor.accountId(), kind, actor))));
     return "pet/qualification";
   }
 
@@ -289,7 +306,9 @@ class PetController {
         dossier.managed(actor).stream()
             .map(
                 qualification ->
-                    new Audit(qualification, dossier.reviews(qualification.accountId(), actor)))
+                    new Audit(
+                        qualification,
+                        dossier.reviews(qualification.accountId(), qualification.petType(), actor)))
             .toList());
     return "pet/qualification-admin";
   }
@@ -297,10 +316,11 @@ class PetController {
   @PostMapping("/admin/pet-qualifications/{id}")
   String review(
       @PathVariable long id,
+      @RequestParam PetTypes.Kind kind,
       @RequestParam PetTypes.QualificationDecision decision,
       @RequestParam String note,
       @ModelAttribute("currentActor") Actor actor) {
-    dossier.review(id, decision, note, actor);
+    dossier.review(id, kind, decision, note, actor);
     return "redirect:/admin/pet-qualifications";
   }
 

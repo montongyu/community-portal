@@ -1,6 +1,11 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单', ~{::main})}">
 <main th:with="admin=${currentActor.role.name() == 'ADMIN'}">
+  <div class="action-row" th:if="${currentActor.role.name() == 'RESIDENT'}">
+    <a class="button" th:href="@{/resident/bills/link-requests/new}">申请关联户号</a>
+    <a class="button quiet" th:href="@{/resident/bills/link-requests}">我的关联申请</a>
+  </div>
+  <th:block th:if="${currentActor.role.name() == 'ADMIN'}"><nav th:replace="~{household/utility-tabs :: tabs('bills')}"></nav></th:block>
   <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1>水电账单</h1>
   <p class="secondary">水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。</p>

@@ -28,7 +28,7 @@ class InboxController {
     this.zone = zone;
   }
 
-  @GetMapping("/resident/messages")
+  @GetMapping({"/messages", "/resident/messages"})
   String list(
       @RequestParam(defaultValue = "ALL") Filter filter,
       @ModelAttribute("currentActor") Actor actor,
@@ -39,7 +39,7 @@ class InboxController {
     return "messages/list";
   }
 
-  @GetMapping("/resident/messages/{id}")
+  @GetMapping({"/messages/{id}", "/resident/messages/{id}"})
   String detail(
       @PathVariable long id,
       @RequestParam(defaultValue = "ALL") Filter filter,
@@ -58,13 +58,30 @@ class InboxController {
     return "messages/detail";
   }
 
-  @PostMapping("/resident/messages/{id}/read")
+  @PostMapping({"/messages/{id}/read", "/resident/messages/{id}/read"})
   String read(
       @PathVariable long id,
       @RequestParam(defaultValue = "ALL") Filter filter,
       @ModelAttribute("currentActor") Actor actor) {
     inbox.markRead(id, actor);
-    return "redirect:/resident/messages/" + id + "?filter=" + filter.name();
+    return "redirect:/messages/" + id + "?filter=" + filter.name();
+  }
+
+  @GetMapping("/messages/unread")
+  @org.springframework.web.bind.annotation.ResponseBody
+  org.springframework.http.ResponseEntity<java.util.Map<String, Long>> unread(
+      @ModelAttribute("currentActor") Actor actor) {
+    return org.springframework.http.ResponseEntity.ok()
+        .cacheControl(org.springframework.http.CacheControl.noStore())
+        .body(java.util.Map.of("count", inbox.unreadCount(actor)));
+  }
+
+  @PostMapping("/messages/read-all")
+  String readAll(
+      @RequestParam(defaultValue = "ALL") Filter filter,
+      @ModelAttribute("currentActor") Actor actor) {
+    inbox.markAllRead(actor);
+    return "redirect:/messages?filter=" + filter.name();
   }
 
   @PostMapping("/resident/messages/{id}/feedback")
@@ -75,6 +92,6 @@ class InboxController {
       @RequestParam(defaultValue = "ALL") Filter filter,
       @ModelAttribute("currentActor") Actor actor) {
     reminders.feedback(id, outcome, note, actor);
-    return "redirect:/resident/messages/" + id + "?filter=" + filter.name();
+    return "redirect:/messages/" + id + "?filter=" + filter.name();
   }
 }

@@ -1,0 +1,11 @@
+<dl xmlns:th="http://www.thymeleaf.org" th:fragment="record(entry)" class="details">
+  <dt>状态</dt><dd th:text="${entry.status()}"></dd>
+  <dt>照护者</dt><dd th:text="${entry.carer}"></dd>
+  <dt>申请理由</dt><dd th:text="${entry.reason}"></dd>
+  <dt>提交时间</dt><dd th:text="${#temporals.format(entry.submittedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></dd>
+  <th:block th:if="${entry.reviewedAt != null}">
+    <dt>处理人员</dt><dd th:text="${entry.reviewer}"></dd>
+    <dt>处理意见</dt><dd th:text="${entry.reviewNote}"></dd>
+    <dt>处理时间</dt><dd th:text="${#temporals.format(entry.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></dd>
+  </th:block>
+</dl>

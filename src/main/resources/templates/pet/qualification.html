@@ -1,19 +1,24 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('我的接单资格', ~{::main})}">
 <main>
-  <p><a class="button quiet back-link" th:href="@{/staff/carer}">返回照护者工作台</a></p>
-  <h1>我的宠物接单资格</h1>
-  <p class="secondary">工作人员账号启用后，宠物接单仍须通过对应类型的资格审核。</p>
-  <section class="panel" th:if="${profile != null}">
-    <h2 th:text="|${profile.petType.label} · ${profile.status == 'APPROVED' ? '已通过' : profile.status == 'PENDING' ? '待审核' : '未通过'}|"></h2>
-    <p th:text="${profile.experience}"></p>
-    <p th:each="review : ${reviews}" th:text="|${review.label} · ${review.reviewer} · ${review.note}|"></p>
-  </section>
-  <section class="panel" th:if="${profile == null || profile.status == 'REJECTED'}">
-    <form method="post" class="stack" th:action="@{/staff/carer/qualification}">
-      <label>可照护类型<select name="kind" required><option th:each="kind : ${kinds}" th:value="${kind.name()}" th:text="${kind.label}"></option></select></label>
-      <label>照护经验<textarea name="experience" required maxlength="800"></textarea></label>
-      <button type="submit">提交接单资格</button>
+  <p><a class="button quiet back-link" th:href="@{/account/profile}">返回个人信息</a></p>
+  <h1>照护接单资格</h1>
+  <section class="panel" th:each="kind : ${kinds}" th:with="profile=${profiles.get(kind).orElse(null)}"
+           th:id="|qualification-${kind.name()}|">
+    <h2 th:text="${kind.label}"></h2>
+    <p class="status" th:text="${profile == null ? '未申请' : profile.status == 'APPROVED' ? '已通过' : profile.status == 'PENDING' ? '待审核' : '已驳回'}"></p>
+    <p th:if="${profile != null}" th:text="${profile.experience}"></p>
+    <ul class="record-list" th:unless="${histories.get(kind).empty}">
+      <li th:each="review : ${histories.get(kind)}">
+        <strong th:text="|${review.label} · ${review.reviewer} · ${#temporals.format(review.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></strong>
+        <p th:text="|申请理由：${review.reason}|"></p>
+        <p th:if="${!review.note.empty}" th:text="|审核意见：${review.note}|"></p>
+      </li>
+    </ul>
+    <form th:if="${profile == null || profile.status == 'REJECTED'}" method="post" class="stack" th:action="@{/staff/carer/qualification}">
+      <input type="hidden" name="kind" th:value="${kind.name()}">
+      <label>申请理由<textarea name="experience" required maxlength="800" th:text="${profile?.experience}"></textarea></label>
+      <button type="submit" th:text="${profile == null ? '提交申请' : '修改后重新申请'}"></button>
     </form>
   </section>
 </main>

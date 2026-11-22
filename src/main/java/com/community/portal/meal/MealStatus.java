@@ -7,7 +7,7 @@ public enum MealStatus {
   ACCEPTED("餐厅已接单", Role.RESTAURANT),
   COOKING("制作中", Role.RESTAURANT),
   READY("制作完成", Role.RESTAURANT),
-  ARRIVED("到店确认", Role.RESTAURANT),
+  ARRIVED("到店确认 · 已完成", Role.RESTAURANT),
   DINED("就餐完成", Role.RESTAURANT),
   PICKED_UP("配送员已取餐", Role.COURIER),
   IN_TRANSIT("配送中", Role.COURIER),
@@ -24,7 +24,9 @@ public enum MealStatus {
   }
 
   public String labelFor(MealMode mode) {
-    return this == READY && mode == MealMode.DINE_IN ? "制作完成／待到店" : label;
+    if (mode == MealMode.DINE_IN && this == READY) return "制作完成／待到店";
+    if (mode == MealMode.DINE_IN && this == ARRIVED) return "到店确认";
+    return label;
   }
 
   MealStatus next(MealMode mode) {
@@ -33,11 +35,10 @@ public enum MealStatus {
       case ACCEPTED -> COOKING;
       case COOKING -> READY;
       case READY -> mode == MealMode.DINE_IN ? ARRIVED : PICKED_UP;
-      case ARRIVED -> DINED;
       case PICKED_UP -> IN_TRANSIT;
       case IN_TRANSIT -> DELIVERED;
       case DELIVERED -> CONFIRMED;
-      case DINED, CONFIRMED, CANCELLED -> null;
+      case ARRIVED, DINED, CONFIRMED, CANCELLED -> null;
     };
   }
 }

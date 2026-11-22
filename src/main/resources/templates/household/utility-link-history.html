@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('我的关联申请', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/resident/bills}">返回水电账单</a></p>
+  <section class="panel">
+    <h1>我的关联申请</h1>
+    <a class="button" th:href="@{/resident/bills/link-requests/new}">申请关联户号</a>
+    <p th:if="${requests.empty}">暂无申请。</p>
+    <ul class="record-list">
+      <li th:each="entry : ${requests}">
+        <a th:href="@{/resident/bills/link-requests/{id}(id=${entry.id})}"
+           th:text="|${entry.kind.label} · 申请 #${entry.id}|"></a>
+        <span class="status" th:text="${entry.status.label}"></span>
+        <p th:text="${#temporals.format(entry.submittedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></p>
+        <p th:if="${entry.reviewNote != null}" th:text="${entry.reviewNote}"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

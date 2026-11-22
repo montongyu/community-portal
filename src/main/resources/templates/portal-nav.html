@@ -19,6 +19,7 @@
       </th:block>
       <th:block th:case="'ADMIN'">
         <p class="nav-group">待处理工作</p>
+        <th:block th:replace="~{portal-nav :: item('水电管理','/admin/utilities','bill')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('报修与便民','/admin/repairs','repair')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('异常中心','/admin/incidents','repair')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('账号审核','/admin/registrations','bill')}"></th:block>
@@ -26,9 +27,6 @@
         <p class="nav-group">社区服务管理</p>
         <th:block th:replace="~{portal-nav :: item('社区基础资料','/admin/community-catalog','home')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('合作人员','/admin/repair-partners','repair')}"></th:block>
-        <th:block th:replace="~{portal-nav :: item('水电账单','/admin/bills','bill')}"></th:block>
-        <th:block th:replace="~{portal-nav :: item('水电人工提醒','/admin/utility-reminders','bill')}"></th:block>
-        <th:block th:replace="~{portal-nav :: item('水电户号关联','/admin/utility-links','bill')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('家庭业务交接','/admin/household-handoffs','repeat')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('家庭归属核对','/admin/household-membership-conflicts','home')}"></th:block>
         <p class="nav-group">邻里广场管理</p>
@@ -56,13 +54,14 @@
         <p class="nav-group">照护工作</p>
         <th:block th:replace="~{portal-nav :: item('照护需求与任务','/staff/carer/pets','pet')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('周期到访变更','/staff/carer/plan-changes','repeat')}"></th:block>
-        <th:block th:replace="~{portal-nav :: item('接单资格','/staff/carer/qualification','bill')}"></th:block>
       </th:block>
       </th:block>
     </nav>
   </details>
   <a th:fragment="item(label,path,symbol)" class="button portal-nav-link" th:href="@{${path}}"
-     th:aria-current="${portalPath == path || (path != currentActor.role.path
+     th:aria-current="${portalPath == path || (path == '/admin/utilities' &&
+       (#strings.startsWith(portalPath,'/admin/bills') || #strings.startsWith(portalPath,'/admin/utility-links')
+       || #strings.startsWith(portalPath,'/admin/utility-reminders'))) || (path != currentActor.role.path
        && #strings.startsWith(portalPath,path + '/')
        && !(path == '/staff/restaurant/meals' && #strings.startsWith(portalPath,path + '/orders'))) ? 'page' : null}">
     <svg th:replace="~{portal-nav :: icon(${symbol})}"></svg><span th:text="${label}"></span>

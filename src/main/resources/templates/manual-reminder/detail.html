@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('人工提醒详情', ~{::main})}">
 <main th:with="entry=${detail.reminder}">
+  <th:block><nav th:replace="~{household/utility-tabs :: tabs('reminders')}"></nav></th:block>
   <p><a class="button quiet back-link" th:href="@{/admin/utility-reminders}">返回人工提醒</a></p>
   <h1 th:text="|人工提醒 #${entry.id} · ${entry.category.label}|"></h1>
   <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>

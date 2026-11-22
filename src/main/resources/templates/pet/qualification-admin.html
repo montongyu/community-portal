@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('核验与照护资格审核', ~{::main})}">
 <main>
+  <a class="button quiet" th:href="@{/admin/pet-refusals}">处理拒绝派单申请</a>
   <p><a class="button quiet back-link" th:href="@{/admin}">返回社区管理后台</a></p>
   <h1>核验与照护资格审核</h1>
   <section class="panel">
@@ -16,14 +17,15 @@
     <h2>宠物照护者接单资格</h2>
     <p class="empty-state" th:if="${audits.empty}">本社区暂无资格申请。</p>
     <ul class="record-list">
-      <li th:each="entry : ${audits}" th:with="q=${entry.qualification}">
+      <li th:each="entry : ${audits}" th:with="q=${entry.qualification}" th:id="|qualification-${q.accountId}-${q.petType.name()}|">
         <h3 th:text="|${q.displayName} · ${q.username}|"></h3>
         <p><span th:text="${q.petType.label}"></span>
           <span class="status" th:text="${q.status == 'PENDING' ? '待审核' : q.status == 'APPROVED' ? '已通过' : '未通过'}"></span>
         </p>
         <p th:text="${q.experience}"></p>
         <form method="post" class="stack" th:if="${q.status == 'PENDING'}" th:action="@{/admin/pet-qualifications/{id}(id=${q.accountId})}">
-          <label>资格审核依据<textarea name="note" maxlength="350" required></textarea></label>
+          <input type="hidden" name="kind" th:value="${q.petType.name()}">
+          <label>审核意见（驳回必填）<textarea name="note" maxlength="350"></textarea></label>
           <div><button name="decision" value="APPROVED">批准接单资格</button>
             <button class="quiet" name="decision" value="REJECTED">拒绝接单资格</button></div>
         </form>

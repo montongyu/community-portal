@@ -353,8 +353,10 @@ public class MealController {
       @RequestParam(required = false) Long dishId,
       @RequestParam(required = false) Long slotId,
       MealCatalog.DishForm form,
+      @RequestParam(required = false) MultipartFile photo,
+      @RequestParam(required = false) MultipartFile snapshot,
       @ModelAttribute("currentActor") Actor actor) {
-    long saved = catalog.saveDish(restaurant, dishId, form, actor);
+    long saved = catalog.saveDish(restaurant, dishId, form, photo, snapshot, actor);
     return redirectMenu(restaurant, slotId) + "#dish-" + saved;
   }
 

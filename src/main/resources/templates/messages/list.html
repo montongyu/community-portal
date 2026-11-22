@@ -1,21 +1,24 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('站内消息', ~{::main})}">
 <main>
-  <p><a class="button quiet back-link" th:href="@{/resident}">返回工作台</a></p>
+  <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <h1>站内消息</h1>
   <section class="panel">
     <nav class="square-tabs" aria-label="消息状态">
-      <a th:each="option : ${filters}" class="button quiet" th:href="@{/resident/messages(filter=${option.name()})}"
+      <a th:each="option : ${filters}" class="button quiet" th:href="@{/messages(filter=${option.name()})}"
          th:aria-current="${option == filter ? 'page' : null}" th:text="${option.label}"></a>
     </nav>
+    <form method="post" th:action="@{/messages/read-all}">
+      <input type="hidden" name="filter" th:value="${filter.name()}">
+      <button class="quiet" type="submit">全部标记已读</button>
+    </form>
     <p class="empty-state" th:if="${messages.empty}">此处暂无消息。</p>
     <ul class="record-list" th:unless="${messages.empty}">
       <li th:each="message : ${messages}">
-        <p><a th:href="@{/resident/messages/{id}(id=${message.id},filter=${filter.name()})}"
+        <p><a th:href="@{/messages/{id}(id=${message.id},filter=${filter.name()})}"
               th:text="${message.title()}"></a>
           <span class="status" th:unless="${message.expired()}" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
-        <p th:if="${message.manual()}" th:text="${message.accountNumber}"></p>
-        <p th:if="${!message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired()}" th:text="|${message.accountNumber} · ${message.periodStart} 至 ${message.periodEnd}|"></p>
+        <p th:text="${message.summary()}"></p>
         <p class="secondary" th:text="|入站 ${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>
     </ul>

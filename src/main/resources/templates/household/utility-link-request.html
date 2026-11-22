@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('户号关联申请详情', ~{::main})}">
+<main>
+  <th:block th:if="${reviewing}"><nav th:replace="~{household/utility-tabs :: tabs('accounts')}"></nav></th:block>
+  <p><a class="button quiet back-link" th:href="@{${reviewing ? '/admin/utility-links' : '/resident/bills/link-requests'}}">返回申请列表</a></p>
+  <section class="panel">
+    <h1 th:text="|户号关联申请 #${request.id}|"></h1>
+    <span class="status" th:text="${request.status.label}"></span>
+    <dl class="details">
+      <dt>申请居民</dt><dd th:text="${request.requesterName}"></dd>
+      <dt>家庭</dt><dd th:text="${request.householdName}"></dd>
+      <dt>户号</dt><dd th:text="|${request.kind.label} · ${request.accountNumber}|"></dd>
+      <dt>服务地址</dt><dd th:text="${request.address}"></dd>
+      <dt>说明</dt><dd th:text="${request.note}"></dd>
+      <dt>申请时间</dt><dd th:text="${#temporals.format(request.submittedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></dd>
+      <th:block th:if="${request.reviewedAt != null}">
+        <dt>审核人员</dt><dd th:text="${request.reviewer}"></dd>
+        <dt>审核时间</dt><dd th:text="${#temporals.format(request.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></dd>
+        <dt>审核意见</dt><dd th:text="${request.reviewNote}"></dd>
+      </th:block>
+      <th:block th:if="${request.previousId != null}">
+        <dt>上一份申请</dt><dd><a th:href="@{${(reviewing ? '/admin/utility-links/requests/' : '/resident/bills/link-requests/') + request.previousId}}"
+                                    th:text="|#${request.previousId}|"></a></dd>
+      </th:block>
+    </dl>
+    <form method="post" class="stack" th:if="${reviewing && request.status.name() == 'PENDING'}"
+          th:action="@{/admin/utility-links/requests/{id}(id=${request.id})}">
+      <label>审核意见（驳回必填）<textarea name="note" maxlength="500"></textarea></label>
+      <div class="action-row">
+        <button type="submit" name="decision" value="APPROVED">批准关联</button>
+        <button class="quiet" type="submit" name="decision" value="REJECTED">驳回申请</button>
+      </div>
+    </form>
+    <a class="button" th:if="${!reviewing && request.status.name() == 'REJECTED' && !request.revised}"
+       th:href="@{/resident/bills/link-requests/new(previous=${request.id})}">修改后重新申请</a>
+  </section>
+</main>
+</html>

@@ -503,7 +503,7 @@ public class HouseholdService {
   }
 
   @Transactional
-  public void linkUtility(
+  public long linkUtility(
       long householdId, UtilityKind kind, String number, String address, Actor actor) {
     actor.requireRole(Role.ADMIN);
     inCommunity(householdId, actor, true);
@@ -524,7 +524,7 @@ public class HouseholdService {
         jdbc.sql(
                 """
         SELECT id, kind, account_number, address FROM utility_account
-        WHERE community_id = :community AND kind = :kind AND account_number = :number
+        WHERE community_id = :community AND kind = :kind AND account_number = :number FOR NO KEY UPDATE
         """)
             .param("community", actor.communityId())
             .param("kind", kind.name())
@@ -534,6 +534,17 @@ public class HouseholdService {
     if (!account.address().equals(serviceAddress)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "该户号已存在，请核对已登记的服务地址。");
     }
+    if (jdbc.sql(
+            """
+        SELECT EXISTS (SELECT 1 FROM household_utility
+          WHERE utility_account_id = :utility AND household_id <> :household)
+        """)
+        .param("utility", account.id())
+        .param("household", householdId)
+        .query(Boolean.class)
+        .single()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "此户号已关联其他家庭，请先核对归属。");
+    }
     jdbc.sql(
             """
         INSERT INTO household_utility (household_id, utility_account_id)
@@ -542,6 +553,7 @@ public class HouseholdService {
         .param("household", householdId)
         .param("utility", account.id())
         .update();
+    return account.id();
   }
 
   public List<MembershipConflict> membershipConflicts(Actor actor) {

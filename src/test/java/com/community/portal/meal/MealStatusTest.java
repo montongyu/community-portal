@@ -11,11 +11,11 @@ import org.junit.jupiter.api.Test;
 
 class MealStatusTest {
   @Test
-  void dineInUsesRestaurantArrivalAndCompletion() {
-    assertThat(labels(MealMode.DINE_IN))
-        .containsExactly("已预约", "餐厅已接单", "制作中", "制作完成／待到店", "到店确认", "就餐完成");
+  void restaurantArrivalCompletesDineIn() {
+    assertThat(labels(MealMode.DINE_IN)).containsExactly("已预约", "餐厅已接单", "制作中", "制作完成／待到店", "到店确认");
     assertThat(MealStatus.ARRIVED.operator).isEqualTo(Role.RESTAURANT);
-    assertThat(MealStatus.DINED.operator).isEqualTo(Role.RESTAURANT);
+    assertThat(MealStatus.ARRIVED.next(MealMode.DINE_IN)).isNull();
+    assertThat(MealStatus.DINED.next(MealMode.DINE_IN)).isNull();
   }
 
   @Test

@@ -42,3 +42,8 @@
   from { opacity: .82; transform: translateY(16px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+.portal-header-actions .portal-message-link { display: inline-flex; gap: .3rem; align-items: center; padding-inline: .4rem; }
+.portal-message-icon { width: 1.35rem; height: 1.35rem; position: relative; display: inline-flex; }
+.portal-message-icon svg { width: 100%; height: 100%; }
+.portal-unread-dot { position: absolute; inset: -.03rem -.15rem auto auto; width: .48rem; height: .48rem; border-radius: 50%; background: #ed444c; }

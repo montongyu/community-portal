@@ -36,6 +36,18 @@
         <button class="quiet search-submit" type="submit" aria-label="搜索"><svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></button>
       </form>
       <div class="portal-header-actions" th:if="${currentActor != null}">
+        <a class="button quiet portal-message-link" th:href="@{/messages}"
+           th:attr="data-unread-url=@{/messages/unread}">
+          <span class="portal-message-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+              <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"></rect>
+              <path d="m3 7 7.6 6a2.25 2.25 0 0 0 2.8 0L21 7"></path>
+            </svg>
+            <span class="portal-unread-dot" hidden></span>
+          </span>
+          <span>消息</span>
+        </a>
+        <script defer th:src="@{/assets/portal-messages.js}"></script>
         <th:block th:replace="~{appearance :: settings}"></th:block>
         <a class="button account-link" th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
            th:aria-label="|${currentActor.displayName} · 个人信息|" th:title="|${currentActor.displayName} · 个人信息|"

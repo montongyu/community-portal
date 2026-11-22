@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('申请关联户号', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/resident/bills/link-requests}">返回我的关联申请</a></p>
+  <section class="panel">
+    <h1>申请关联户号</h1>
+    <p th:if="${households.empty}">仅家庭负责人可提交户号关联申请。</p>
+    <form th:unless="${households.empty}" method="post" th:action="@{/resident/bills/link-requests}" class="stack">
+      <input type="hidden" name="previous" th:value="${original?.id}">
+      <label>家庭<select name="household" required>
+        <option th:each="home : ${households}" th:value="${home.id}" th:text="${home.name}" th:selected="${original?.householdId == home.id}"></option>
+      </select></label>
+      <label>类型<select name="kind" required>
+        <option th:each="kind : ${kinds}" th:value="${kind.name()}" th:text="${kind.label}" th:selected="${original?.kind == kind}"></option>
+      </select></label>
+      <label>户号<input name="number" maxlength="80" required th:value="${original?.accountNumber}"></label>
+      <label>服务地址<input name="address" maxlength="250" required th:value="${original?.address}"></label>
+      <label>补充说明<textarea name="note" maxlength="500" th:text="${original?.note}"></textarea></label>
+      <button type="submit">提交审核</button>
+    </form>
+  </section>
+</main>
+</html>

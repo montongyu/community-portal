@@ -76,7 +76,7 @@ class FamilyHandoffs {
             ELSE '核对预约联系人及领取或送餐安排。' END AS todo, 1 AS priority
         FROM revoked g JOIN meal_order o ON o.household_id = g.household_id AND o.diner_id = g.item_id
         WHERE g.area = 'MEAL' AND o.created_by = g.grantee_account_id
-          AND o.status NOT IN ('DINED','CONFIRMED','CANCELLED')
+          AND o.status NOT IN ('ARRIVED','DINED','CONFIRMED','CANCELLED')
           AND g.action IN ('CREATE_SERVICE','CONFIRM','CONTACT')
           AND NOT EXISTS (SELECT 1 FROM current_rights
             WHERE action = g.action OR (g.action = 'CREATE_SERVICE' AND action = 'CONFIRM'))

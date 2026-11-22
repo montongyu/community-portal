@@ -2,6 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('水电户号关联', ~{::main})}">
 <main>
+  <th:block><nav th:replace="~{household/utility-tabs :: tabs('accounts')}"></nav></th:block>
   <p><a th:href="@{/admin}">社区管理后台</a></p>
   <h1>水电户号关联</h1>
   <p class="notice" th:if="${param.linked}">户号已关联。家属仍需单独获得权限。</p>
@@ -22,6 +23,23 @@
       <label>服务地址<input name="address" maxlength="250" required></label>
       <button type="submit">关联户号</button>
     </form>
+  </section>
+  <section class="panel">
+    <h2>户号关联申请审核</h2>
+    <nav class="square-tabs" aria-label="申请状态">
+      <a class="button quiet" th:href="@{/admin/utility-links}" th:aria-current="${status == null ? 'page' : null}">全部</a>
+      <a class="button quiet" th:each="option : ${requestStatuses}" th:href="@{/admin/utility-links(status=${option.name()})}"
+         th:aria-current="${status == option ? 'page' : null}" th:text="${option.label}"></a>
+    </nav>
+    <p th:if="${requests.empty}">暂无申请。</p>
+    <ul class="record-list">
+      <li th:each="entry : ${requests}">
+        <a th:href="@{/admin/utility-links/requests/{id}(id=${entry.id})}"
+           th:text="|${entry.kind.label} · ${entry.householdName} · ${entry.requesterName}|"></a>
+        <span class="status" th:text="${entry.status.label}"></span>
+        <p th:text="${#temporals.format(entry.submittedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></p>
+      </li>
+    </ul>
   </section>
 </main>
 </html>

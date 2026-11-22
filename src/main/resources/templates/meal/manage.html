@@ -53,14 +53,15 @@
       <th:block th:replace="~{meal/dish-form :: fields(${dish})}"></th:block>
     </details>
     <details>
-      <summary>图片及食材证明材料</summary>
+      <summary>图片与食材快照</summary>
+        <p class="notice" th:unless="${dish.hasPhoto}">历史菜品尚无图片，请补充。</p>
       <p>
         <a th:if="${dish.hasPhoto}" th:href="@{${dishPath + '/PHOTO'}}">查看菜品图片</a>
-        <a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材证明</a>
+        <a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材快照</a>
       </p>
       <form method="post" enctype="multipart/form-data" class="stack" th:action="@{${dishPath + '/asset'}}">
         <input type="hidden" name="slotId" th:value="${slot?.id}">
-        <label>材料用途<select name="purpose"><option value="PHOTO">菜品图片</option><option value="PROOF">食材证明图片</option></select></label>
+        <label>材料用途<select name="purpose"><option value="PHOTO">菜品图片</option><option value="PROOF">食材快照</option></select></label>
         <label>选择 JPG 或 PNG（最大 5 MB）<input name="photo" type="file" accept="image/jpeg,image/png" required></label>
         <button type="submit">上传或替换材料</button>
       </form>

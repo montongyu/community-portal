@@ -32,6 +32,7 @@
     </dl>
     <div class="action-row">
       <a class="button" th:if="${currentActor.role.name() == 'RESIDENT'}" th:href="@{/resident/households}">家庭档案与授权</a>
+      <a class="button" th:if="${currentActor.role.name() == 'CARER'}" th:href="@{/staff/carer/qualification}">照护接单资格</a>
       <form method="post" th:action="@{/logout}"><button class="quiet" type="submit">退出登录</button></form>
     </div>
   </section>

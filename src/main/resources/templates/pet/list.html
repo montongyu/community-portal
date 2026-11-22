@@ -6,9 +6,6 @@
   <p class="page-actions" th:if="${currentActor.role.name() == 'RESIDENT'}">
     <a class="button" th:href="@{/resident/pets/new}">发布照护需求</a>
   </p>
-  <p class="page-actions" th:if="${currentActor.role.name() == 'CARER'}">
-    <a class="button quiet" th:href="@{/staff/carer/qualification}">我的接单资格</a>
-  </p>
   <div class="panel">
     <p class="empty-state" th:if="${entries.empty}">暂无可查看的照护需求或历史任务。</p>
     <ul class="record-list">

@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('消息详情', ~{::main})}">
 <main>
-  <p><a class="button quiet back-link" th:href="@{/resident/messages(filter=${filter.name()})}">返回消息列表</a></p>
+  <p><a class="button quiet back-link" th:href="@{/messages(filter=${filter.name()})}">返回消息列表</a></p>
   <section class="panel">
     <h1 th:text="${message.title()}"></h1>
     <p class="notice" th:if="${message.expired()}" th:text="${message.service() ? '来源已有变化，本条通知已失效。' : '账单已更正，本条提醒已失效。'}"></p>
@@ -11,7 +11,7 @@
       <p th:if="${incidentId != null}"><a class="button quiet"
          th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 #${incidentId}|"></a></p>
     </th:block>
-    <th:block th:if="${!message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired()}">
+    <th:block th:if="${!message.business() && !message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
       <p th:if="${message.overdue(today)}">已过截止日期，缴费情况待确认</p>
       <dl class="details">
@@ -43,6 +43,8 @@
       <a class="button quiet" th:if="${message.mealOrderId != null}"
          th:href="@{/resident/meals/orders/{id}/substitutions/{proposal}(id=${message.mealOrderId},proposal=${message.mealSubstitutionId})}">查看替换提案</a>
     </th:block>
+    <p th:if="${message.business()}" th:text="${message.summary()}"></p>
+    <p th:if="${message.business()}"><a class="button quiet" th:href="@{${message.eventUrl}}">查看相关业务</a></p>
     <dl class="details">
       <dt>生成时间</dt><dd th:text="${#temporals.format(message.generatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
       <dt>入站时间</dt><dd th:text="${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
@@ -54,12 +56,12 @@
       </th:block>
     </dl>
     <div class="action-row">
-      <form th:if="${message.unread()}" method="post" th:action="@{/resident/messages/{id}/read(id=${message.id})}">
+      <form th:if="${message.unread()}" method="post" th:action="@{/messages/{id}/read(id=${message.id})}">
         <input type="hidden" name="filter" th:value="${filter.name()}">
         <button type="submit">标记已读</button>
       </form>
       <a th:if="${message.canViewBill}" class="button quiet" th:href="@{/resident/bills/{id}(id=${message.billId})}">查看账单详情</a>
-      <p th:if="${!message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
+      <p th:if="${!message.business() && !message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
     </div>
   </section>
   <section class="panel" th:if="${message.manual()}">

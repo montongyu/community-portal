@@ -26,8 +26,9 @@
   </section>
   <section class="panel" th:if="${detail.access != null}" th:with="access=${detail.access}">
     <h2 th:text="${access.title}"></h2>
+    <p th:if="${open}">请双方自行联系沟通，确认后由雇主同意照护申请。</p>
     <dl class="details">
-      <dt>精确地址</dt><dd th:text="${access.address}"></dd>
+      <th:block th:if="${access.address != null}"><dt>精确地址</dt><dd th:text="${access.address}"></dd></th:block>
       <dt>必要联系方式</dt><dd th:text="${access.contact}"></dd>
       <th:block th:if="${access.handover != null}">
         <dt>交接说明</dt><dd th:text="${access.handover}"></dd>
@@ -45,7 +46,7 @@
     </form>
   </section>
   <p class="notice" th:if="${open && currentActor.role.name() == 'CARER' && detail.entries.empty && !detail.canApply}">
-    须通过该宠物类型的接单资格审核。<a th:href="@{/staff/carer/qualification}">查看接单资格</a>
+    须通过该宠物类型的接单资格审核。<a th:href="@{/account/profile}">前往个人信息</a>
   </p>
   <p th:if="${detail.agreement != null && (currentActor.role.name() == 'RESIDENT' || carer)}">
     <a class="button quiet" th:href="@{${route + '/records'}}">评价、举报及争议</a>
@@ -53,8 +54,7 @@
   <th:block th:replace="~{pet/reschedule :: panel}"></th:block>
   <th:block th:replace="~{pet/replacements :: changes}"></th:block>
   <section class="panel" th:each="entry : ${detail.entries}" th:attr="data-pet-thread=${entry.application.id}" th:with="a=${entry.application},
-      thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id},
-      meetingOpen=${open || (pendingReplacement != null && pendingReplacement.candidateId == a.id && (state == 'CONFIRMED' || state == 'ARRIVED'))}">
+      thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id}">
     <h2 th:text="|${a.displayName}的申请|"></h2>
     <p th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
     <p th:text="${a.note}"></p>
@@ -70,34 +70,18 @@
     </ul>
     <form class="stack" method="post" data-pet-message th:if="${!closed && (owner || currentActor.role.name() == 'CARER')}"
           th:action="@{${thread + '/message'}}">
-      <label>沟通内容<textarea name="note" maxlength="600" required placeholder="确认照护事项和见面安排，住址和门锁信息请使用专用交接流程。"></textarea></label>
+      <label>沟通内容<textarea name="note" maxlength="600" required placeholder="沟通照护事项，住址和门锁信息请使用专用交接流程。"></textarea></label>
       <p class="notice error" role="alert" hidden></p>
       <button class="quiet" type="submit">发送沟通消息</button>
     </form>
-    <h3>首次见面或试照护</h3>
-    <div th:if="${a.meetingKind != null}">
-      <p th:text="|${a.meetingKind.label} · ${#temporals.format(a.meetingStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(a.meetingEnd.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
+    <details th:if="${a.meetingKind != null}">
+      <summary>历史会面记录</summary>
+      <p th:text="|${a.meetingKind.label} · ${#temporals.format(a.meetingStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></p>
       <p th:text="${a.meetingNote}"></p>
-      <p th:text="|${a.ownerMet ? '主人已登记' : '主人待登记'} · ${a.carerMet ? '照护者已登记' : '照护者待登记'}|"></p>
-      <p th:if="${a.trialAllowed}" class="secondary">试照护仅在所选时段授权给这位申请者。</p>
-      <form method="post" th:if="${meetingOpen && ((owner && !a.ownerMet) || (currentActor.role.name() == 'CARER' && !a.carerMet))}"
-            th:action="@{${thread + '/met'}}"><button class="quiet">登记见面已完成</button></form>
-    </div>
-    <details th:if="${meetingOpen && owner && !a.ownerMet && !a.carerMet}" th:open="${a.meetingKind == null}">
-      <summary>安排首次见面或试照护</summary>
-      <form class="stack" method="post" th:action="@{${thread + '/meeting'}}">
-        <label>会面方式<select name="kind" required><option th:each="kind : ${meetingKinds}" th:value="${kind.name()}" th:text="${kind.label}"></option></select></label>
-        <div class="form-grid">
-          <label>会面开始<input type="datetime-local" name="start" required></label>
-          <label>会面结束<input type="datetime-local" name="end" required></label>
-        </div>
-        <label>会面说明<textarea name="note" maxlength="350" required></textarea></label>
-        <label class="check"><input type="checkbox" name="trialAllowed" value="true">仅试照护时段授予这位申请者必要地址和联系方式</label>
-        <button class="quiet" type="submit">保存会面安排</button>
-      </form>
+      <p th:text="|雇主登记 ${a.ownerMet ? '有' : '无'} · 照护者登记 ${a.carerMet ? '有' : '无'}|"></p>
     </details>
-    <form method="post" th:if="${open && owner && a.ownerMet && a.carerMet}" th:action="@{${thread + '/select'}}">
-      <button type="submit">选定这位照护者</button>
+    <form method="post" th:if="${open && owner}" th:action="@{${thread + '/select'}}">
+      <button type="submit">同意照护申请</button>
     </form>
   </section>
   <section class="panel" th:if="${detail.agreement != null}" th:with="a=${detail.agreement}">
@@ -105,9 +89,16 @@
     <p th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')} · ¥${a.fee}（模拟 · ${a.feeBasis.label}）|"></p>
     <p th:text="|清单 · ${a.checklistSnapshot}|"></p>
     <p th:text="${a.careSnapshot}"></p>
-    <p th:text="|${detail.ownerConfirmed ? '主人已确认' : '主人待确认'} · ${detail.carerConfirmed ? '照护者已确认' : '照护者待确认'}|"></p>
-    <form method="post" th:if="${state == 'SELECTED' && ((owner && !detail.ownerConfirmed) || (carer && !detail.carerConfirmed))}"
-          th:action="@{${route + '/confirm'}}"><button type="submit">确认照护约定</button></form>
+    <p th:if="${detail.carerConfirmed}" class="secondary">历史记录：照护者曾确认此约定。</p>
+  </section>
+  <section class="panel" id="dispatch-refusal" th:if="${!refusals.empty || (carer && (state == 'CONFIRMED' || state == 'ARRIVED'))}">
+    <h2>拒绝派单申请</h2>
+    <th:block th:each="entry : ${refusals}"><dl th:replace="~{pet/refusal-record :: record(${entry})}"></dl></th:block>
+    <form class="stack" method="post" th:if="${carer && (state == 'CONFIRMED' || state == 'ARRIVED') && #lists.isEmpty(refusals.?[decision == null])}"
+          th:action="@{${route + '/refusals'}}">
+      <label>申请理由<textarea name="reason" required maxlength="500"></textarea></label>
+      <button type="submit">申请拒绝派单</button>
+    </form>
   </section>
   <th:block th:replace="~{pet/visit :: actions}"></th:block>
   <section class="panel" th:unless="${detail.history.empty}">

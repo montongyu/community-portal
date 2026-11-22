@@ -1,4 +1,4 @@
-<form xmlns:th="http://www.thymeleaf.org" th:fragment="fields(dish)" method="post" class="stack" th:action="@{${menuPath + '/dish'}}">
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="fields(dish)" method="post" enctype="multipart/form-data" class="stack" th:action="@{${menuPath + '/dish'}}">
   <input type="hidden" name="dishId" th:value="${dish?.id}">
   <input type="hidden" name="slotId" th:value="${slot?.id}">
   <div class="form-grid">
@@ -11,5 +11,11 @@
   <label class="check"><input name="elderRecommended" type="checkbox" value="true" th:checked="${dish?.elderRecommended}">老人推荐</label>
   <label>儿童适用说明<textarea name="childNote" maxlength="350" required th:text="${dish?.childNote}"></textarea></label>
   <label class="check"><input name="childRecommended" type="checkbox" value="true" th:checked="${dish?.childRecommended}">儿童推荐</label>
+  <label>菜品图片（JPG 或 PNG，最大 5 MB）
+    <input name="photo" type="file" accept="image/jpeg,image/png" th:required="${dish == null}">
+  </label>
+  <label>食材快照（选填，JPG 或 PNG，最大 5 MB）
+    <input name="snapshot" type="file" accept="image/jpeg,image/png">
+  </label>
   <button type="submit">保存菜品</button>
 </form>

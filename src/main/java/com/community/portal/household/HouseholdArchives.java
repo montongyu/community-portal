@@ -69,7 +69,7 @@ class HouseholdArchives {
     return jdbc.sql(
             """
         SELECT '助餐订单 #' || m.id AS label, '/resident/meals/orders/' || m.id AS path
-        FROM meal_order m WHERE m.household_id=:id AND m.status NOT IN ('DINED','CONFIRMED','CANCELLED')
+        FROM meal_order m WHERE m.household_id=:id AND m.status NOT IN ('ARRIVED','DINED','CONFIRMED','CANCELLED')
         UNION ALL
         SELECT '宠物照护 #' || t.id, '/resident/pets/' || t.id FROM pet_task t
         WHERE t.household_id=:id AND t.state NOT IN ('VERIFIED','TERMINATED')

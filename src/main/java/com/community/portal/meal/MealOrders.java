@@ -398,11 +398,10 @@ public class MealOrders implements CalendarSource {
       case ACCEPTED -> "开始制作";
       case COOKING -> "登记制作完成";
       case READY -> mode == MealMode.DINE_IN ? "登记到店" : courier == null ? "分配配送员" : "等待配送员取餐";
-      case ARRIVED -> "登记就餐完成";
       case PICKED_UP -> "配送员登记配送中";
       case IN_TRANSIT -> "配送员登记送达";
       case DELIVERED -> "待居民确认";
-      case DINED, CONFIRMED, CANCELLED -> "查看订单历史";
+      case ARRIVED, DINED, CONFIRMED, CANCELLED -> "查看订单历史";
     };
   }
 

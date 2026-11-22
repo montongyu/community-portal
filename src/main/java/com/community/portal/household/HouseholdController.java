@@ -23,16 +23,19 @@ public class HouseholdController {
   private final FamilyHandoffs handoffs;
   private final HouseholdInvitations invitations;
   private final HouseholdArchives archives;
+  private final UtilityLinkRequests utilityRequests;
 
   public HouseholdController(
       HouseholdService households,
       FamilyHandoffs handoffs,
       HouseholdInvitations invitations,
-      HouseholdArchives archives) {
+      HouseholdArchives archives,
+      UtilityLinkRequests utilityRequests) {
     this.households = households;
     this.handoffs = handoffs;
     this.invitations = invitations;
     this.archives = archives;
+    this.utilityRequests = utilityRequests;
   }
 
   @GetMapping("/resident/households/{id}/archive")
@@ -226,7 +229,13 @@ public class HouseholdController {
   }
 
   @GetMapping("/admin/utility-links")
-  String utilityLinks(@ModelAttribute("currentActor") Actor actor, Model model) {
+  String utilityLinks(
+      @RequestParam(required = false) UtilityLinkRequests.Status status,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    model.addAttribute("requests", utilityRequests.list(actor, status));
+    model.addAttribute("status", status);
+    model.addAttribute("requestStatuses", UtilityLinkRequests.Status.values());
     model.addAttribute("households", households.adminList(actor));
     model.addAttribute("kinds", UtilityKind.values());
     return "household/utility-links";
