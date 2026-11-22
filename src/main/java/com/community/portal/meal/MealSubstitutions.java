@@ -59,11 +59,14 @@ public class MealSubstitutions {
   private final JdbcClient jdbc;
   private final MealOrders orders;
   private final MealCatalog catalog;
+  private final MealInventory inventory;
 
-  MealSubstitutions(JdbcClient jdbc, MealOrders orders, MealCatalog catalog) {
+  MealSubstitutions(
+      JdbcClient jdbc, MealOrders orders, MealCatalog catalog, MealInventory inventory) {
     this.jdbc = jdbc;
     this.orders = orders;
     this.catalog = catalog;
+    this.inventory = inventory;
   }
 
   public List<History> history(long order) {
@@ -101,7 +104,7 @@ public class MealSubstitutions {
           JOIN meal_supply replacement ON replacement.slot_id = t.id AND replacement.status = 'AVAILABLE'
           JOIN meal_variant v ON v.id = replacement.variant_id AND v.enabled
           JOIN meal_dish d ON d.id = v.dish_id AND d.restaurant_id = o.restaurant_id AND d.enabled
-        WHERE o.id = :order AND d.price = l.unit_price
+        WHERE o.id = :order AND COALESCE(v.price,d.price) = l.unit_price
           AND (NOT od.enabled OR NOT ov.enabled OR original.status IS DISTINCT FROM 'AVAILABLE')
           AND NOT EXISTS (SELECT 1 FROM meal_order_line other
             WHERE other.order_id = o.id AND other.variant_id = v.id)
@@ -185,6 +188,7 @@ public class MealSubstitutions {
       if (booking.revision() != detail.history().orderRevision()) {
         throw MealCheckout.conflict("订单已有变更，请拒绝旧提案并请餐厅重新提出替换。");
       }
+      catalog.lockMenu(order.restaurantId(), true);
       lockSlot(order, booking);
       var original = orderLine(id, detail.original().variantId());
       var replacement = replacement(order, booking, detail.replacement().variantId(), original);
@@ -305,6 +309,14 @@ public class MealSubstitutions {
       throw MealCheckout.conflict("替代菜在原时段已售罄或不可供。");
     }
     var option = catalog.option(order.restaurantId(), booking.slotId(), variant, true);
+    var originalOption =
+        catalog.option(order.restaurantId(), booking.slotId(), original.variantId(), true);
+    inventory.requireAvailable(
+        order.restaurantId(),
+        booking.slotId(),
+        java.util.Map.of(
+            option.dishId(), option.dishId() == originalOption.dishId() ? 0 : original.quantity()),
+        0);
     if (option.availability() != Supply.AVAILABLE
         || option.price().compareTo(original.unitPrice()) != 0) {
       throw MealCheckout.conflict("只支持同价且可供的替代规格，差价结算规则待定。");

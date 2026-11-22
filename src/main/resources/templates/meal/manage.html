@@ -2,7 +2,8 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('维护助餐菜单', ~{::main})}">
 <main th:with="menuPath=${mealBase + '/menu/' + restaurant.id}">
   <p><a class="button quiet back-link" th:href="@{/staff/restaurant/meals}">返回我的餐厅</a></p>
-  <h1 th:text="|维护菜单 · ${restaurant.name}|"></h1>
+  <h1 th:text="|菜单与供餐 · ${restaurant.name}|"></h1>
+  <nav th:replace="~{meal/manage-tabs :: tabs(${menuPath}, ${slot?.id}, false)}"></nav>
   <p class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
   <p class="secondary">食材证明审核人、更新周期和适用人群说明依据待定。</p>
   <section id="meal-slots" class="panel">
@@ -34,50 +35,16 @@
       </form>
     </details>
   </section>
-  <section id="meal-dishes" class="panel">
-    <details>
-      <summary>新增菜品</summary>
-      <th:block th:replace="~{meal/dish-form :: fields(null)}"></th:block>
-    </details>
-  </section>
   <section class="panel" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}"
            th:id="|dish-${dish.id}|">
     <h2 th:text="${dish.name}"></h2>
     <p th:unless="${dish.enabled}" class="status">已下架</p>
     <div class="action-row">
       <a class="button" th:href="@{${dishPath + '/availability'}(slotId=${slot?.id})}">设置供应时段</a>
-      <a class="button quiet" th:href="@{${menuPath + '/manage/DISH/' + dish.id}(slotId=${slot?.id})}">管理菜品</a>
+      <a class="button quiet" th:href="@{${dishPath + '/edit'}(slotId=${slot?.id})}">编辑菜品与库存</a>
     </div>
-    <details>
-      <summary>编辑菜品信息</summary>
-      <th:block th:replace="~{meal/dish-form :: fields(${dish})}"></th:block>
-    </details>
-    <details>
-      <summary>图片与食材快照</summary>
-        <p class="notice" th:unless="${dish.hasPhoto}">历史菜品尚无图片，请补充。</p>
-      <p>
-        <a th:if="${dish.hasPhoto}" th:href="@{${dishPath + '/PHOTO'}}">查看菜品图片</a>
-        <a th:if="${dish.hasProof}" th:href="@{${dishPath + '/PROOF'}}">查看食材快照</a>
-      </p>
-      <form method="post" enctype="multipart/form-data" class="stack" th:action="@{${dishPath + '/asset'}}">
-        <input type="hidden" name="slotId" th:value="${slot?.id}">
-        <label>材料用途<select name="purpose"><option value="PHOTO">菜品图片</option><option value="PROOF">食材快照</option></select></label>
-        <label>选择 JPG 或 PNG（最大 5 MB）<input name="photo" type="file" accept="image/jpeg,image/png" required></label>
-        <button type="submit">上传或替换材料</button>
-      </form>
-    </details>
-    <details>
-      <summary>维护份量与软硬组合</summary>
-      <form method="post" class="stack" th:action="@{${dishPath + '/variant'}}">
-        <input type="hidden" name="slotId" th:value="${slot?.id}">
-        <div class="form-grid">
-          <label>份量<input name="portion" maxlength="80" required></label>
-          <label>软硬程度<input name="texture" maxlength="80" required></label>
-        </div>
-        <label>规格状态<select name="enabled"><option value="true">启用</option><option value="false">停用</option></select></label>
-        <button type="submit">保存规格</button>
-      </form>
-    </details>
+    <p th:if="${card.stopped() || card.soldOut()}" class="status"
+       th:text="${card.stopped() ? '停止供应' : '已售罄'}"></p>
     <h3>所选时段的供应状态</h3>
     <p class="secondary" th:if="${slot == null}">请先保存一个服务时段。</p>
     <ul class="record-list">

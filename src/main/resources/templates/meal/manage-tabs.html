@@ -1,0 +1,6 @@
+<nav xmlns:th="http://www.thymeleaf.org" th:fragment="tabs(menuPath, slotId, dishes)"
+     class="square-tabs" aria-label="菜单与供餐">
+  <a class="button quiet" th:href="@{${menuPath}(slotId=${slotId})}" th:aria-current="${dishes ? null : 'page'}">菜单维护</a>
+  <a class="button quiet" th:href="@{${menuPath + '/dishes'}(slotId=${slotId})}"
+     th:aria-current="${dishes ? 'page' : null}">菜品管理</a>
+</nav>

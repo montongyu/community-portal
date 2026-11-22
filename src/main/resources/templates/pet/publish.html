@@ -26,7 +26,7 @@
       <label>照护卡<textarea name="careCard" maxlength="1200" required placeholder="喂养用量、宠物习惯、出入注意事项与异常联系顺序。地址和联系方式填写在下方。"></textarea></label>
       <label>精确地址<input name="address" maxlength="250" required></label>
       <p>请双方自行联系沟通，确认后由雇主同意照护申请。</p>
-      <label>联系方式<input name="contact" maxlength="100" required></label>
+      <label>联系方式<input name="contact" maxlength="100" required th:value="${profilePhone}"></label>
       <label>交接说明<textarea name="handover" maxlength="500" required placeholder="允许进入的区域、钥匙安排。门锁密码请另行在线下交接。"></textarea></label>
       <button type="submit">发布需求</button>
     </form>

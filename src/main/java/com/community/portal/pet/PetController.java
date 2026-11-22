@@ -1,5 +1,6 @@
 package com.community.portal.pet;
 
+import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
 import java.time.LocalTime;
 import java.util.List;
@@ -23,18 +24,21 @@ class PetController {
   private final PetReplacements replacements;
   private final PetRescheduling rescheduling;
   private final PetRefusals refusals;
+  private final AccountProfiles profiles;
 
   PetController(
       PetCare pets,
       PetDossier dossier,
       PetReplacements replacements,
       PetRescheduling rescheduling,
-      PetRefusals refusals) {
+      PetRefusals refusals,
+      AccountProfiles profiles) {
     this.pets = pets;
     this.dossier = dossier;
     this.replacements = replacements;
     this.rescheduling = rescheduling;
     this.refusals = refusals;
+    this.profiles = profiles;
   }
 
   public record Audit(PetDossier.Qualification qualification, List<PetDossier.Review> reviews) {}
@@ -53,6 +57,7 @@ class PetController {
     model.addAttribute("kinds", PetTypes.Kind.values());
     model.addAttribute("items", PetTypes.Item.values());
     model.addAttribute("fees", PetTypes.FeeBasis.values());
+    model.addAttribute("profilePhone", profiles.profile(actor).phone());
     return "pet/publish";
   }
 

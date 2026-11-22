@@ -1,10 +1,11 @@
 package com.community.portal.identity;
 
 import com.community.portal.web.FormText;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -31,26 +32,49 @@ public class IdentityService implements UserDetailsService {
     this.jdbc = jdbc;
   }
 
-  record Login(String passwordHash, Role role, String accountStatus) {}
+  record Login(String passwordHash, Role role, String accountStatus, long credentialVersion) {}
+
+  static final class PortalUser extends User {
+    private final long credentialVersion;
+
+    PortalUser(String username, Login login) {
+      super(
+          username,
+          login.passwordHash(),
+          login.accountStatus().equals("ENABLED"),
+          true,
+          true,
+          true,
+          List.of(new SimpleGrantedAuthority(login.role().name())));
+      this.credentialVersion = login.credentialVersion();
+    }
+  }
+
+  boolean validSession(Authentication authentication) {
+    if (!(authentication.getPrincipal() instanceof PortalUser user)) return false;
+    return jdbc.sql(
+            """
+        SELECT EXISTS (SELECT 1 FROM portal_account WHERE username = :username
+          AND credential_version = :version AND account_status = 'ENABLED')
+        """)
+        .param("username", user.getUsername())
+        .param("version", user.credentialVersion)
+        .query(Boolean.class)
+        .single();
+  }
 
   @Override
   public UserDetails loadUserByUsername(String username) {
     return jdbc.sql(
             """
-        SELECT a.password_hash, a.account_status, r.role
+        SELECT a.password_hash, a.account_status, r.role, a.credential_version
         FROM portal_account a JOIN community_role r ON r.account_id = a.id
         WHERE a.username = :username
         """)
         .param("username", username)
         .query(Login.class)
         .optional()
-        .map(
-            login ->
-                User.withUsername(username)
-                    .password(login.passwordHash())
-                    .authorities(login.role().name())
-                    .disabled(!login.accountStatus().equals("ENABLED"))
-                    .build())
+        .map(login -> new PortalUser(username, login))
         .orElseThrow(() -> new UsernameNotFoundException("Unknown account"));
   }
 
@@ -80,23 +104,5 @@ public class IdentityService implements UserDetailsService {
 
   static String validateDisplayName(String value) {
     return FormText.required(FormText.trimWhitespace(value), "姓名", DISPLAY_NAME_LENGTH);
-  }
-
-  public void renameResident(Actor actor, String value) {
-    actor.requireRole(Role.RESIDENT);
-    int updated =
-        jdbc.sql(
-                """
-        UPDATE portal_account a SET display_name = :name
-        WHERE a.id = :account AND a.account_status = 'ENABLED'
-          AND EXISTS (SELECT 1 FROM community_role r WHERE r.account_id = a.id
-            AND r.id = :membership AND r.community_id = :community AND r.role = 'RESIDENT')
-        """)
-            .param("name", validateDisplayName(value))
-            .param("account", actor.accountId())
-            .param("membership", actor.membershipId())
-            .param("community", actor.communityId())
-            .update();
-    if (updated != 1) throw new AccessDeniedException("当前账号无法修改姓名。");
   }
 }

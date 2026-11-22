@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('菜品管理', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/staff/restaurant/meals}">返回我的餐厅</a></p>
+  <h1 th:text="|菜单与供餐 · ${restaurant.name}|"></h1>
+  <nav th:replace="~{meal/manage-tabs :: tabs(${menuPath}, ${slot?.id}, true)}"></nav>
+  <section class="panel stack">
+    <div class="meal-dish-list-heading">
+      <h2>菜品管理</h2>
+      <a class="button" th:href="@{${menuPath + '/dishes/new'}(slotId=${slot?.id})}">新增菜品</a>
+    </div>
+    <p th:if="${notice}" class="notice" role="status" th:text="${notice}"></p>
+    <form method="get" class="action-row" th:action="@{${menuPath + '/dishes'}}" th:unless="${slots.empty}">
+      <label>供餐范围<select name="slotId">
+        <option th:each="time : ${slots}" th:value="${time.id}" th:selected="${slot?.id == time.id}"
+                th:text="|${time.serviceDate} ${time.startTime}–${time.endTime}|"></option>
+      </select></label>
+      <button class="quiet" type="submit">查看库存</button>
+    </form>
+    <p th:if="${cards.empty}" class="empty-state">这家餐厅还没有菜品。</p>
+    <ul class="record-list">
+      <li class="meal-dish-row" th:each="item : ${cards}" th:with="dish=${item.dish}, url=${menuPath + '/dishes/' + dish.id}"
+          th:id="|dish-${dish.id}|">
+        <a th:if="${dish.hasPhoto}" th:href="@{${url + '/PHOTO'}}" target="_blank" rel="noopener" th:aria-label="|放大${dish.name}图片|">
+          <img class="meal-dish-thumb" th:src="@{${url + '/PHOTO'}}" th:alt="${dish.name}" loading="lazy">
+        </a>
+        <div class="meal-dish-thumb meal-photo-placeholder" th:unless="${dish.hasPhoto}">待补图</div>
+        <div>
+          <strong th:text="${dish.name}"></strong>
+          <p class="secondary" th:text="${!dish.enabled ? '已下架' : item.stopped() ? '停止供应' :
+                                            item.soldOut() ? '已售罄' : slot == null ? '未选时段' : !slot.open ? '时段未开放' :
+                                            item.options.?[availability().name() == 'AVAILABLE'].empty ? '当前不可供' : '当前可供'}"></p>
+          <p th:if="${item.stock != null}" class="secondary"
+             th:text="|总量 ${item.stock.total == null ? '未设置' : item.stock.total} · 已订 ${item.stock.booked} · 剩余 ${item.stock.remaining == null ? '—' : item.stock.remaining}|"></p>
+        </div>
+        <div class="action-row meal-dish-actions">
+          <a class="button quiet" th:href="@{${url + '/edit'}(slotId=${slot?.id})}">编辑菜品</a>
+          <a class="button quiet" th:href="@{${menuPath + '/manage/DISH/' + dish.id}(slotId=${slot?.id})}">删除菜品</a>
+        </div>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

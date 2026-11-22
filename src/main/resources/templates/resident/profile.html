@@ -7,40 +7,51 @@
     <div class="profile-avatar"><span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span></div>
     <p class="notice" role="status" th:if="${nameSaved}" th:text="${nameSaved}"></p>
     <dl class="details">
-      <dt>账号</dt><dd th:text="${username}"></dd>
-      <dt>姓名</dt>
-      <dd th:unless="${editName}" class="profile-name">
-        <span th:text="${currentActor.displayName}"></span>
-        <a th:if="${currentActor.role.name() == 'RESIDENT'}" class="button quiet"
-           th:href="@{/resident/profile(editName=true)}" aria-label="编辑姓名">编辑</a>
-      </dd>
-      <dd th:if="${editName}" class="profile-name">
-        <form class="stack" method="post" th:action="@{/resident/profile/name}">
-          <label class="sr-only" for="display-name">姓名</label>
-          <input id="display-name" name="displayName" type="text" autocomplete="name" required
-                 th:maxlength="${displayNameLength}" th:value="${nameInput == null ? currentActor.displayName : nameInput}"
-                 th:aria-invalid="${nameError != null}" th:aria-describedby="${nameError != null ? 'display-name-error' : null}">
-          <p id="display-name-error" class="notice error" role="alert" th:if="${nameError}" th:text="${nameError}"></p>
-          <div class="action-row">
-            <button type="submit">保存</button>
-            <a class="button quiet" th:href="@{/resident/profile}">取消</a>
-          </div>
-        </form>
-      </dd>
-      <dt>社区</dt><dd th:text="${currentActor.communityName}"></dd>
+      <dt>用户名</dt><dd th:text="${profile.username}"></dd>
       <dt>身份</dt><dd th:text="${currentActor.role.identityName}"></dd>
+      <dt>所属社区</dt><dd th:text="${currentActor.communityName}"></dd>
+      <dt>审核状态</dt><dd th:text="${profile.accountStatus == 'ENABLED' ? '已启用' : profile.accountStatus}"></dd>
+      <th:block th:unless="${editing}">
+        <dt>显示姓名</dt><dd th:text="${currentActor.displayName}"></dd>
+        <dt>手机号</dt><dd th:text="${profile.phone ?: '未填写'}"></dd>
+        <dt>邮箱</dt><dd th:text="${profile.email ?: '未填写'}"></dd>
+      </th:block>
     </dl>
+    <form th:if="${editing}" method="post" class="stack" th:action="@{/account/profile}">
+      <label>显示姓名<input name="displayName" autocomplete="name" required th:maxlength="${displayNameLength}"
+         th:value="${nameInput == null ? currentActor.displayName : nameInput}"></label>
+      <label>手机号<input name="phone" type="tel" autocomplete="tel" maxlength="32"
+         th:value="${phoneInput == null ? profile.phone : phoneInput}"></label>
+      <label>邮箱（选填）<input name="email" type="email" autocomplete="email" maxlength="254"
+         th:value="${emailInput == null ? profile.email : emailInput}"></label>
+      <p class="notice error" role="alert" th:if="${profileError}" th:text="${profileError}"></p>
+      <div class="action-row">
+        <button type="submit">保存资料</button>
+        <a class="button quiet" th:href="@{/account/profile}">取消</a>
+      </div>
+    </form>
     <div class="action-row">
+      <a class="button quiet" th:unless="${editing}" th:href="@{/account/profile(edit=true)}">编辑个人资料</a>
       <a class="button" th:if="${currentActor.role.name() == 'RESIDENT'}" th:href="@{/resident/households}">家庭档案与授权</a>
       <a class="button" th:if="${currentActor.role.name() == 'CARER'}" th:href="@{/staff/carer/qualification}">照护接单资格</a>
       <form method="post" th:action="@{/logout}"><button class="quiet" type="submit">退出登录</button></form>
     </div>
   </section>
+  <section class="panel">
+    <h2>修改密码</h2>
+    <form class="stack" method="post" th:action="@{/account/profile/password}">
+      <label>当前密码<input type="password" name="currentPassword" autocomplete="current-password" required></label>
+      <label>新密码<input type="password" name="newPassword" autocomplete="new-password" minlength="8" required></label>
+      <label>确认新密码<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required></label>
+      <p class="notice error" role="alert" th:if="${passwordError}" th:text="${passwordError}"></p>
+      <button type="submit">修改密码</button>
+    </form>
+  </section>
   <section class="panel avatar-settings">
     <h2>更换头像</h2>
     <p class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
     <p class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
-    <form th:if="${currentActor.role.name() == 'RESIDENT'}" method="post" enctype="multipart/form-data"
+    <form method="post" enctype="multipart/form-data"
           th:action="@{/account/avatar/upload}" class="stack" data-avatar-upload>
       <label>上传图片<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
       <div class="action-row">

@@ -658,3 +658,17 @@ a.topic-tag {
 
 .meal-image-link { display: inline-block; max-width: 100%; }
 .meal-photo-placeholder { display: grid; place-items: center; min-height: 7rem; border: 1px dashed currentColor; border-radius: .6rem; }
+
+.meal-dish-list-heading, .meal-dish-row { display: flex; align-items: center; gap: .85rem; }
+.meal-dish-list-heading { justify-content: space-between; flex-wrap: wrap; }
+.record-list > .meal-dish-row { display: flex; flex-wrap: wrap; }
+.meal-dish-thumb { display: block; width: 5rem; height: 4rem; min-height: 0; object-fit: cover; border-radius: .5rem; }
+.meal-dish-thumb.meal-photo-placeholder { display: grid; }
+.meal-dish-actions { margin-inline-start: auto; }
+.meal-menu-card { position: relative; }
+.meal-stock-badge { position: absolute; inset: .65rem .65rem auto auto; color: var(--warning-ink, #923317); background: var(--warning-surface, #fff0db); }
+.meal-menu-card:has(.meal-stock-badge) h2 { padding-inline-end: 5.5rem; }
+[data-meal-file] + img[hidden] { display: none; }
+@media (max-width: 520px) {
+  .meal-dish-actions { flex-basis: 100%; margin-inline-start: 0; }
+}

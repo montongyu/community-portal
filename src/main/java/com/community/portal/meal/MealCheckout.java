@@ -83,12 +83,19 @@ public class MealCheckout {
   private final MealAccess access;
   private final MealCatalog catalog;
   private final MealOrders orders;
+  private final MealInventory inventory;
 
-  public MealCheckout(JdbcClient jdbc, MealAccess access, MealCatalog catalog, MealOrders orders) {
+  public MealCheckout(
+      JdbcClient jdbc,
+      MealAccess access,
+      MealCatalog catalog,
+      MealOrders orders,
+      MealInventory inventory) {
     this.jdbc = jdbc;
     this.access = access;
     this.catalog = catalog;
     this.orders = orders;
+    this.inventory = inventory;
   }
 
   @Transactional(readOnly = true)
@@ -99,7 +106,7 @@ public class MealCheckout {
         actor.accountId(),
         actor.communityId(),
         request,
-        validate(restaurant, request, diner, bookingAddress(request.form()), actor, false));
+        validate(restaurant, request, diner, bookingAddress(request.form()), actor, false, 0));
   }
 
   @Transactional
@@ -111,6 +118,7 @@ public class MealCheckout {
     }
     var diner =
         access.requireDiner(review.request().form().itemId(), Action.CREATE_SERVICE, actor, true);
+    catalog.lockMenu(review.preview().restaurant().id(), true);
     var previous = existing(review, actor);
     if (previous != null) {
       return previous;
@@ -122,7 +130,8 @@ public class MealCheckout {
             diner,
             bookingAddress(review.request().form()),
             actor,
-            true);
+            true,
+            0);
     if (!current.equals(review.preview())) {
       throw conflict("菜单或就餐人信息刚有变更，请重新选择并核对。");
     }
@@ -186,6 +195,10 @@ public class MealCheckout {
       UUID token,
       Actor actor) {
     var diner = access.requireDiner(item, Action.CREATE_SERVICE, actor, true);
+    access.restaurant(setup.restaurantId(), actor);
+    catalog.lockMenu(setup.restaurantId(), true);
+    Long prior = existing(token, actor);
+    if (prior != null) return prior;
     long slot = occurrenceSlot(setup.restaurantId(), date, start, end);
     var request =
         new Request(
@@ -193,7 +206,7 @@ public class MealCheckout {
             setup.quantities());
     return save(
         validate(
-            setup.restaurantId(), request, diner, planAddress(setup.mode(), diner), actor, true),
+            setup.restaurantId(), request, diner, planAddress(setup.mode(), diner), actor, true, 0),
         token,
         actor);
   }
@@ -249,7 +262,13 @@ public class MealCheckout {
                   null),
               quantities);
       validate(
-          order.restaurantId(), request, diner, planAddress(order.mode(), diner), resident, true);
+          order.restaurantId(),
+          request,
+          diner,
+          planAddress(order.mode(), diner),
+          resident,
+          true,
+          id);
       jdbc.sql(
               """
           UPDATE meal_order SET slot_id = :slot, service_date = :day, start_time = :start,
@@ -392,11 +411,12 @@ public class MealCheckout {
       MealAccess.Diner diner,
       String address,
       Actor actor,
-      boolean lock) {
+      boolean lock,
+      long excluding) {
     Form form = request.form();
     var restaurant = access.restaurant(restaurantId, actor);
     if (lock) {
-      catalog.lockMenu(restaurantId, false);
+      catalog.lockMenu(restaurantId, true);
     }
     var slot = catalog.slot(restaurantId, form.slotId(), false, lock);
     if (!catalog.bookable(slot)) {
@@ -411,6 +431,7 @@ public class MealCheckout {
       throw MealCatalog.invalid("请选择 1 至 20 种菜品规格。");
     }
     List<Line> lines = new ArrayList<>();
+    Map<Long, Integer> requestedByDish = new TreeMap<>();
     for (var entry : new TreeMap<>(request.quantities()).entrySet()) {
       var option = catalog.option(restaurantId, slot.id(), entry.getKey(), lock);
       int quantity = entry.getValue();
@@ -428,6 +449,7 @@ public class MealCheckout {
                 + option.availability().label
                 + "，请选择其他规格或时段。");
       }
+      requestedByDish.merge(option.dishId(), quantity, Integer::sum);
       lines.add(
           new Line(
               option.id(),
@@ -438,6 +460,7 @@ public class MealCheckout {
               option.price(),
               quantity));
     }
+    inventory.requireAvailable(restaurantId, slot.id(), requestedByDish, excluding);
     return new Preview(
         restaurant,
         slot,

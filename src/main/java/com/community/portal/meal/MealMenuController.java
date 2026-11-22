@@ -108,8 +108,17 @@ class MealMenuController {
     model.addAttribute("path", menu(restaurant, null) + "/manage/" + kind + "/" + id);
     model.addAttribute(
         "back",
-        menu(restaurant, slotId)
-            + (entry.dishId() == 0 ? "#meal-slots" : "#dish-" + entry.dishId()));
+        switch (kind) {
+          case SLOT -> menu(restaurant, slotId) + "#meal-slots";
+          case DISH ->
+              menu(restaurant, null) + "/dishes" + MealDishController.query(slotId) + "#dish-" + id;
+          case VARIANT ->
+              menu(restaurant, null)
+                  + "/dishes/"
+                  + entry.dishId()
+                  + "/edit"
+                  + MealDishController.query(slotId);
+        });
     model.addAttribute("slotId", slotId);
     return "meal/manage-confirm";
   }
@@ -126,13 +135,16 @@ class MealMenuController {
     var entry = operations.change(restaurant, kind, id, operation, actor);
     redirect.addFlashAttribute("notice", "已保存：" + entry.label());
     Long selected = kind == Kind.SLOT && operation == Operation.DELETE ? null : slotId;
-    String anchor =
-        switch (kind) {
-          case SLOT -> "#meal-slots";
-          case DISH -> operation == Operation.DELETE ? "#meal-dishes" : "#dish-" + id;
-          case VARIANT -> "#dish-" + entry.dishId();
-        };
-    return "redirect:" + menu(restaurant, selected) + anchor;
+    return switch (kind) {
+      case SLOT -> "redirect:" + menu(restaurant, selected) + "#meal-slots";
+      case DISH ->
+          "redirect:"
+              + menu(restaurant, null)
+              + "/dishes"
+              + MealDishController.query(selected)
+              + (operation == Operation.DELETE ? "" : "#dish-" + id);
+      case VARIANT -> MealDishController.editUrl(restaurant, entry.dishId(), selected);
+    };
   }
 
   private String menu(long restaurant, Long slot) {

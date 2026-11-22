@@ -1,5 +1,6 @@
 package com.community.portal.web;
 
+import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.IdentityService;
 import com.community.portal.identity.Role;
@@ -53,51 +54,81 @@ class AccountAppearanceController {
   private final JdbcClient jdbc;
   private final AccountAvatars avatars;
   private final ImageStorage images;
-  private final IdentityService identities;
+  private final AccountProfiles profiles;
 
   AccountAppearanceController(
-      JdbcClient jdbc, AccountAvatars avatars, ImageStorage images, IdentityService identities) {
+      JdbcClient jdbc, AccountAvatars avatars, ImageStorage images, AccountProfiles profiles) {
     this.jdbc = jdbc;
     this.avatars = avatars;
     this.images = images;
-    this.identities = identities;
+    this.profiles = profiles;
   }
 
   @GetMapping({"/resident/profile", "/account/profile"})
   String profile(
       @RequestParam(defaultValue = "false") boolean editName,
-      Authentication authentication,
+      @RequestParam(defaultValue = "false") boolean edit,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     requireActive(actor);
-    if (editName) actor.requireRole(Role.RESIDENT);
-    model.addAttribute("username", authentication.getName());
+    model.addAttribute("profile", profiles.profile(actor));
     model.addAttribute("avatars", AVATARS);
-    model.addAttribute("editName", editName);
+    model.addAttribute("editing", edit || editName);
     model.addAttribute("displayNameLength", IdentityService.DISPLAY_NAME_LENGTH);
     return "resident/profile";
   }
 
-  @PostMapping("/resident/profile/name")
-  String rename(
+  @PostMapping({"/account/profile", "/resident/profile/name"})
+  String save(
       @RequestParam(defaultValue = "") String displayName,
-      Authentication authentication,
+      @RequestParam(required = false) String phone,
+      @RequestParam(required = false) String email,
       @ModelAttribute("currentActor") Actor actor,
       Model model,
       RedirectAttributes redirect,
+      jakarta.servlet.http.HttpServletRequest request,
+      HttpServletResponse response) {
+    requireActive(actor);
+    if (request.getServletPath().equals("/resident/profile/name")) {
+      var prior = profiles.profile(actor);
+      phone = prior.phone();
+      email = prior.email();
+    }
+    try {
+      profiles.save(actor, displayName, phone, email);
+    } catch (ResponseStatusException failure) {
+      response.setStatus(failure.getStatusCode().value());
+      model.addAttribute("profileError", failure.getReason());
+      model.addAttribute("nameInput", displayName);
+      model.addAttribute("phoneInput", phone == null ? "" : phone);
+      model.addAttribute("emailInput", email == null ? "" : email);
+      return profile(true, true, actor, model);
+    }
+    redirect.addFlashAttribute("nameSaved", "个人资料已保存。");
+    return "redirect:/account/profile";
+  }
+
+  @PostMapping("/account/profile/password")
+  String password(
+      @RequestParam(defaultValue = "") String currentPassword,
+      @RequestParam(defaultValue = "") String newPassword,
+      @RequestParam(defaultValue = "") String confirmPassword,
+      @ModelAttribute("currentActor") Actor actor,
+      Authentication authentication,
+      Model model,
+      jakarta.servlet.http.HttpServletRequest request,
       HttpServletResponse response) {
     requireActive(actor);
     try {
-      identities.renameResident(actor, displayName);
+      profiles.changePassword(actor, currentPassword, newPassword, confirmPassword);
     } catch (ResponseStatusException failure) {
-      if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
-      response.setStatus(HttpStatus.BAD_REQUEST.value());
-      model.addAttribute("nameInput", displayName);
-      model.addAttribute("nameError", failure.getReason());
-      return profile(true, authentication, actor, model);
+      response.setStatus(failure.getStatusCode().value());
+      model.addAttribute("passwordError", failure.getReason());
+      return profile(false, false, actor, model);
     }
-    redirect.addFlashAttribute("nameSaved", "姓名已保存。");
-    return "redirect:/resident/profile";
+    new org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler()
+        .logout(request, response, authentication);
+    return "redirect:/login?passwordChanged";
   }
 
   @PostMapping("/account/appearance")
@@ -162,7 +193,7 @@ class AccountAppearanceController {
     } catch (ResponseStatusException failure) {
       redirect.addFlashAttribute("avatarError", failure.getReason());
     }
-    return "redirect:/resident/profile";
+    return "redirect:/account/profile";
   }
 
   @GetMapping("/account/avatars/{accountId}/{key}")

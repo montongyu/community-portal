@@ -3,6 +3,7 @@ package com.community.portal.meal;
 import com.community.portal.bill.IncidentCases;
 import com.community.portal.bill.IncidentTypes.Category;
 import com.community.portal.household.FamilyPermission.Action;
+import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import jakarta.servlet.http.HttpSession;
@@ -34,6 +35,7 @@ public class MealController {
   private final MealSubstitutions substitutions;
   private final IncidentCases incidents;
   private final MealWorkQueue queue;
+  private final AccountProfiles profiles;
 
   public MealController(
       MealAccess access,
@@ -42,7 +44,8 @@ public class MealController {
       MealOrders orders,
       MealSubstitutions substitutions,
       IncidentCases incidents,
-      MealWorkQueue queue) {
+      MealWorkQueue queue,
+      AccountProfiles profiles) {
     this.access = access;
     this.catalog = catalog;
     this.checkout = checkout;
@@ -50,6 +53,7 @@ public class MealController {
     this.substitutions = substitutions;
     this.incidents = incidents;
     this.queue = queue;
+    this.profiles = profiles;
   }
 
   @GetMapping({"/resident/meals", "/staff/restaurant/meals"})
@@ -68,13 +72,7 @@ public class MealController {
       Model model) {
     var restaurant = access.restaurant(id, actor);
     List<MealCatalog.Slot> slots = catalog.slots(id);
-    MealCatalog.Slot slot =
-        slotId == null
-            ? slots.stream()
-                .filter(catalog::bookable)
-                .findFirst()
-                .orElse(slots.isEmpty() ? null : slots.getFirst())
-            : catalog.slot(id, slotId, false, false);
+    var slot = catalog.selectedSlot(id, slots, slotId);
     model.addAttribute("restaurant", restaurant);
     model.addAttribute("slots", slots);
     model.addAttribute("slot", slot);
@@ -95,6 +93,7 @@ public class MealController {
             ? null
             : access.requireDiner(selected, Action.CREATE_SERVICE, actor, false));
     model.addAttribute("modes", MealMode.values());
+    model.addAttribute("profilePhone", profiles.profile(actor).phone());
     return "meal/menu";
   }
 
@@ -151,6 +150,7 @@ public class MealController {
       model.addAttribute("restaurants", access.restaurants(actor));
       model.addAttribute("stages", MealWorkQueue.Stage.values());
       model.addAttribute("modes", MealMode.values());
+      model.addAttribute("profilePhone", profiles.profile(actor).phone());
       return "meal/work-queue";
     }
     model.addAttribute("orders", orders.list(actor));
@@ -347,19 +347,6 @@ public class MealController {
     if (filter.mode() != null) redirect.addAttribute("mode", filter.mode());
   }
 
-  @PostMapping("/staff/restaurant/meals/menu/{restaurant}/dish")
-  String dish(
-      @PathVariable long restaurant,
-      @RequestParam(required = false) Long dishId,
-      @RequestParam(required = false) Long slotId,
-      MealCatalog.DishForm form,
-      @RequestParam(required = false) MultipartFile photo,
-      @RequestParam(required = false) MultipartFile snapshot,
-      @ModelAttribute("currentActor") Actor actor) {
-    long saved = catalog.saveDish(restaurant, dishId, form, photo, snapshot, actor);
-    return redirectMenu(restaurant, slotId) + "#dish-" + saved;
-  }
-
   @PostMapping("/staff/restaurant/meals/menu/{restaurant}/dishes/{dish}/variant")
   String variant(
       @PathVariable long restaurant,
@@ -370,7 +357,7 @@ public class MealController {
       @RequestParam(required = false) Long slotId,
       @ModelAttribute("currentActor") Actor actor) {
     catalog.saveVariant(restaurant, dish, portion, texture, enabled, actor);
-    return redirectMenu(restaurant, slotId) + "#dish-" + dish;
+    return MealDishController.editUrl(restaurant, dish, slotId) + "#dish-variants";
   }
 
   @PostMapping("/staff/restaurant/meals/menu/{restaurant}/slot")

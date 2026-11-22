@@ -36,8 +36,11 @@
     <input type="hidden" name="itemId" th:value="${diner?.id}">
     <input type="hidden" name="slotId" th:value="${slot?.id}">
     <div class="grid">
-      <section class="panel" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}">
+      <section class="panel meal-menu-card" th:each="card : ${cards}" th:with="dish=${card.dish}, dishPath=${menuPath + '/dishes/' + dish.id}">
         <h2 th:text="${dish.name}"></h2>
+        <span class="status meal-stock-badge" th:if="${card.stopped() || card.soldOut()}"
+              th:text="${card.stopped() ? '停止供应' : '已售罄'}"></span>
+        <p th:unless="${dish.description.empty}" th:text="${dish.description}"></p>
         <a class="meal-image-link" th:if="${dish.hasPhoto}" th:href="@{${dishPath + '/PHOTO'}}" target="_blank" rel="noopener"
            th:aria-label="|放大查看${dish.name}图片|">
           <img class="meal-photo" loading="lazy" th:src="@{${dishPath + '/PHOTO'}}" th:alt="${dish.name}">
@@ -58,11 +61,11 @@
         </details>
         <ul class="record-list">
           <li th:each="option : ${card.options}">
-            <strong th:text="|${option.portion} · ${option.texture}|"></strong>
-            <span class="status" th:text="${bookable ? option.availability().label : '不可供'}"></span>
-            <label th:if="${bookable && diner != null && option.availability().name() == 'AVAILABLE'}">
+            <strong th:text="|${option.portion} · ${option.texture} · ¥${option.price}|"></strong>
+            <span class="status" th:text="${card.stopped() ? '停止供应' : card.soldOut() ? '已售罄' : bookable ? option.availability().label : '不可供'}"></span>
+            <label th:if="${bookable && diner != null && !card.stopped() && !card.soldOut() && option.availability().name() == 'AVAILABLE'}">
               <span th:text="|${dish.name} ${option.portion} ${option.texture}的数量|"></span>
-              <input type="number" min="0" max="99" value="0" th:name="|${'qty_'}${option.id}|">
+              <input type="number" min="0" th:max="${card.stock != null && card.stock.remaining != null && card.stock.remaining < 99 ? card.stock.remaining : 99}" value="0" th:name="|${'qty_'}${option.id}|">
             </label>
           </li>
           <li th:if="${card.options.empty}">暂无规格。</li>
@@ -93,7 +96,7 @@
       </div>
       <div class="form-grid">
         <label>联系人<input name="contactName" maxlength="80" required th:value="${currentActor.displayName}"></label>
-        <label>联系方式<input name="contactPhone" maxlength="80" required th:value="${diner.contact}"></label>
+        <label>联系方式<input name="contactPhone" maxlength="80" required th:value="${profilePhone ?: diner.contact}"></label>
       </div>
       <button type="submit">核对预约</button>
     </section>

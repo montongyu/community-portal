@@ -24,7 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class MealCatalog {
   private static final String DISHES =
       """
-      SELECT d.id, d.name, d.price, d.ingredients, d.proof_note, d.elder_note, d.child_note,
+      SELECT d.id, d.name, d.description, d.price, d.ingredients, d.proof_note, d.elder_note, d.child_note,
         d.elder_recommended, d.child_recommended, d.enabled,
         EXISTS (SELECT 1 FROM meal_asset a WHERE a.dish_id = d.id AND a.purpose = 'PHOTO') AS has_photo,
         EXISTS (SELECT 1 FROM meal_asset a WHERE a.dish_id = d.id AND a.purpose = 'PROOF') AS has_proof
@@ -32,7 +32,7 @@ public class MealCatalog {
       """;
   private static final String OPTIONS =
       """
-      SELECT v.id, d.id AS dish_id, d.name AS dish_name, d.ingredients, d.price,
+      SELECT v.id, d.id AS dish_id, d.name AS dish_name, d.ingredients, COALESCE(v.price,d.price) AS price, v.price AS variant_price,
         v.portion, v.texture, v.enabled, d.enabled AS dish_enabled,
         COALESCE(s.status, 'UNAVAILABLE') AS supply
       FROM meal_dish d JOIN meal_variant v ON v.dish_id = d.id
@@ -67,6 +67,7 @@ public class MealCatalog {
   public record Dish(
       long id,
       String name,
+      String description,
       BigDecimal price,
       String ingredients,
       String proofNote,
@@ -84,6 +85,7 @@ public class MealCatalog {
       String dishName,
       String ingredients,
       BigDecimal price,
+      BigDecimal variantPrice,
       String portion,
       String texture,
       boolean enabled,
@@ -94,7 +96,20 @@ public class MealCatalog {
     }
   }
 
-  public record Card(Dish dish, List<Option> options) {}
+  public record Card(Dish dish, List<Option> options, MealInventory.Stock stock) {
+    public boolean stopped() {
+      return stock != null && stock.stopped();
+    }
+
+    public boolean soldOut() {
+      return !stopped()
+          && (stock != null && stock.soldOut()
+              || options.stream().anyMatch(o -> o.availability() == Supply.SOLD_OUT)
+                  && options.stream().noneMatch(o -> o.availability() == Supply.AVAILABLE));
+    }
+  }
+
+  public record InitialSupply(Long slotId, Integer total, String portion, String texture) {}
 
   public record Asset(UUID storageKey, String mediaType) {}
 
@@ -102,6 +117,7 @@ public class MealCatalog {
 
   public record DishForm(
       String name,
+      String description,
       BigDecimal price,
       String ingredients,
       String proofNote,
@@ -120,12 +136,19 @@ public class MealCatalog {
   private final MealAccess access;
   private final ImageStorage storage;
   private final ZoneId zone;
+  private final MealInventory inventory;
 
-  public MealCatalog(JdbcClient jdbc, MealAccess access, ImageStorage storage, ZoneId zone) {
+  public MealCatalog(
+      JdbcClient jdbc,
+      MealAccess access,
+      ImageStorage storage,
+      ZoneId zone,
+      MealInventory inventory) {
     this.jdbc = jdbc;
     this.access = access;
     this.storage = storage;
     this.zone = zone;
+    this.inventory = inventory;
   }
 
   List<Slot> slots(long restaurant) {
@@ -139,6 +162,15 @@ public class MealCatalog {
         .param("today", LocalDate.now(zone))
         .query(Slot.class)
         .list();
+  }
+
+  Slot selectedSlot(long restaurant, List<Slot> slots, Long slotId) {
+    return slotId == null
+        ? slots.stream()
+            .filter(this::bookable)
+            .findFirst()
+            .orElse(slots.isEmpty() ? null : slots.getFirst())
+        : slot(restaurant, slotId, false, false);
   }
 
   Slot slot(long restaurant, long id, boolean writeLock, boolean readLock) {
@@ -161,6 +193,10 @@ public class MealCatalog {
   }
 
   List<Card> cards(long restaurant, Slot slot, boolean staff) {
+    var stock =
+        slot == null
+            ? java.util.Map.<Long, MealInventory.Stock>of()
+            : inventory.forMenu(restaurant, slot.id());
     var options =
         jdbc
             .sql(OPTIONS + " ORDER BY v.id")
@@ -176,7 +212,7 @@ public class MealCatalog {
         .query(Dish.class)
         .list()
         .stream()
-        .map(d -> new Card(d, options.getOrDefault(d.id(), List.of())))
+        .map(d -> new Card(d, options.getOrDefault(d.id(), List.of()), stock.get(d.id())))
         .toList();
   }
 
@@ -197,21 +233,21 @@ public class MealCatalog {
       DishForm form,
       MultipartFile photo,
       MultipartFile snapshot,
+      InitialSupply initial,
       Actor actor) {
     staff(restaurant, actor);
     if (dish == null && (photo == null || photo.isEmpty())) {
       throw invalid("新增菜品必须上传菜品图片。");
     }
     String name = FormText.required(form.name(), "菜名", 120);
-    BigDecimal price = form.price();
-    if (price == null
-        || price.signum() < 0
-        || price.compareTo(new BigDecimal("99999999.99")) > 0
-        || price.stripTrailingZeros().scale() > 2) {
-      throw invalid("价格须为非负金额，最多两位小数。");
-    }
-    // Serialize menu writes for the same restaurant before checking names.
+    BigDecimal price = validatePrice(form.price());
     lockMenu(restaurant, true);
+    if (dish == null) {
+      if (initial.slotId() == null || initial.total() == null) {
+        throw invalid("新增菜品时请选择服务时段并填写总供应数量。");
+      }
+      slot(restaurant, initial.slotId(), false, true);
+    }
     if (jdbc.sql(
             """
         SELECT id FROM meal_dish WHERE restaurant_id = :restaurant AND name = :name
@@ -227,13 +263,13 @@ public class MealCatalog {
     String sql =
         dish == null
             ? """
-        INSERT INTO meal_dish (restaurant_id, name, price, ingredients, proof_note, elder_note,
+        INSERT INTO meal_dish (restaurant_id, name, description, price, ingredients, proof_note, elder_note,
           child_note, elder_recommended, child_recommended)
-        VALUES (:restaurant, :name, :price, :ingredients, :proof, :elder, :child, :recommendElder, :recommendChild)
+        VALUES (:restaurant, :name, :description, :price, :ingredients, :proof, :elder, :child, :recommendElder, :recommendChild)
         RETURNING id
         """
             : """
-        UPDATE meal_dish SET name = :name, price = :price, ingredients = :ingredients,
+        UPDATE meal_dish SET name = :name, description = :description, price = :price, ingredients = :ingredients,
           proof_note = :proof, elder_note = :elder, child_note = :child,
           elder_recommended = :recommendElder, child_recommended = :recommendChild
         WHERE id = :dish AND restaurant_id = :restaurant
@@ -243,6 +279,7 @@ public class MealCatalog {
         jdbc.sql(sql)
             .param("restaurant", restaurant)
             .param("name", name)
+            .param("description", FormText.optional(form.description(), "菜品介绍", 600))
             .param("price", price)
             .param("ingredients", FormText.required(form.ingredients(), "主要食材", 500))
             .param("proof", FormText.required(form.proofNote(), "食材证明说明", 500))
@@ -259,6 +296,11 @@ public class MealCatalog {
       storeAsset(saved, AssetPurpose.PHOTO, storage.save(photo));
     if (snapshot != null && !snapshot.isEmpty())
       storeAsset(saved, AssetPurpose.PROOF, storage.save(snapshot));
+    if (dish == null) {
+      long variant = insertVariant(saved, initial.portion(), initial.texture(), true);
+      inventory.save(restaurant, saved, initial.slotId(), initial.total(), false);
+      writeSupply(initial.slotId(), variant, Supply.AVAILABLE);
+    }
     return saved;
   }
 
@@ -268,21 +310,82 @@ public class MealCatalog {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
     requireDish(restaurant, dish);
-    if (jdbc.sql(
-                """
+    insertVariant(dish, portion, texture, enabled);
+  }
+
+  private long insertVariant(long dish, String portion, String texture, boolean enabled) {
+    return jdbc.sql(
+            """
         INSERT INTO meal_variant (dish_id, portion, texture, enabled)
         VALUES (:dish, :portion, :texture, :enabled)
-        ON CONFLICT (dish_id, portion, texture) DO UPDATE SET enabled = EXCLUDED.enabled
-          WHERE meal_variant.enabled = EXCLUDED.enabled
+        ON CONFLICT (dish_id, portion, texture) DO NOTHING RETURNING id
         """)
-            .param("dish", dish)
-            .param("portion", FormText.required(portion, "份量", 80))
-            .param("texture", FormText.required(texture, "软硬程度", 80))
-            .param("enabled", enabled)
-            .update()
-        == 0) {
-      throw MealCheckout.conflict("该规格已存在，请从规格管理确认启用或停用。");
+        .param("dish", dish)
+        .param("portion", FormText.required(portion, "规格", 80))
+        .param("texture", FormText.required(texture, "软硬程度", 80))
+        .param("enabled", enabled)
+        .query(Long.class)
+        .optional()
+        .orElseThrow(() -> MealCheckout.conflict("该规格已存在，请编辑现有规格。"));
+  }
+
+  @Transactional
+  public void editVariant(
+      long restaurant,
+      long dish,
+      long variant,
+      String portion,
+      String texture,
+      BigDecimal price,
+      Actor actor) {
+    staff(restaurant, actor);
+    lockMenu(restaurant, true);
+    if (option(restaurant, 0, variant, false).dishId() != dish) {
+      throw MealAccess.notFound("未找到该菜品的规格。");
     }
+    String size = FormText.required(portion, "规格", 80);
+    String consistency = FormText.required(texture, "口感", 80);
+    if (jdbc.sql(
+            """
+        SELECT EXISTS (SELECT 1 FROM meal_variant WHERE dish_id=:dish AND id<>:id
+          AND portion=:portion AND texture=:texture)
+        """)
+        .param("dish", dish)
+        .param("id", variant)
+        .param("portion", size)
+        .param("texture", consistency)
+        .query(Boolean.class)
+        .single()) {
+      throw invalid("该规格和口感组合已存在。");
+    }
+    jdbc.sql(
+            "UPDATE meal_variant SET portion=:portion, texture=:texture, price=:price WHERE id=:id")
+        .param("id", variant)
+        .param("portion", size)
+        .param("texture", consistency)
+        .param("price", price == null ? null : validatePrice(price), java.sql.Types.NUMERIC)
+        .update();
+  }
+
+  @Transactional
+  public void saveInventory(
+      long restaurant, long dish, long slot, Integer total, boolean stopped, Actor actor) {
+    staff(restaurant, actor);
+    lockMenu(restaurant, true);
+    requireDish(restaurant, dish);
+    slot(restaurant, slot, false, true);
+    if (total == null) inventory.setStopped(restaurant, dish, slot, stopped);
+    else inventory.save(restaurant, dish, slot, total, stopped);
+  }
+
+  private static BigDecimal validatePrice(BigDecimal price) {
+    if (price == null
+        || price.signum() < 0
+        || price.compareTo(new BigDecimal("99999999.99")) > 0
+        || price.stripTrailingZeros().scale() > 2) {
+      throw invalid("价格须为非负金额，最多两位小数。");
+    }
+    return price;
   }
 
   @Transactional

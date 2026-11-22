@@ -25,7 +25,6 @@ class AccountAvatars {
 
   @Transactional
   public void upload(Actor actor, MultipartFile image) {
-    actor.requireRole(Role.RESIDENT);
     var previous = lock(actor);
     var saved = images.saveAvatar(image);
     jdbc.sql(

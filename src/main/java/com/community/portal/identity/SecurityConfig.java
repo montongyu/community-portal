@@ -1,8 +1,14 @@
 package com.community.portal.identity;
 
 import jakarta.servlet.DispatcherType;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -10,11 +16,15 @@ import org.springframework.security.authentication.dao.DaoAuthenticationProvider
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 public class SecurityConfig {
@@ -58,6 +68,7 @@ public class SecurityConfig {
                     .access(role(identities, Role.CARER))
                     .anyRequest()
                     .authenticated())
+        .addFilterBefore(new CurrentCredentialFilter(identities), AuthorizationFilter.class)
         .authenticationManager(new ProviderManager(provider))
         .formLogin(
             login ->
@@ -68,6 +79,32 @@ public class SecurityConfig {
         .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
         .exceptionHandling(errors -> errors.accessDeniedPage("/access-denied"))
         .build();
+  }
+
+  private static final class CurrentCredentialFilter extends OncePerRequestFilter {
+    private final IdentityService identities;
+
+    CurrentCredentialFilter(IdentityService identities) {
+      this.identities = identities;
+    }
+
+    @Override
+    protected void doFilterInternal(
+        HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+        throws ServletException, IOException {
+      var auth = SecurityContextHolder.getContext().getAuthentication();
+      if (auth != null
+          && auth.isAuthenticated()
+          && !(auth instanceof AnonymousAuthenticationToken)
+          && !request.getServletPath().startsWith("/assets/")
+          && !request.getServletPath().equals("/health")
+          && !identities.validSession(auth)) {
+        new SecurityContextLogoutHandler().logout(request, response, auth);
+        response.sendRedirect(request.getContextPath() + "/login?reauth");
+        return;
+      }
+      chain.doFilter(request, response);
+    }
   }
 
   @Bean
