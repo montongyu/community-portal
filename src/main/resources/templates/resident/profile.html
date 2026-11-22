@@ -3,7 +3,7 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <section class="panel">
-    <h1>个人信息</h1>
+    <h1 th:text="${editing ? '编辑个人资料' : '个人信息'}">个人信息</h1>
     <div class="profile-avatar"><span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span></div>
     <p class="notice" role="status" th:if="${nameSaved}" th:text="${nameSaved}"></p>
     <dl class="details">
@@ -30,51 +30,53 @@
         <a class="button quiet" th:href="@{/account/profile}">取消</a>
       </div>
     </form>
+    <div class="profile-edit-options stack" th:if="${editing}">
+      <details id="profile-password" th:open="${passwordError != null}">
+        <summary>修改密码</summary>
+        <form class="stack" method="post" th:action="@{/account/profile/password}">
+          <label>当前密码<input type="password" name="currentPassword" autocomplete="current-password" required></label>
+          <label>新密码<input type="password" name="newPassword" autocomplete="new-password" minlength="8" required></label>
+          <label>确认新密码<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required></label>
+          <p class="notice error" role="alert" th:if="${passwordError}" th:text="${passwordError}"></p>
+          <button type="submit">修改密码</button>
+        </form>
+      </details>
+      <details id="profile-avatar-settings" class="avatar-settings" th:open="${avatarSaved != null || avatarError != null}">
+        <summary>更改头像</summary>
+        <p class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
+        <p class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
+        <form method="post" enctype="multipart/form-data"
+              th:action="@{/account/avatar/upload}" class="stack" data-avatar-upload>
+          <label>上传图片<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
+          <div class="action-row">
+            <span class="account-avatar upload-preview" hidden><img alt="所选头像预览"></span>
+            <button type="submit">保存上传头像</button>
+          </div>
+        </form>
+        <form method="post" th:action="@{/account/avatar}" class="stack" data-avatar-form>
+          <fieldset class="avatar-choices">
+            <legend class="sr-only">头像预览</legend>
+            <label th:each="choice : ${avatars}">
+              <input type="radio" name="avatarId" required th:value="${choice.id}" th:checked="${choice.id == currentActor.avatarId}">
+              <span class="avatar-choice">
+                <span th:replace="~{appearance :: avatar(${choice.id})}"></span>
+                <span th:text="${choice.label}"></span>
+              </span>
+            </label>
+          </fieldset>
+          <div class="action-row">
+            <button type="submit">保存头像</button>
+            <button class="quiet" type="button" data-reset-avatar>恢复姓名首字</button>
+          </div>
+        </form>
+      </details>
+    </div>
     <div class="action-row">
       <a class="button quiet" th:unless="${editing}" th:href="@{/account/profile(edit=true)}">编辑个人资料</a>
       <a class="button" th:if="${currentActor.role.name() == 'RESIDENT'}" th:href="@{/resident/households}">家庭档案与授权</a>
       <a class="button" th:if="${currentActor.role.name() == 'CARER'}" th:href="@{/staff/carer/qualification}">照护接单资格</a>
       <form method="post" th:action="@{/logout}"><button class="quiet" type="submit">退出登录</button></form>
     </div>
-  </section>
-  <section class="panel">
-    <h2>修改密码</h2>
-    <form class="stack" method="post" th:action="@{/account/profile/password}">
-      <label>当前密码<input type="password" name="currentPassword" autocomplete="current-password" required></label>
-      <label>新密码<input type="password" name="newPassword" autocomplete="new-password" minlength="8" required></label>
-      <label>确认新密码<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required></label>
-      <p class="notice error" role="alert" th:if="${passwordError}" th:text="${passwordError}"></p>
-      <button type="submit">修改密码</button>
-    </form>
-  </section>
-  <section class="panel avatar-settings">
-    <h2>更换头像</h2>
-    <p class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
-    <p class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
-    <form method="post" enctype="multipart/form-data"
-          th:action="@{/account/avatar/upload}" class="stack" data-avatar-upload>
-      <label>上传图片<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
-      <div class="action-row">
-        <span class="account-avatar upload-preview" hidden><img alt="所选头像预览"></span>
-        <button type="submit">保存上传头像</button>
-      </div>
-    </form>
-    <form method="post" th:action="@{/account/avatar}" class="stack" data-avatar-form>
-      <fieldset class="avatar-choices">
-        <legend class="sr-only">头像预览</legend>
-        <label th:each="choice : ${avatars}">
-          <input type="radio" name="avatarId" required th:value="${choice.id}" th:checked="${choice.id == currentActor.avatarId}">
-          <span class="avatar-choice">
-            <span th:replace="~{appearance :: avatar(${choice.id})}"></span>
-            <span th:text="${choice.label}"></span>
-          </span>
-        </label>
-      </fieldset>
-      <div class="action-row">
-        <button type="submit">保存头像</button>
-        <button class="quiet" type="button" data-reset-avatar>恢复姓名首字</button>
-      </div>
-    </form>
   </section>
 </main>
 </html>

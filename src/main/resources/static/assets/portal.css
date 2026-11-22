@@ -323,6 +323,9 @@ details[open] summary { margin-bottom: 12px; }
 .account-avatar { overflow: hidden; }
 .account-avatar :is(svg,img) { display: block; width: 100%; height: 100%; object-fit: cover; }
 .avatar-settings > form + form { margin-top: 20px; }
+.profile-edit-options { margin-block: 1rem; }
+.profile-edit-options summary { cursor: pointer; }
+.profile-edit-options details[open] > summary { margin-bottom: .75rem; }
 .profile-name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; white-space: normal; }
 .profile-name form { flex: 1 1 240px; min-width: 0; max-width: 400px; gap: 8px; }
 .profile-name .button { padding: 3px 9px; }

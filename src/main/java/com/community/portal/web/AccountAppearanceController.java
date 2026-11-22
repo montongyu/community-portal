@@ -3,7 +3,6 @@ package com.community.portal.web;
 import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.IdentityService;
-import com.community.portal.identity.Role;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.UUID;
@@ -40,6 +39,9 @@ class AccountAppearanceController {
 
   record Appearance(
       long accountId, String mode, Integer hue, String avatarId, String displayName) {}
+
+  private static final String EDIT_AVATAR =
+      "redirect:/account/profile?edit=true#profile-avatar-settings";
 
   private static final List<Avatar> AVATARS =
       List.of(
@@ -124,7 +126,7 @@ class AccountAppearanceController {
     } catch (ResponseStatusException failure) {
       response.setStatus(failure.getStatusCode().value());
       model.addAttribute("passwordError", failure.getReason());
-      return profile(false, false, actor, model);
+      return profile(false, true, actor, model);
     }
     new org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler()
         .logout(request, response, authentication);
@@ -176,9 +178,7 @@ class AccountAppearanceController {
     }
     avatars.choose(actor, avatarId);
     redirect.addFlashAttribute("avatarSaved", "头像已保存。");
-    return actor.role() == Role.RESIDENT
-        ? "redirect:/resident/profile"
-        : "redirect:/account/profile";
+    return EDIT_AVATAR;
   }
 
   @PostMapping("/account/avatar/upload")
@@ -193,7 +193,7 @@ class AccountAppearanceController {
     } catch (ResponseStatusException failure) {
       redirect.addFlashAttribute("avatarError", failure.getReason());
     }
-    return "redirect:/account/profile";
+    return EDIT_AVATAR;
   }
 
   @GetMapping("/account/avatars/{accountId}/{key}")
