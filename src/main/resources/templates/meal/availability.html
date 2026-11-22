@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('设置供应时段', ~{::main})}">
 <main>
-  <p><a class="button quiet back-link" th:href="@{${menuPath + '#dish-' + card.dish.id}}">返回菜品卡片</a></p>
+  <p><a class="button quiet back-link" th:href="@{${menuPath + '#dish-' + card.dish.id}}">返回菜单维护</a></p>
   <h1 th:text="|设置供应时段 · ${card.dish.name}|"></h1>
   <p class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
-  <p th:if="${option == null}">请先返回菜品卡片新增规格。</p>
+  <p th:if="${option == null}">请先在「菜品管理」中添加规格。</p>
   <section th:if="${option != null}" class="panel stack">
     <form method="get" th:action="@{${path}}" class="stack">
       <input type="hidden" name="slotId" th:value="${slotId}">

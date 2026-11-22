@@ -5,7 +5,6 @@
   <h1 th:text="|菜单与供餐 · ${restaurant.name}|"></h1>
   <nav th:replace="~{meal/manage-tabs :: tabs(${menuPath}, ${slot?.id}, false)}"></nav>
   <p class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
-  <p class="secondary">食材证明审核人、更新周期和适用人群说明依据待定。</p>
   <section id="meal-slots" class="panel">
     <h2>服务日期与时段</h2>
     <form method="get" class="stack" th:action="@{${menuPath}}" th:unless="${slots.empty}">
@@ -39,10 +38,7 @@
            th:id="|dish-${dish.id}|">
     <h2 th:text="${dish.name}"></h2>
     <p th:unless="${dish.enabled}" class="status">已下架</p>
-    <div class="action-row">
-      <a class="button" th:href="@{${dishPath + '/availability'}(slotId=${slot?.id})}">设置供应时段</a>
-      <a class="button quiet" th:href="@{${dishPath + '/edit'}(slotId=${slot?.id})}">编辑菜品与库存</a>
-    </div>
+    <a class="button" th:href="@{${dishPath + '/availability'}(slotId=${slot?.id})}">批量设置供应时段</a>
     <p th:if="${card.stopped() || card.soldOut()}" class="status"
        th:text="${card.stopped() ? '停止供应' : '已售罄'}"></p>
     <h3>所选时段的供应状态</h3>
@@ -51,7 +47,6 @@
       <li th:each="option : ${card.options}" th:id="|variant-${option.id}|">
         <strong th:text="|${option.portion} · ${option.texture}|"></strong>
         <span class="status" th:if="${!option.enabled}">规格已停用</span>
-        <a class="button quiet" th:href="@{${menuPath + '/manage/VARIANT/' + option.id}(slotId=${slot?.id})}">管理此规格</a>
         <form method="post" class="stack" th:if="${slot != null}" th:action="@{${menuPath + '/supply'}}">
           <input type="hidden" name="slotId" th:value="${slot.id}">
           <input type="hidden" name="variantId" th:value="${option.id}">
@@ -63,7 +58,7 @@
           <button class="quiet" type="submit">保存供应状态</button>
         </form>
       </li>
-      <li th:if="${card.options.empty}">暂无规格，请先添加。</li>
+      <li th:if="${card.options.empty}">暂无规格，请先在「菜品管理」中添加。</li>
     </ul>
   </section>
 </main>

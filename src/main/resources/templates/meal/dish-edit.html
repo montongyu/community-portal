@@ -88,7 +88,6 @@
                 th:text="${card.stopped() ? '恢复供应' : '停止供应'}"></button>
       </form>
     </th:block>
-    <a class="button quiet" th:href="@{${dishPath + '/availability'}(slotId=${slot?.id})}">设置各规格供应时段</a>
   </section>
   <section id="dish-variants" class="panel stack" th:if="${dish != null}">
     <h2>规格和口感</h2>
