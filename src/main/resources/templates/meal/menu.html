@@ -24,10 +24,12 @@
                     th:text="${entry.name}"></option>
           </select>
         </label>
-        <label th:unless="${slots.empty}">供餐时段
+        <label class="meal-menu-slot" th:unless="${slots.empty}">供餐时段
           <select name="slotId">
             <option th:each="entry : ${slots}" th:value="${entry.id}" th:selected="${slot?.id == entry.id}"
-                    th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime} · ${activeSlots.contains(entry) ? '供餐中' : futureSlots.contains(entry) ? '可预约' : '不可预约'}|"></option>
+                    th:with="status=${activeSlots.contains(entry) ? '供餐中' : futureSlots.contains(entry) ? '可预约' : '不可预约'}"
+                    th:attr="data-choice-display=|${#temporals.format(entry.serviceDate, 'MM-dd')} ${#temporals.format(entry.startTime, 'HH:mm')}–${#temporals.format(entry.endTime, 'HH:mm')} · ${status}|"
+                    th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime} · ${status}|"></option>
           </select>
         </label>
         <noscript><button type="submit" class="quiet">更新菜单</button></noscript>

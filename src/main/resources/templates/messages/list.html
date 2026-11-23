@@ -4,17 +4,19 @@
   <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <h1>站内消息</h1>
   <section class="panel">
-    <nav class="square-tabs" aria-label="消息状态">
-      <a th:each="option : ${filters}" class="button quiet" th:href="@{${listContext.withMessageFilter(option.name())}}"
-         th:aria-current="${option == filter ? 'page' : null}" th:text="${option.label}"></a>
-    </nav>
+    <div class="message-list-toolbar">
+      <nav class="square-tabs" aria-label="消息状态">
+        <a th:each="option : ${filters}" class="button quiet" th:href="@{${listContext.withMessageFilter(option.name())}}"
+           th:aria-current="${option == filter ? 'page' : null}" th:text="${option.label}"></a>
+      </nav>
+      <form class="message-list-read-all" method="post" th:action="@{/messages/read-all}">
+        <input type="hidden" name="filter" th:value="${filter.name()}">
+        <button class="quiet" type="submit">全部标记已读</button>
+      </form>
+    </div>
     <form method="get" class="business-filter" th:action="@{${listContext.root}}">
       <input type="hidden" name="filter" th:value="${filter.name()}">
       <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{/messages(filter=${filter.name()})})}"></th:block>
-    </form>
-    <form method="post" th:action="@{/messages/read-all}">
-      <input type="hidden" name="filter" th:value="${filter.name()}">
-      <button class="quiet" type="submit">全部标记已读</button>
     </form>
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${messages.empty}">

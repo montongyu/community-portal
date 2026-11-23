@@ -52,10 +52,11 @@
       const selected = isSelect ? field.selectedOptions[0] : null;
       const display = isSelect ? (selected?.textContent.trim() || "请选择") :
         (field.value.replace("T", " ") || {date:"选择日期", month:"选择月份", time:"选择时间", "datetime-local":"选择日期和时间"}[field.type]);
-      const fullLabel = selected?.getAttribute("aria-label");
-      triggerLabel.textContent = display;
-      trigger.setAttribute("aria-label", label + "：" + (fullLabel || display));
-      trigger.title = fullLabel && fullLabel !== display ? fullLabel : "";
+      const fullLabel = selected?.getAttribute("aria-label") || display;
+      const compactLabel = selected?.dataset.choiceDisplay || display;
+      triggerLabel.textContent = compactLabel;
+      trigger.setAttribute("aria-label", label + "：" + fullLabel);
+      trigger.title = fullLabel === compactLabel ? "" : fullLabel;
       trigger.disabled = field.matches(":disabled");
       trigger.setAttribute("aria-invalid", String(!feedback.hidden && !field.validity.valid));
     }
