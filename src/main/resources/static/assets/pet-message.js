@@ -26,6 +26,7 @@
       button.disabled = false;
       if (focused) button.focus({preventScroll: true});
       next.classList.add("event-updated");
+      window.portalFeedback.show("消息已发送。");
     } catch {
       error.textContent = "暂时无法确认发送结果，请刷新任务查看；输入内容已保留。";
       error.hidden = false;

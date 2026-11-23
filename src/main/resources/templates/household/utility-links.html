@@ -5,7 +5,7 @@
   <th:block><nav th:replace="~{household/utility-tabs :: tabs('accounts')}"></nav></th:block>
   <p><a th:href="@{/admin}">社区管理后台</a></p>
   <h1>水电户号关联</h1>
-  <p class="notice" th:if="${param.linked}">户号已关联。家属仍需单独获得权限。</p>
+  <p class="notice" data-operation-result="success" data-result-param="linked" th:if="${param.linked}">户号已关联。家属仍需单独获得权限。</p>
   <p class="notice" th:if="${households.empty}">本社区暂无家庭档案。</p>
   <section class="panel" th:unless="${households.empty}">
     <form class="stack" method="post" th:action="@{/admin/utility-links}">

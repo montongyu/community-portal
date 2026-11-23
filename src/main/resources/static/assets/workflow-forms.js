@@ -1,10 +1,7 @@
 (() => {
   const main = document.querySelector("main[data-workflow-actions]");
   if (!main) return;
-  const key = "portal-workflow-feedback";
-  const account = document.documentElement.dataset.appearanceAccount;
   const path = location.pathname + location.search;
-  const summary = main.querySelector(".workflow-progress");
   const formControls = form => [...form.querySelectorAll("button, input[type=hidden], select")]
     .map(control => [control.name, control instanceof HTMLSelectElement ? "" : control.value, control.disabled,
       control instanceof HTMLSelectElement ? [...control.options].map(option => [option.value,option.disabled]) : null]);
@@ -57,30 +54,13 @@
   }
 
   function carry(url, text, error) {
-    try {
-      sessionStorage.setItem(key, JSON.stringify({
-        account, path: url.pathname + url.search, text, error
-      }));
-    } catch {
-      // The underlying submission and navigation still work without storage.
-    }
+    window.portalFeedback.remember(url.href, text, error);
     if (url.pathname + url.search === path) {
       history.replaceState(null, "", url.href);
       location.reload();
     } else {
       location.assign(url.href);
     }
-  }
-
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(key) || "null");
-    sessionStorage.removeItem(key);
-    if (saved && saved.account === account && saved.path === path) {
-      feedback(summary || main, saved.text, saved.error);
-      summary?.scrollIntoView({block: "nearest"});
-    }
-  } catch {
-    // No stored feedback is needed for a fresh visit.
   }
 
   main.addEventListener("submit", async event => {
@@ -94,7 +74,7 @@
     main.dataset.workflowBusy = "true";
     form.setAttribute("aria-busy", "true");
     event.submitter?.setAttribute("aria-disabled", "true");
-    feedback(form, "正在提交…", false);
+    form.querySelector("[data-workflow-feedback]")?.remove();
     try {
       const result = await fetch(form.action, {method: "POST", body, headers: {"X-Workflow-Form": "1"}});
       const href = result.headers.get("X-Workflow-Location") || (result.redirected && result.url);
@@ -121,9 +101,14 @@
           return;
         }
       }
-      feedback(form, message, true, problem?.dataset.workflowField);
+      const field = problem?.dataset.workflowField || [...form.querySelectorAll("label")]
+        .map(label => label.control ? [label.firstChild?.textContent?.trim(), label.control.name] : [])
+        .find(([name]) => name && (message.startsWith("请填写" + name) || message.startsWith(name + "内容无效")))?.[1];
+      if (field) feedback(form, message, true, field);
+      else window.portalFeedback.show(message, true);
     } catch {
-      feedback(form, "暂时无法确认操作结果，请先刷新详情查看最新进度。", true);
+      const message = "暂时无法确认操作结果，请先刷新详情查看最新进度。";
+      window.portalFeedback.show(message, true);
     } finally {
       delete main.dataset.workflowBusy;
       form.removeAttribute("aria-busy");

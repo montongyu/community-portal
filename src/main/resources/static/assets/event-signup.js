@@ -33,6 +33,9 @@
         }
       }
       updated.classList.add("event-updated");
+      if (response.ok) {
+        window.portalFeedback.show(body.get("join") === "true" ? "活动报名已提交。" : "已取消活动报名。");
+      }
     } catch {
       let error = panel.querySelector('[role="alert"]');
       if (!error) {

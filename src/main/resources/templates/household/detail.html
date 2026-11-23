@@ -58,7 +58,7 @@
 
   <section class="panel">
     <h2>家庭成员</h2>
-    <p class="notice" role="status" th:if="${membershipNotice}" th:text="${membershipNotice}"></p>
+    <p data-operation-result="success" class="notice" role="status" th:if="${membershipNotice}" th:text="${membershipNotice}"></p>
     <ul class="record-list">
       <li th:text="|${home.ownerName} · 家庭负责人|"></li>
       <li th:each="link : ${links}">

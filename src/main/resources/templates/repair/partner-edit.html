@@ -4,7 +4,7 @@
 <main data-workflow-actions>
   <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回合作人员</a></p>
   <h1 th:text="|维护 ${partner.displayName}|"></h1>
-  <p class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
   <p><a class="button quiet" th:href="@{/admin/repair-partners/{id}/quality(id=${partner.id})}">服务信誉与未完工单</a></p>
   <section class="panel">
     <h2>在办工单与暂停影响</h2>

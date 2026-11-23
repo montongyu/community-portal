@@ -43,7 +43,8 @@ public final class BusinessList {
       String state,
       List<Option> states,
       String todo,
-      String defaultOrder) {}
+      String defaultOrder,
+      String searchHint) {}
 
   public record Page<T>(
       List<T> entries,

@@ -9,6 +9,7 @@ import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.web.BusinessList;
 import jakarta.servlet.http.HttpSession;
+import java.math.BigDecimal;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -58,11 +60,27 @@ public class MealController {
     this.profiles = profiles;
   }
 
-  @GetMapping({"/resident/meals", "/staff/restaurant/meals"})
+  @GetMapping("/staff/restaurant/meals")
   String restaurants(@ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("restaurants", access.restaurants(actor));
     model.addAttribute("mealBase", base(actor));
     return "meal/restaurants";
+  }
+
+  @GetMapping("/resident/meals")
+  String residentMenu(
+      @RequestParam(required = false) Long restaurantId,
+      @RequestParam(required = false) Long slotId,
+      @RequestParam(required = false) Long itemId,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    actor.requireRole(Role.RESIDENT);
+    var restaurants = access.restaurants(actor);
+    if (restaurantId == null && restaurants.isEmpty()) {
+      return "meal/menu";
+    }
+    long selected = restaurantId == null ? restaurants.getFirst().id() : restaurantId;
+    return menu(selected, slotId, itemId, actor, model);
   }
 
   @GetMapping({"/resident/meals/menu/{id}", "/staff/restaurant/meals/menu/{id}"})
@@ -74,7 +92,11 @@ public class MealController {
       Model model) {
     var restaurant = access.restaurant(id, actor);
     List<MealCatalog.Slot> slots = catalog.slots(id);
-    var slot = catalog.selectedSlot(id, slots, slotId);
+    var active = slots.stream().filter(catalog::serving).toList();
+    var slot =
+        actor.role() == Role.RESIDENT && slotId == null && !active.isEmpty()
+            ? active.getFirst()
+            : catalog.selectedSlot(id, slots, slotId);
     model.addAttribute("restaurant", restaurant);
     model.addAttribute("slots", slots);
     model.addAttribute("slot", slot);
@@ -82,7 +104,11 @@ public class MealController {
     if (actor.role() == Role.RESTAURANT) {
       return "meal/manage";
     }
-    model.addAttribute("bookable", restaurant.enabled() && catalog.bookable(slot));
+    model.addAttribute("restaurants", access.restaurants(actor));
+    model.addAttribute("activeSlots", active);
+    model.addAttribute("futureSlots", slots.stream().filter(catalog::bookable).toList());
+    model.addAttribute(
+        "bookable", restaurant.enabled() && (catalog.serving(slot) || catalog.bookable(slot)));
     model.addAttribute("cards", catalog.cards(id, slot, false));
     var diners = access.bookingDiners(actor);
     Long selected =
@@ -93,9 +119,104 @@ public class MealController {
         selected == null
             ? null
             : access.requireDiner(selected, Action.CREATE_SERVICE, actor, false));
-    model.addAttribute("modes", MealMode.values());
     model.addAttribute("profilePhone", profiles.profile(actor).phone());
     return "meal/menu";
+  }
+
+  record BookingOption(long id, String label, BigDecimal price, boolean available) {}
+
+  record BookingOptions(List<BookingOption> options, int maximum, String unavailable) {}
+
+  @GetMapping("/resident/meals/menu/{id}/booking-options")
+  @ResponseBody
+  BookingOptions bookingOptions(
+      @PathVariable long id,
+      @RequestParam long slotId,
+      @RequestParam long dishId,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    access.available(id, actor);
+    var slot = catalog.slot(id, slotId, false, false);
+    var card =
+        catalog.cards(id, slot, false).stream()
+            .filter(entry -> entry.dish().id() == dishId)
+            .findFirst()
+            .orElseThrow(() -> MealAccess.notFound("找不到该餐厅的菜品。"));
+    String unavailable =
+        !catalog.bookable(slot) && !catalog.serving(slot)
+            ? "所选时段已不可订。"
+            : card.stopped() ? "所选时段已停止供应。" : card.soldOut() ? "所选时段已售罄。" : null;
+    int maximum =
+        card.stock() == null || card.stock().remaining() == null
+            ? 99
+            : (int) Math.clamp(card.stock().remaining(), 0L, 99L);
+    return new BookingOptions(
+        card.options().stream()
+            .map(
+                option ->
+                    new BookingOption(
+                        option.id(),
+                        option.portion() + " · " + option.texture(),
+                        option.price(),
+                        option.availability() == MealCatalog.Supply.AVAILABLE))
+            .toList(),
+        maximum,
+        unavailable);
+  }
+
+  record BookingQuote(
+      UUID token,
+      MealCheckout.Line line,
+      String diner,
+      String time,
+      String address,
+      String contact,
+      String phone,
+      String preferences,
+      String restrictions) {}
+
+  @PostMapping("/resident/meals/menu/{id}/booking-review")
+  @ResponseBody
+  BookingQuote bookingReview(
+      @PathVariable long id,
+      MealCheckout.Form form,
+      @RequestParam long variantId,
+      @RequestParam int quantity,
+      @ModelAttribute("currentActor") Actor actor,
+      HttpSession session) {
+    if (form.bookingKind() == null) throw MealCatalog.invalid("请选择预约方式和时间。");
+    var review =
+        checkout.review(id, new MealCheckout.Request(form, Map.of(variantId, quantity)), actor);
+    reviews(session).put(review);
+    var preview = review.preview();
+    var slot = preview.slot();
+    return new BookingQuote(
+        review.token(),
+        preview.lines().getFirst(),
+        preview.dinerName(),
+        slot.serviceDate() + " " + slot.startTime() + "–" + slot.endTime(),
+        preview.deliveryAddress() == null
+            ? preview.restaurant().address()
+            : preview.deliveryAddress(),
+        preview.contactName(),
+        preview.contactPhone(),
+        preview.preferences(),
+        preview.restrictions());
+  }
+
+  record BookingResult(long id, String orderPath) {}
+
+  @PostMapping("/resident/meals/booking-reserve")
+  @ResponseBody
+  BookingResult bookingReserve(
+      @RequestParam UUID token, @ModelAttribute("currentActor") Actor actor, HttpSession session) {
+    var review = reviews(session).get(token);
+    if (review == null || review.preview().bookingKind() == null) {
+      throw MealCheckout.conflict("核对已失效，请重新核对预约信息。");
+    }
+    long id = checkout.reserve(review, actor);
+    String path = "/resident/meals/orders";
+    return new BookingResult(id, orders.visible(id, actor) ? path + "/" + id : path);
   }
 
   @PostMapping("/resident/meals/menu/{id}/review")

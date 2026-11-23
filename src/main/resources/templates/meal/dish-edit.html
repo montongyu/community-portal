@@ -5,7 +5,7 @@
   <p><a class="button quiet back-link" th:href="@{${menuPath + '/dishes'}(slotId=${slot?.id})}">返回菜品管理</a></p>
   <h1 th:text="${dish == null ? '新增菜品' : '编辑菜品 · ' + dish.name}"></h1>
   <p class="secondary" th:text="${restaurant.name}"></p>
-  <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
   <section class="panel stack">
     <p th:if="${dish == null && slots.empty}">新增菜品前请在<a th:href="@{${menuPath}}">菜单维护</a>设置服务时段。</p>
     <div class="action-row" th:if="${dish != null}">

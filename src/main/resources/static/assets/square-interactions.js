@@ -182,6 +182,7 @@
       const result = await response.json();
       if (form.hasAttribute("data-square-reply")) {
         await window.portalSquareThread.insert(result.id, form);
+        window.portalFeedback.show("回复已发布。");
         return;
       }
       submitter.setAttribute("aria-pressed", String(result.liked));

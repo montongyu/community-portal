@@ -27,7 +27,18 @@ public class MealCheckout {
       MealMode mode,
       String contactName,
       String contactPhone,
-      String deliveryAddress) {}
+      String deliveryAddress,
+      MealBooking bookingKind) {
+    public Form(
+        long itemId,
+        long slotId,
+        MealMode mode,
+        String contactName,
+        String contactPhone,
+        String deliveryAddress) {
+      this(itemId, slotId, mode, contactName, contactPhone, deliveryAddress, null);
+    }
+  }
 
   public record Request(Form form, Map<Long, Integer> quantities) {
     public Request {
@@ -60,6 +71,7 @@ public class MealCheckout {
       String deliveryAddress,
       String contactName,
       String contactPhone,
+      MealBooking bookingKind,
       List<Line> lines) {
     public BigDecimal total() {
       return lines.stream().map(Line::total).reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -320,10 +332,10 @@ public class MealCheckout {
                 """
         INSERT INTO meal_order (community_id, restaurant_id, slot_id, household_id, diner_id,
           created_by, request_key, mode, status, restaurant_name, restaurant_address, service_date,
-          start_time, end_time, diner_name, preferences, restrictions, delivery_address, contact_name, contact_phone)
+          start_time, end_time, diner_name, preferences, restrictions, delivery_address, contact_name, contact_phone, booking_kind)
         VALUES (:community, :restaurant, :slot, :household, :diner, :creator, :request, :mode,
           'RESERVED', :restaurantName, :restaurantAddress, :day, :start, :end, :dinerName,
-          :preferences, :restrictions, :address, :contact, :phone)
+          :preferences, :restrictions, :address, :contact, :phone, :bookingKind)
         ON CONFLICT (created_by, request_key) DO NOTHING RETURNING id
         """)
             .param("community", actor.communityId())
@@ -345,6 +357,10 @@ public class MealCheckout {
             .param("address", current.deliveryAddress(), Types.VARCHAR)
             .param("contact", current.contactName())
             .param("phone", current.contactPhone())
+            .param(
+                "bookingKind",
+                current.bookingKind() == null ? null : current.bookingKind().name(),
+                Types.VARCHAR)
             .query(Long.class)
             .optional();
     if (saved.isEmpty()) {
@@ -420,7 +436,14 @@ public class MealCheckout {
     }
     var restaurant = access.available(restaurantId, actor);
     var slot = catalog.slot(restaurantId, form.slotId(), false, lock);
-    if (!catalog.bookable(slot)) {
+    if (form.bookingKind() != null && form.bookingKind().mode != form.mode()) {
+      throw MealCatalog.invalid("所选预约时间类型与取餐方式不符。");
+    }
+    if (form.bookingKind() != null && form.bookingKind().immediate) {
+      if (!catalog.serving(slot)) {
+        throw conflict("所选时段当前未在供餐，不能立即预订，请选择有效时段。");
+      }
+    } else if (!catalog.bookable(slot)) {
       throw conflict("所选日期的时段未开放或已开始，请选择其他时段。");
     }
     if (form.mode() == null) {
@@ -474,6 +497,7 @@ public class MealCheckout {
         address,
         contact,
         phone,
+        form.bookingKind(),
         List.copyOf(lines));
   }
 

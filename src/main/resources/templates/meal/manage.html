@@ -5,7 +5,7 @@
   <h1 th:text="|菜单与供餐 · ${restaurant.name}|"></h1>
   <p class="notice" th:unless="${restaurant.enabled}">餐厅已停用，现有订单仍可从订单列表办理。</p>
   <nav th:replace="~{meal/manage-tabs :: tabs(${menuPath}, ${slot?.id}, false)}"></nav>
-  <p class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
   <section id="meal-slots" class="panel">
     <h2>服务日期与时段</h2>
     <form method="get" class="stack" th:action="@{${menuPath}}" th:unless="${slots.empty}">

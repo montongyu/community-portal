@@ -4,7 +4,7 @@
   <th:block><nav th:replace="~{household/utility-tabs :: tabs('reminders')}"></nav></th:block>
   <p><a class="button quiet back-link" th:href="@{/admin/utility-reminders}">返回人工提醒</a></p>
   <h1 th:text="|人工提醒 #${entry.id} · ${entry.category.label}|"></h1>
-  <p class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
   <section class="panel">
     <dl th:replace="~{manual-reminder/facts :: facts(${entry})}"></dl>
     <p class="secondary" th:text="|${entry.creator} 登记于 ${#temporals.format(entry.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>

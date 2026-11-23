@@ -1,16 +1,28 @@
 <th:block xmlns:th="http://www.thymeleaf.org">
-  <th:block th:fragment="fields(page)">
-    <div class="form-grid business-list-fields">
-      <label th:if="${page.fields.text != null}">关键词<input name="q" maxlength="100" th:value="${page.request.q}"></label>
+  <th:block th:fragment="fields(page, clearUrl)">
+    <div class="business-search" th:if="${page.fields.text != null}">
+      <span th:replace="~{portal-nav :: icon('search')}"></span>
+      <label class="sr-only" for="business-search">关键词</label>
+      <input id="business-search" type="search" name="q" maxlength="100" th:value="${page.request.q}"
+             th:placeholder="${page.fields.searchHint}">
+      <button class="quiet" type="button" data-clear-query hidden>清空</button>
+      <button type="submit">搜索</button>
+    </div>
+    <div class="business-filter-aux">
+      <fieldset class="business-date-range" th:if="${page.fields.date != null}">
+        <legend th:text="${page.fields.dateLabel}"></legend>
+        <label><span class="sr-only" th:text="|${page.fields.dateLabel}从|"></span>
+          <input type="date" name="from" th:value="${page.request.from}"></label>
+        <span aria-hidden="true">–</span>
+        <label><span class="sr-only" th:text="|${page.fields.dateLabel}到|"></span>
+          <input type="date" name="to" th:value="${page.request.to}"></label>
+        <p class="field-error" role="alert" data-date-error hidden></p>
+      </fieldset>
       <label th:if="${page.fields.state != null}">状态<select name="state">
         <option value="">全部状态</option>
         <option th:each="state : ${page.fields.states}" th:value="${state.value}"
                 th:selected="${page.request.state == state.value}" th:text="${state.label}"></option>
       </select></label>
-      <label th:if="${page.fields.date != null}"><span th:text="|${page.fields.dateLabel}从|"></span>
-        <input type="date" name="from" th:value="${page.request.from}"></label>
-      <label th:if="${page.fields.date != null}"><span th:text="|${page.fields.dateLabel}到|"></span>
-        <input type="date" name="to" th:value="${page.request.to}"></label>
       <label>排序<select name="sort">
         <option value="DEFAULT" th:selected="${page.request.sort.name() == 'DEFAULT'}">默认顺序</option>
         <option value="NEWEST" th:selected="${page.request.sort.name() == 'NEWEST'}" th:text="${page.fields.date == null ? '编号从大到小' : '日期从新到旧'}"></option>
@@ -24,12 +36,12 @@
         <option value="50" th:selected="${page.size == 50}">50</option>
         <option value="100" th:selected="${page.size == 100}">100</option>
       </select></label>
+      <a class="button quiet" th:href="${clearUrl}">清除筛选</a>
+      <button th:if="${page.fields.text == null}" type="submit">应用筛选</button>
     </div>
   </th:block>
-  <form th:fragment="filter(page)" method="get" class="panel stack" th:action="@{${listContext.root}}">
-    <th:block th:replace="~{shared/business-list :: fields(${page})}"></th:block>
-    <div class="action-row"><button type="submit">筛选</button>
-      <a class="button quiet" th:href="@{${listContext.root}}">清除筛选</a></div>
+  <form th:fragment="filter(page)" method="get" class="panel business-filter" th:action="@{${listContext.root}}">
+    <th:block th:replace="~{shared/business-list :: fields(${page}, @{${listContext.root}})}"></th:block>
   </form>
   <div th:fragment="results(page)" class="business-list-results">
     <p class="secondary">
@@ -38,7 +50,7 @@
     </p>
     <div th:if="${page.matches == 0}" class="empty-state">
       <span th:text="${page.total == 0 ? '暂无可查看的记录。' : '没有符合当前筛选条件的记录。'}"></span>
-      <a th:if="${page.total > 0}" th:href="@{${listContext.root}}">查看全部</a>
+      <a th:if="${page.total > 0}" th:href="@{${listContext.reset()}}">查看全部</a>
     </div>
   </div>
   <nav th:fragment="pages(page)" th:if="${page.lastPage > 1}" class="action-row business-list-pagination" aria-label="分页">

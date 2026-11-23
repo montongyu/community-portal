@@ -146,7 +146,8 @@ public class RepairService implements CalendarSource {
                 .map(s -> new BusinessList.Option(s.name(), s.label))
                 .toList(),
             "status<>'COMPLETED' AND merged_into IS NULL",
-            "id DESC"),
+            "id DESC",
+            "搜索工单编号或报修地点"),
         request,
         Summary.class);
   }

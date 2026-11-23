@@ -6,8 +6,8 @@
   <h1>水电人工提醒</h1>
   <section class="panel">
     <p><a class="button" th:href="@{/admin/utility-reminders/new}">登记人工提醒</a></p>
-    <form method="get" th:action="@{/admin/utility-reminders}" class="stack">
-      <div class="form-grid">
+    <form method="get" th:action="@{/admin/utility-reminders}" class="business-filter">
+      <div class="business-filter-aux">
         <label>户号<select name="accountId"><option value="">全部</option>
           <option th:each="account : ${accounts}" th:value="${account.id}" th:selected="${account.id == accountId}"
                   th:text="|${account.kind.label} · ${account.accountNumber}|"></option></select></label>
@@ -15,8 +15,9 @@
           <option th:each="entry : ${categories}" th:value="${entry}" th:selected="${entry == category}" th:text="${entry.label}"></option></select></label>
         <label>处理状态<select name="status"><option value="">全部</option>
           <option th:each="entry : ${statuses}" th:value="${entry}" th:selected="${entry == status}" th:text="${entry.label}"></option></select></label>
+        <a class="button quiet" th:href="@{/admin/utility-reminders}">清除筛选</a>
+        <noscript><button class="quiet" type="submit">应用筛选</button></noscript>
       </div>
-      <button class="quiet" type="submit">筛选</button>
     </form>
     <p class="empty-state" th:if="${reminders.empty}">暂无符合条件的人工提醒。</p>
     <ul class="record-list" th:unless="${reminders.empty}">

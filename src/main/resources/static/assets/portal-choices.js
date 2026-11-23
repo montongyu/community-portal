@@ -22,7 +22,7 @@
   }
 
   function pick(field) {
-    if (field.classList.contains("portal-native-choice") || field.readOnly) return;
+    if (field.hasAttribute("data-native-choice") || field.classList.contains("portal-native-choice") || field.readOnly) return;
     const label = fieldLabel(field);
     const isSelect = field instanceof HTMLSelectElement;
     const panel = document.createElement("div");

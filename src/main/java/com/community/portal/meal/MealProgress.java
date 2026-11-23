@@ -19,6 +19,7 @@ final class MealProgress {
         stage(
             order.status(),
             order.mode(),
+            order.bookingKind(),
             order.courierAccountId() == null,
             role,
             null,
@@ -58,6 +59,7 @@ final class MealProgress {
     return stage(
             order.status(),
             order.mode(),
+            order.bookingKind(),
             unassigned,
             role,
             detail.next(),
@@ -70,6 +72,7 @@ final class MealProgress {
   static WorkflowProgress stage(
       MealStatus status,
       MealMode mode,
+      MealBooking bookingKind,
       boolean unassigned,
       Role role,
       MealStatus next,
@@ -144,7 +147,11 @@ final class MealProgress {
               new Step("就餐人或有确认权限的家庭成员", "核对送达结果并确认收餐。", link(canAdvance, "前往确认收餐", anchor)),
               canAdvance ? null : "配送员已登记送达，正在等待有确认权限的居民。",
               changedAt);
-      case ARRIVED, DINED -> WorkflowProgress.ended("订单已完成", "到店就餐流程已结束，可查阅订单历史。", changedAt);
+      case ARRIVED, DINED ->
+          WorkflowProgress.ended(
+              "订单已完成",
+              bookingKind == null ? "到店就餐流程已结束，可查阅订单历史。" : "到店取餐流程已结束，可查阅订单历史。",
+              changedAt);
       case CONFIRMED -> WorkflowProgress.ended("订单已完成", "居民已确认收餐，可查阅订单历史。", changedAt);
       case CANCELLED -> WorkflowProgress.ended("订单已取消", "预约已结束，可查阅订单历史。", changedAt);
     };

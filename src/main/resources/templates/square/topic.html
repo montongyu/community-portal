@@ -6,7 +6,7 @@
     <a class="button quiet back-link" data-square-back th:href="@{/resident/square(sort=${sort},q=${q},category=${category},tag=${tag})}">返回话题列表</a>
     <a class="button quiet" th:href="@{/resident/square/mine}">我的帖子</a>
   </div>
-  <p class="notice" role="status" th:if="${reportNotice}" th:text="${reportNotice}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${reportNotice}" th:text="${reportNotice}"></p>
   <section id="original" class="panel topic-card">
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date})}"></div>
     <h1 th:text="${topic.title}"></h1>

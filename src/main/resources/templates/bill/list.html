@@ -15,7 +15,10 @@
     <a class="button quiet" th:href="@{/admin/bills(status='RECHECK')}">更正后待复核</a>
   </p>
   <section class="panel" aria-label="筛选账单">
-    <form method="get" th:action="@{${billBase}}" class="stack">
+    <form method="get" th:action="@{${billBase}}" class="business-filter">
+      <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{${billBase}})}"></th:block>
+      <details class="business-more-filters" data-more-filters>
+        <summary>更多筛选</summary>
       <div class="form-grid">
         <label>费用类型
           <select name="kind">
@@ -41,11 +44,7 @@
           </select>
         </label>
       </div>
-      <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
-      <div class="page-actions">
-        <button type="submit">筛选</button>
-        <a class="button quiet" th:href="@{${billBase}}">清除筛选</a>
-      </div>
+      </details>
     </form>
   </section>
   <section class="panel" aria-label="账单结果">

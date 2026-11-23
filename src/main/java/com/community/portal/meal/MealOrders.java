@@ -30,7 +30,7 @@ public class MealOrders implements CalendarSource {
       SELECT o.id, o.restaurant_id, o.diner_id, o.restaurant_name, o.restaurant_address,
         o.mode, o.status, o.service_date, o.start_time, o.end_time, o.diner_name,
         o.preferences, o.restrictions, o.delivery_address, o.contact_name, o.contact_phone,
-        o.courier_account_id, o.updated_at
+        o.courier_account_id, o.updated_at, o.booking_kind, o.created_at
       FROM meal_order o WHERE o.id = :id AND o.community_id = :community
       """;
   private static final String COURIERS =
@@ -73,7 +73,13 @@ public class MealOrders implements CalendarSource {
       String contactName,
       String contactPhone,
       Long courierAccountId,
-      OffsetDateTime updatedAt) {}
+      OffsetDateTime updatedAt,
+      MealBooking bookingKind,
+      OffsetDateTime createdAt) {
+    public String fulfillmentLabel() {
+      return bookingKind == null ? mode.label : bookingKind.fulfillmentLabel();
+    }
+  }
 
   public record Summary(
       long id,
@@ -82,7 +88,12 @@ public class MealOrders implements CalendarSource {
       MealStatus status,
       LocalDate serviceDate,
       LocalTime startTime,
-      LocalTime endTime) {}
+      LocalTime endTime,
+      MealBooking bookingKind) {
+    public String fulfillmentLabel() {
+      return bookingKind == null ? mode.label : bookingKind.fulfillmentLabel();
+    }
+  }
 
   public record Event(
       MealStatus status,
@@ -176,7 +187,7 @@ public class MealOrders implements CalendarSource {
         };
     var source =
         """
-        SELECT o.id, o.restaurant_name, o.mode, o.status, o.service_date, o.start_time, o.end_time
+        SELECT o.id, o.restaurant_name, o.mode, o.status, o.service_date, o.start_time, o.end_time, o.booking_kind
         FROM meal_order o JOIN household h ON h.id = o.household_id
         WHERE o.community_id = :community AND %s
         """
@@ -203,7 +214,8 @@ public class MealOrders implements CalendarSource {
             "status",
             options,
             "status NOT IN ('ARRIVED','DINED','CONFIRMED','CANCELLED')",
-            "service_date DESC,id DESC"),
+            "service_date DESC,id DESC",
+            "搜索订单编号或餐厅"),
         request,
         Summary.class);
   }
@@ -216,7 +228,8 @@ public class MealOrders implements CalendarSource {
       MealStatus status,
       LocalDate serviceDate,
       LocalTime startTime,
-      LocalTime endTime) {
+      LocalTime endTime,
+      MealBooking bookingKind) {
     CalendarEntry entry() {
       String next =
           switch (status) {
@@ -228,7 +241,7 @@ public class MealOrders implements CalendarSource {
       return new CalendarEntry(
           CalendarEntry.Category.MEAL,
           id,
-          mode.label,
+          bookingKind == null ? mode.label : bookingKind.label,
           new CalendarEntry.Subject("member-" + dinerId, dinerName),
           status.labelFor(mode),
           next,
@@ -244,7 +257,7 @@ public class MealOrders implements CalendarSource {
         .sql(
             """
             SELECT o.id, o.diner_id, i.name AS diner_name, o.mode, o.status,
-                   o.service_date, o.start_time, o.end_time
+                   o.service_date, o.start_time, o.end_time, o.booking_kind
             FROM meal_order o JOIN household h ON h.id = o.household_id
             JOIN household_item i ON i.household_id = h.id AND i.id = o.diner_id
             WHERE o.community_id = :community AND i.kind = 'MEMBER' AND o.status <> 'CANCELLED'
@@ -333,6 +346,7 @@ public class MealOrders implements CalendarSource {
         MealProgress.stage(
             order.status(),
             order.mode(),
+            order.bookingKind(),
             false,
             actor.role(),
             nextFor(order, actor),

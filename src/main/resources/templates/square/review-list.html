@@ -3,14 +3,12 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{/admin}">返回管理工作台</a></p>
   <h1>邻里广场审核</h1>
-  <p class="notice" role="status" th:if="${removalNotice}" th:text="${removalNotice}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${removalNotice}" th:text="${removalNotice}"></p>
   <p><a class="button quiet" th:href="@{/admin/square/reviews(archived=${!archived})}"
         th:text="${archived ? '返回审核列表' : '查看已删除帖子'}"></a></p>
-  <form method="get" class="panel stack" th:action="@{/admin/square/reviews}">
+  <form method="get" class="panel business-filter" th:action="@{/admin/square/reviews}">
     <input type="hidden" name="archived" th:value="${archived}">
-    <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
-    <div class="action-row"><button type="submit">筛选</button>
-      <a class="button quiet" th:href="@{/admin/square/reviews(archived=${archived})}">清除筛选</a></div>
+    <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{/admin/square/reviews(archived=${archived})})}"></th:block>
   </form>
   <section class="panel">
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>

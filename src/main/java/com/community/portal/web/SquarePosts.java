@@ -191,7 +191,8 @@ class SquarePosts {
                 .map(s -> new BusinessList.Option(s.name(), s.label()))
                 .toList(),
             archived ? null : "status='PENDING'",
-            "(status='PENDING') DESC,created_at DESC,id DESC"),
+            "(status='PENDING') DESC,created_at DESC,id DESC",
+            "搜索帖子编号、标题、作者或标签"),
         browse,
         Post.class);
   }

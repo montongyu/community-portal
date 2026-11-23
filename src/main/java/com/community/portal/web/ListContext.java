@@ -87,6 +87,23 @@ public record ListContext(String root, String current, String back) {
     }
   }
 
+  public String reset() {
+    var query = UriComponentsBuilder.fromUriString(current).build(true).getQueryParams();
+    var url = UriComponentsBuilder.fromPath(root);
+    for (String scope : List.of("tab", "filter", "archived")) {
+      if (query.containsKey(scope)) url.queryParam(scope, query.getFirst(scope));
+    }
+    return url.build(true).toUriString();
+  }
+
+  public String withMessageFilter(String filter) {
+    return UriComponentsBuilder.fromUriString(current)
+        .replaceQueryParam("filter", filter)
+        .replaceQueryParam("page")
+        .build(true)
+        .toUriString();
+  }
+
   public String page(int number) {
     return UriComponentsBuilder.fromUriString(current)
         .replaceQueryParam("page", number)

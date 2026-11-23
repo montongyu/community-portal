@@ -5,7 +5,10 @@
   <p><a class="button quiet back-link" th:href="@{/staff/restaurant}">返回餐厅工作台</a></p>
   <h1>助餐订单</h1>
   <section class="panel">
-    <form method="get" class="stack" th:action="@{/staff/restaurant/meals/orders}">
+    <form method="get" class="business-filter" th:action="@{/staff/restaurant/meals/orders}">
+      <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{/staff/restaurant/meals/orders})}"></th:block>
+      <details class="business-more-filters" data-more-filters>
+        <summary>更多筛选</summary>
       <div class="form-grid">
         <label>待办分组<select name="stage"><option value="">全部分组</option>
           <option th:each="entry : ${stages}" th:value="${entry}" th:selected="${entry == orderFilter.stage}" th:text="${entry.label}"></option>
@@ -18,9 +21,7 @@
           <option th:each="entry : ${modes}" th:value="${entry}" th:selected="${entry == orderFilter.mode}" th:text="${entry.label}"></option>
         </select></label>
       </div>
-      <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
-      <div class="action-row"><button type="submit">筛选订单</button>
-        <a class="button quiet" th:href="@{/staff/restaurant/meals/orders}">清除筛选</a></div>
+      </details>
     </form>
   </section>
   <section class="panel">
@@ -29,7 +30,7 @@
       <li th:each="item : ${work}" th:id="|meal-order-${item.id}|">
         <a data-meal-work-link th:href="@{/staff/restaurant/meals/orders/{id}(id=${item.id},
               stage=${orderFilter.stage},date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode},returnTo=${listContext.current})}"
-           th:text="|#${item.id} · ${item.restaurantName} · ${item.mode.label}|"></a>
+           th:text="|#${item.id} · ${item.restaurantName} · ${item.fulfillmentLabel()}|"></a>
         <span class="status" th:text="${item.status.labelFor(item.mode)}"></span>
         <p class="secondary" th:text="|${item.serviceDate} ${item.startTime}–${item.endTime} · ${item.stage.label}|"></p>
         <p th:text="|下一步 · ${item.nextStep()}|"></p>

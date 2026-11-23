@@ -16,24 +16,29 @@
     </form>
   </section>
   <section class="panel">
-    <form th:if="${admin}" class="stack" method="get" th:action="@{/admin/incidents}">
-      <div class="form-grid">
+    <form th:if="${admin}" class="business-filter" method="get" th:action="@{/admin/incidents}">
+      <div class="business-filter-aux">
         <label>来源<select name="source"><option value="">全部</option>
           <option th:each="entry : ${sources}" th:value="${entry}" th:selected="${entry == filter.source}" th:text="${entry.label}"></option>
         </select></label>
         <label>严重程度<select name="severity"><option value="">全部</option>
           <option th:each="entry : ${severities}" th:value="${entry}" th:selected="${entry == filter.severity}" th:text="${entry.label}"></option>
         </select></label>
-        <label>发现日期从<input type="date" name="from" th:value="${filter.from}"></label>
-        <label>发现日期至<input type="date" name="through" th:value="${filter.through}"></label>
+        <fieldset class="business-date-range">
+          <legend>发现日期</legend>
+          <label><span class="sr-only">发现日期从</span><input type="date" name="from" th:value="${filter.from}"></label>
+          <label><span class="sr-only">发现日期至</span><input type="date" name="through" th:value="${filter.through}"></label>
+          <p class="field-error" role="alert" data-date-error hidden></p>
+        </fieldset>
         <label>负责人<select name="handlerId"><option value="">全部</option>
           <option th:each="person : ${handlers}" th:value="${person.id}" th:selected="${person.id == filter.handlerId}" th:text="${person.displayName}"></option>
         </select></label>
         <label>状态<select name="status"><option value="">全部</option>
           <option th:each="entry : ${statuses}" th:value="${entry}" th:selected="${entry == filter.status}" th:text="${entry.label}"></option>
         </select></label>
+        <a class="button quiet" th:href="@{/admin/incidents}">清除筛选</a>
+        <noscript><button class="quiet" type="submit">应用筛选</button></noscript>
       </div>
-      <button class="quiet" type="submit">筛选</button>
     </form>
     <p class="empty-state" th:if="${incidents.empty}">暂无符合条件的异常。</p>
     <ul class="record-list" th:unless="${incidents.empty}">

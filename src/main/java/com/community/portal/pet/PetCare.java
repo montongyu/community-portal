@@ -291,7 +291,8 @@ public class PetCare implements CalendarSource {
                 .map(s -> new BusinessList.Option(s.name(), s.label))
                 .toList(),
             "state NOT IN ('VERIFIED','TERMINATED')",
-            "id DESC"),
+            "id DESC",
+            "搜索任务编号、社区或照护服务"),
         request,
         Summary.class);
   }

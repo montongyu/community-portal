@@ -5,14 +5,12 @@
   <h1>站内消息</h1>
   <section class="panel">
     <nav class="square-tabs" aria-label="消息状态">
-      <a th:each="option : ${filters}" class="button quiet" th:href="@{/messages(filter=${option.name()})}"
+      <a th:each="option : ${filters}" class="button quiet" th:href="@{${listContext.withMessageFilter(option.name())}}"
          th:aria-current="${option == filter ? 'page' : null}" th:text="${option.label}"></a>
     </nav>
-    <form method="get" class="stack" th:action="@{${listContext.root}}">
+    <form method="get" class="business-filter" th:action="@{${listContext.root}}">
       <input type="hidden" name="filter" th:value="${filter.name()}">
-      <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
-      <div class="action-row"><button type="submit">筛选</button>
-        <a class="button quiet" th:href="@{${listContext.root}}">清除筛选</a></div>
+      <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{/messages(filter=${filter.name()})})}"></th:block>
     </form>
     <form method="post" th:action="@{/messages/read-all}">
       <input type="hidden" name="filter" th:value="${filter.name()}">

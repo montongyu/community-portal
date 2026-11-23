@@ -8,7 +8,7 @@
      th:text="${workflowProcessed == true || (workflowProcessed == null && progress.ended) ? '该事项已处理。以下是当前办理进度。' : '以下是该通知对应业务的当前办理进度。'}"></p>
   <p th:if="${workflowArchiveNotice == true}" class="notice" role="status">通知对应的原工单已合并归档。以下是主工单的当前进度。</p>
   <p th:if="${workflowReference != null}"><a th:href="@{${workflowReference}}">查看通知关联记录</a></p>
-  <p th:if="${notice != null}" class="notice" role="status" th:text="${notice}"></p>
+  <p data-operation-result="success" th:if="${notice != null}" class="notice" role="status" th:text="${notice}"></p>
   <dl class="workflow-facts">
     <div>
       <dt>当前处理方</dt>

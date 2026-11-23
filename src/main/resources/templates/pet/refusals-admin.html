@@ -3,7 +3,7 @@
 <main>
   <a class="button quiet back-link" th:href="@{/admin/pet-qualifications}">返回照护管理</a>
   <h1>拒绝派单申请</h1>
-  <p class="notice" th:if="${notice != null}" th:text="${notice}"></p>
+  <p data-operation-result="success" class="notice" th:if="${notice != null}" th:text="${notice}"></p>
   <p th:if="${refs.empty}">暂无申请。</p>
   <section class="panel" th:each="entry : ${refs}" th:id="|refusal-${entry.id}|">
     <h2><a th:href="@{/admin/pet-refusals/{id}(id=${entry.id})}" th:text="|照护 #${entry.taskId} · 申请 #${entry.id}|"></a></h2>

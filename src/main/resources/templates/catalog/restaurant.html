@@ -43,7 +43,7 @@
     <h2>停用影响</h2>
     <p th:text="|当前在办订单 ${inProgress.size()} 单，仍在日期范围内的周期计划 ${plans.size()} 项。|"></p>
     <p>停用期间无法新增预约或生成新的周期订单。供餐时段、周期计划和已提交订单保留；有在办订单时可从上方继续交接。</p>
-    <form method="post" class="stack" th:action="@{${route + '/state'}}">
+    <form method="post" class="stack" th:action="@{${route + '/state'}}" th:attr="data-confirm-impact=${entry.enabled ? '停用后餐厅暂停接收新预约与新的周期订单，已有订单可继续办理。' : '恢复后将按当前资料重新启用。'}">
       <input type="hidden" name="revision" th:value="${entry.revision}">
       <input type="hidden" name="enabled" th:value="${!entry.enabled}">
       <label th:unless="${entry.enabled}">恢复时分配工作人员（可选）<select name="staff">

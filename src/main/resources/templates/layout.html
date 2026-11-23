@@ -13,7 +13,7 @@
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
   <script defer th:src="@{/assets/portal-choices.js}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
-  <script th:if="${squareSection || (portalPath != null && #strings.startsWith(portalPath,'/resident/square/topics/'))}"
+  <script th:if="${squareSection || (portalPath != null && (#strings.startsWith(portalPath,'/resident/square/topics/') || portalPath == '/admin/community-catalog' || portalPath == '/admin/repair-partners'))}"
           defer th:src="@{/assets/portal-tab-slider.js}"></script>
   <script th:if="${squareSection}" defer th:src="@{/assets/square-tabs.js}"></script>
   <script th:if="${portalPath != null && #strings.startsWith(portalPath,'/resident/square/topics/')}"
@@ -66,6 +66,18 @@
     </div>
   </div>
   <script th:if="${signedIn}" th:src="@{/assets/portal-form-position.js}"></script>
-  <script th:if="${signedIn}" th:src="@{/assets/workflow-forms.js}"></script>
+  <p class="notice" data-operation-result="success" data-result-fallback
+     th:if="${operationSaved != null}" th:text="${operationSaved}"></p>
+  <dialog class="portal-dialog" data-operation-confirm aria-labelledby="operation-confirm-title">
+    <h2 id="operation-confirm-title">确认操作</h2>
+    <p data-confirm-description></p>
+    <div class="action-row">
+      <button type="button" class="quiet" data-dialog-close>取消</button>
+      <button type="button" data-confirm-operation>确认</button>
+    </div>
+  </dialog>
+  <script th:src="@{/assets/portal-dialogs.js}"></script>
+  <script th:if="${signedIn}" defer th:src="@{/assets/business-filters.js}"></script>
+  <script th:if="${signedIn}" defer th:src="@{/assets/workflow-forms.js}"></script>
 </body>
 </html>

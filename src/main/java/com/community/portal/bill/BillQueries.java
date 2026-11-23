@@ -138,7 +138,8 @@ class BillQueries {
             actor.role() == Role.ADMIN
                 ? "status='PENDING'"
                 : "status IN ('WAITING','RETURNED','RECHECK')",
-            "period_start DESC,id DESC"),
+            "period_start DESC,id DESC",
+            "搜索账单编号、户号或地址"),
         browse,
         Summary.class);
   }

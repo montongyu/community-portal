@@ -9,13 +9,13 @@
       <h2>菜品管理</h2>
       <a class="button" th:href="@{${menuPath + '/dishes/new'}(slotId=${slot?.id})}">新增菜品</a>
     </div>
-    <p th:if="${notice}" class="notice" role="status" th:text="${notice}"></p>
-    <form method="get" class="action-row" th:action="@{${menuPath + '/dishes'}}" th:unless="${slots.empty}">
+    <p data-operation-result="success" th:if="${notice}" class="notice" role="status" th:text="${notice}"></p>
+    <form method="get" class="business-filter" th:action="@{${menuPath + '/dishes'}}" th:unless="${slots.empty}">
       <label>供餐范围<select name="slotId">
         <option th:each="time : ${slots}" th:value="${time.id}" th:selected="${slot?.id == time.id}"
                 th:text="|${time.serviceDate} ${time.startTime}–${time.endTime}|"></option>
       </select></label>
-      <button class="quiet" type="submit">查看库存</button>
+      <noscript><button class="quiet" type="submit">查看库存</button></noscript>
     </form>
     <p th:if="${cards.empty}" class="empty-state">这家餐厅还没有菜品。</p>
     <ul class="record-list">

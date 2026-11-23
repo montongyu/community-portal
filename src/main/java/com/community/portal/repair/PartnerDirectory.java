@@ -122,7 +122,8 @@ public class PartnerDirectory {
             "coalesce(status,'NEW')",
             statuses,
             "status IS NULL AND account_enabled",
-            "display_name,id"),
+            "display_name,id",
+            "搜索合作人员、机构或服务范围"),
         browse,
         Profile.class);
   }

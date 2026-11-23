@@ -40,6 +40,7 @@ class MealWorkQueue {
       long id,
       String restaurantName,
       MealMode mode,
+      MealBooking bookingKind,
       MealStatus status,
       LocalDate serviceDate,
       LocalTime startTime,
@@ -47,6 +48,10 @@ class MealWorkQueue {
       Stage stage,
       Long courierId,
       boolean shortSupply) {
+    public String fulfillmentLabel() {
+      return bookingKind == null ? mode.label : bookingKind.fulfillmentLabel();
+    }
+
     public String nextStep() {
       if (shortSupply) return "核对当前供应并处理替换";
       return MealOrders.nextStep(status, mode, courierId);
@@ -69,7 +74,7 @@ class MealWorkQueue {
     var sql =
         """
         WITH work AS (
-          SELECT o.id,o.restaurant_id,o.restaurant_name,o.mode,o.status,o.service_date,o.start_time,o.end_time,
+          SELECT o.id,o.restaurant_id,o.restaurant_name,o.mode,o.booking_kind,o.status,o.service_date,o.start_time,o.end_time,
             o.courier_account_id AS courier_id, supply.short_supply,
             CASE WHEN o.status IN ('ARRIVED','DINED','CONFIRMED','CANCELLED') THEN 'FINISHED'
               WHEN supply.short_supply OR o.status='DELIVERED' OR o.service_date + o.end_time < :now
@@ -110,7 +115,8 @@ class MealWorkQueue {
             "stage<>'FINISHED'",
             "CASE WHEN stage='FINISHED' THEN 1 ELSE 0 END,"
                 + " CASE WHEN stage='FINISHED' THEN service_date END DESC,"
-                + " CASE WHEN stage<>'FINISHED' THEN service_date END,start_time,id"),
+                + " CASE WHEN stage<>'FINISHED' THEN service_date END,start_time,id",
+            "搜索订单编号或餐厅"),
         request,
         Work.class);
   }

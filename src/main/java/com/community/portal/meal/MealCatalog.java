@@ -62,6 +62,12 @@ public class MealCatalog {
     boolean bookable(LocalDateTime now) {
       return open && serviceDate.atTime(startTime).isAfter(now);
     }
+
+    boolean serving(LocalDateTime now) {
+      return open
+          && !now.isBefore(serviceDate.atTime(startTime))
+          && now.isBefore(serviceDate.atTime(endTime));
+    }
   }
 
   public record Dish(
@@ -190,6 +196,10 @@ public class MealCatalog {
 
   boolean bookable(Slot slot) {
     return slot != null && slot.bookable(LocalDateTime.now(zone));
+  }
+
+  boolean serving(Slot slot) {
+    return slot != null && slot.serving(LocalDateTime.now(zone));
   }
 
   List<Card> cards(long restaurant, Slot slot, boolean staff) {

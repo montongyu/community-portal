@@ -5,7 +5,7 @@
   <th:block th:replace="~{square/fragments :: sections}"></th:block>
   <div id="square-tab-content">
   <h1 class="sr-only">我的社区</h1>
-  <p class="notice" role="status" th:if="${posted}" th:text="${posted}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${posted}" th:text="${posted}"></p>
     <nav class="square-tabs square-subtabs" data-square-local data-square-subtabs="tab" data-square-default="posts" aria-label="参与记录">
       <span class="square-tab-indicator" aria-hidden="true"></span>
       <a class="button" th:href="@{/resident/square/mine(tab='posts')}" th:aria-current="${tab == 'posts' ? 'page' : null}">我的帖子</a>

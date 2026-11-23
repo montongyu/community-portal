@@ -1,9 +1,16 @@
 <th:block xmlns:th="http://www.thymeleaf.org">
+  <nav th:fragment="tabs(tab)" class="square-tabs catalog-tabs" data-catalog-tabs aria-label="资料类型">
+    <span class="square-tab-indicator" aria-hidden="true"></span>
+    <a class="button quiet" data-catalog-category="restaurants" th:href="@{/admin/community-catalog(tab='restaurants')}" th:aria-current="${tab == 'restaurants' ? 'page' : null}">餐厅</a>
+    <a class="button quiet" data-catalog-category="facilities" th:href="@{/admin/community-catalog(tab='facilities')}" th:aria-current="${tab == 'facilities' ? 'page' : null}">公共设施</a>
+    <a class="button quiet" data-catalog-category="couriers" th:href="@{/admin/community-catalog(tab='couriers')}" th:aria-current="${tab == 'couriers' ? 'page' : null}">配送人员</a>
+    <a class="button quiet" data-catalog-category="partners" th:href="@{/admin/repair-partners}" th:aria-current="${tab == 'partners' ? 'page' : null}">合作人员</a>
+  </nav>
   <th:block th:fragment="header">
     <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回社区基础资料</a></p>
-    <p th:if="${notice != null}" class="notice" role="status" th:text="${notice}"></p>
+    <p data-operation-result="success" th:if="${notice != null}" class="notice" role="status" th:text="${notice}"></p>
   </th:block>
-  <label th:fragment="confirm(text)" class="check"><input name="confirmed" type="checkbox" value="true" required>
+  <label th:fragment="confirm(text)" class="check" data-confirm-field><input name="confirmed" type="checkbox" value="true" required>
     <span th:text="${text}"></span></label>
   <section th:fragment="mealWork" class="panel">
     <h2>在办订单</h2>

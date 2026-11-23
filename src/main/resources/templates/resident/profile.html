@@ -5,7 +5,7 @@
   <section class="panel">
     <h1 th:text="${editing ? '编辑个人资料' : '个人信息'}">个人信息</h1>
     <div class="profile-avatar"><span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span></div>
-    <p class="notice" role="status" th:if="${nameSaved}" th:text="${nameSaved}"></p>
+    <p data-operation-result="success" class="notice" role="status" th:if="${nameSaved}" th:text="${nameSaved}"></p>
     <dl class="details">
       <dt>用户名</dt><dd th:text="${profile.username}"></dd>
       <dt>身份</dt><dd th:text="${currentActor.role.identityName}"></dd>
@@ -43,8 +43,8 @@
       </details>
       <details id="profile-avatar-settings" class="avatar-settings" th:open="${avatarSaved != null || avatarError != null}">
         <summary>更改头像</summary>
-        <p class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
-        <p class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
+        <p data-operation-result="success" class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
+        <p data-operation-result="error" class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
         <form method="post" enctype="multipart/form-data"
               th:action="@{/account/avatar/upload}" class="stack" data-avatar-upload>
           <label>上传图片<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>

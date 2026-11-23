@@ -4,30 +4,12 @@
 <main class="stack" data-workflow-actions data-workflow-list>
   <a class="button quiet" th:href="@{/admin}">返回管理工作台</a>
   <h1>社区基础资料</h1>
-  <p th:if="${catalogResult}" class="notice" role="status" th:text="${catalogResult}"></p>
-  <p th:if="${notice}" class="notice" role="status" th:text="${notice}"></p>
-  <section class="panel" id="convenience-settings">
-    <h2>便民服务设置</h2>
-    <p class="secondary" th:text="${checkFee == null ? '上门检查费未配置。' : '当前上门检查费 ¥' + checkFee}"></p>
-    <form class="stack" method="post" th:action="@{/admin/community-catalog/repair-check-fee}">
-      <label>住户下水疏通上门检查费（元）
-        <input name="amount" type="number" min="0" max="99999999.99" step="0.01" th:value="${checkFee}" required>
-      </label>
-      <p class="secondary">保存后仅影响新预约，已提交订单的金额继续沿用预约时公示的金额。</p>
-      <div><button type="submit">保存检查费</button></div>
-    </form>
-  </section>
-  <nav class="action-row" aria-label="资料类型">
-    <a class="button quiet" th:href="@{/admin/community-catalog(tab='restaurants')}" th:attr="aria-current=${tab == 'restaurants' ? 'page' : null}">餐厅</a>
-    <a class="button quiet" th:href="@{/admin/community-catalog(tab='facilities')}" th:attr="aria-current=${tab == 'facilities' ? 'page' : null}">公共设施</a>
-    <a class="button quiet" th:href="@{/admin/community-catalog(tab='couriers')}" th:attr="aria-current=${tab == 'couriers' ? 'page' : null}">配送人员</a>
-    <a class="button quiet" th:href="@{/admin/repair-partners}">合作人员</a>
-  </nav>
-  <form class="panel stack" method="get" th:action="@{/admin/community-catalog}">
+  <p data-operation-result="success" th:if="${catalogResult}" class="notice" role="status" th:text="${catalogResult}"></p>
+  <p data-operation-result="success" th:if="${notice}" class="notice" role="status" th:text="${notice}"></p>
+  <nav th:replace="~{catalog/parts :: tabs(${tab})}"></nav>
+  <form class="panel business-filter" method="get" th:action="@{/admin/community-catalog}">
     <input type="hidden" name="tab" th:value="${tab}">
-    <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
-    <div class="action-row"><button type="submit">筛选</button>
-      <a class="button quiet" th:href="@{/admin/community-catalog(tab=${tab})}">清除筛选</a></div>
+    <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{/admin/community-catalog(tab=${tab})})}"></th:block>
   </form>
   <section class="panel" th:if="${tab == 'restaurants'}">
     <h2>餐厅</h2>
@@ -74,7 +56,7 @@
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
     <form class="stack" method="post" th:action="@{/admin/community-catalog/facilities}">
       <label>设施编号<input name="code" required maxlength="40"></label>
-      <label>设施名称<input name="name" maxlength="120"></label>
+      <label>设施名称（选填）<input name="name" maxlength="120"></label>
       <label>设置位置<input name="location" required maxlength="160"></label>
       <label>公共服务类别<select name="category" required>
         <option th:each="category : ${categories}" th:value="${category.name()}" th:text="${category.label}"></option>
@@ -93,6 +75,17 @@
       </li>
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
+  </section>
+  <section class="panel" id="convenience-settings">
+    <h2>便民服务设置</h2>
+    <p class="secondary" th:text="${checkFee == null ? '上门检查费未配置。' : '当前上门检查费 ¥' + checkFee}"></p>
+    <form class="stack" method="post" th:action="@{/admin/community-catalog/repair-check-fee}">
+      <label>住户下水疏通上门检查费（元）
+        <input name="amount" type="number" min="0" max="99999999.99" step="0.01" th:value="${checkFee}" required>
+      </label>
+      <p class="secondary">保存后仅影响新预约，已提交订单的金额继续沿用预约时公示的金额。</p>
+      <div><button type="submit">保存检查费</button></div>
+    </form>
   </section>
 </main>
 </html>

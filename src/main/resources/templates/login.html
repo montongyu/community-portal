@@ -2,11 +2,11 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{identity/auth :: frame('登录', ~{::main})}">
 <main class="auth-main">
   <h2>登录社区服务</h2>
-  <p class="notice" role="status" th:if="${param.passwordChanged}">密码已修改，请使用新密码登录。</p>
+  <p data-operation-result="success" data-result-param="passwordChanged" class="notice" role="status" th:if="${param.passwordChanged}">密码已修改，请使用新密码登录。</p>
   <p class="notice" role="status" th:if="${param.reauth}">登录已失效，请重新登录。</p>
   <p class="secondary">请使用与账号绑定的身份登录。</p>
   <p class="notice error" role="alert" th:if="${param.error}">无法登录。请检查所选身份、账号、密码或审核状态。</p>
-  <p class="notice" role="status" th:if="${registered}" th:text="${registered}"></p>
+  <p data-operation-result="success" class="notice" role="status" th:if="${registered}" th:text="${registered}"></p>
   <p class="notice" role="status" th:if="${param.logout}">已退出登录。</p>
   <form method="post" th:action="@{/login}" class="stack">
     <th:block th:replace="~{identity/identity-choice :: choice}"></th:block>

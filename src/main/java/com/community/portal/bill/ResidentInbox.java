@@ -260,7 +260,8 @@ public class ResidentInbox {
             null,
             List.of(),
             "invalidated_at IS NULL AND read_at IS NULL",
-            "delivered_at DESC,id DESC"),
+            "delivered_at DESC,id DESC",
+            "搜索消息标题、编号或摘要"),
         browse,
         Message.class);
   }

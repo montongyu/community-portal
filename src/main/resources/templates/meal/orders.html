@@ -4,9 +4,9 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1 th:text="${currentActor.role.name() == 'COURIER' ? '我的配送订单' : '助餐订单'}"></h1>
-  <p class="notice" th:if="${reservationNumber != null}" th:text="|预约 #${reservationNumber} 已提交。|"></p>
+  <p data-operation-result="success" class="notice" th:if="${reservationNumber != null}" th:text="|预约 #${reservationNumber} 已提交。|"></p>
   <div class="page-actions" th:if="${currentActor.role.name() != 'COURIER'}">
-    <a th:href="@{${mealBase}}">查看餐厅</a>
+    <a th:href="@{${mealBase}}" th:text="${currentActor.role.name() == 'RESIDENT' ? '查看菜单' : '查看餐厅'}"></a>
   </div>
   <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
   <section class="panel">
@@ -14,7 +14,7 @@
     <ul class="record-list" th:unless="${orders.empty}">
       <li th:each="order : ${orders}">
         <a th:href="@{${mealBase + '/orders/' + order.id}(returnTo=${listContext.current})}"
-           th:text="|#${order.id} · ${order.restaurantName} · ${order.mode.label}|"></a>
+           th:text="|#${order.id} · ${order.restaurantName} · ${order.fulfillmentLabel()}|"></a>
         <span class="status" th:text="${order.status.labelFor(order.mode)}"></span>
         <p class="secondary" th:text="|${order.serviceDate} ${order.startTime}–${order.endTime}|"></p>
       </li>

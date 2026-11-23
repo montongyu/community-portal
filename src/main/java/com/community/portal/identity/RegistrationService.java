@@ -169,7 +169,8 @@ class RegistrationService {
                 new BusinessList.Option("REJECTED", "已驳回"),
                 new BusinessList.Option("REVIEW_REQUIRED", "待身份复核")),
             "account_status='PENDING'",
-            "(account_status='PENDING') DESC,id DESC"),
+            "(account_status='PENDING') DESC,id DESC",
+            "搜索账号、姓名或编号"),
         browse,
         Application.class);
   }

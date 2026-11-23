@@ -127,7 +127,8 @@ class CommunityCatalog {
                   "enabled::text",
                   active,
                   null,
-                  "name,id"),
+                  "name,id",
+                  "搜索餐厅名称、编号或地址"),
               request,
               Restaurant.class);
       case "facilities" ->
@@ -142,7 +143,8 @@ class CommunityCatalog {
                   "enabled::text",
                   active,
                   null,
-                  "code,id"),
+                  "code,id",
+                  "搜索设施名称、编号或位置"),
               request,
               Facility.class);
       case "couriers" ->
@@ -160,7 +162,8 @@ class CommunityCatalog {
                       new BusinessList.Option("false", "暂停新分配"),
                       new BusinessList.Option("unavailable", "账号未启用")),
                   null,
-                  "name,id"),
+                  "name,id",
+                  "搜索配送人员姓名、账号或编号"),
               request,
               Courier.class);
       default -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择餐厅、设施或配送人员。");
