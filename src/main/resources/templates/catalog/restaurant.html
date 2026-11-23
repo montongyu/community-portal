@@ -7,6 +7,7 @@
     <h2>编辑资料</h2><p class="secondary">新订单使用保存后的餐厅资料，已有订单保留预约时的名称及地址。</p>
     <form method="post" class="stack" th:action="@{${route}}">
       <input type="hidden" name="revision" th:value="${entry.revision}">
+      <label>所属社区<input readonly th:value="${currentActor.communityName}"></label>
       <label>餐厅名称<input name="name" required maxlength="120" th:value="${entry.name}"></label>
       <label>餐厅地址<input name="address" required maxlength="250" th:value="${entry.address}"></label>
       <div><button type="submit">保存资料</button></div>

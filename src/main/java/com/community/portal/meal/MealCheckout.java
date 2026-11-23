@@ -111,14 +111,16 @@ public class MealCheckout {
   }
 
   @Transactional(readOnly = true)
-  public Review review(long restaurant, Request request, Actor actor) {
+  public Review review(long restaurantId, Request request, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    var restaurant = access.available(restaurantId, actor);
     var diner = access.requireDiner(request.form().itemId(), Action.CREATE_SERVICE, actor, false);
     return new Review(
         UUID.randomUUID(),
         actor.accountId(),
         actor.communityId(),
         request,
-        validate(restaurant, request, diner, bookingAddress(request.form()), actor, false, 0));
+        validate(restaurant, request, diner, bookingAddress(request.form()), false, 0));
   }
 
   @Transactional
@@ -128,20 +130,22 @@ public class MealCheckout {
         || review.communityId() != actor.communityId()) {
       throw conflict("核对页已失效，请返回菜单重新核对。");
     }
+    actor.requireRole(Role.RESIDENT);
+    long restaurantId = review.preview().restaurant().id();
+    access.restaurant(restaurantId, actor);
     var diner =
         access.requireDiner(review.request().form().itemId(), Action.CREATE_SERVICE, actor, true);
-    catalog.lockMenu(review.preview().restaurant().id(), true);
+    catalog.lockMenu(restaurantId, true);
     var previous = existing(review, actor);
     if (previous != null) {
       return previous;
     }
     Preview current =
         validate(
-            review.preview().restaurant().id(),
+            access.available(restaurantId, actor),
             review.request(),
             diner,
             bookingAddress(review.request().form()),
-            actor,
             true,
             0);
     if (!current.equals(review.preview())) {
@@ -211,15 +215,14 @@ public class MealCheckout {
     catalog.lockMenu(setup.restaurantId(), true);
     Long prior = existing(token, actor);
     if (prior != null) return prior;
-    access.available(setup.restaurantId(), actor);
-    long slot = occurrenceSlot(setup.restaurantId(), date, start, end);
+    var restaurant = access.available(setup.restaurantId(), actor);
+    long slot = occurrenceSlot(restaurant.id(), date, start, end);
     var request =
         new Request(
             new Form(item, slot, setup.mode(), setup.contactName(), setup.contactPhone(), null),
             setup.quantities());
     return save(
-        validate(
-            setup.restaurantId(), request, diner, planAddress(setup.mode(), diner), actor, true, 0),
+        validate(restaurant, request, diner, planAddress(setup.mode(), diner), true, 0),
         token,
         actor);
   }
@@ -252,7 +255,9 @@ public class MealCheckout {
     MealStatus status = order.status();
     if (reschedule) {
       var diner = access.requireDiner(order.dinerId(), Action.RESCHEDULE, resident, true);
-      long slot = occurrenceSlot(order.restaurantId(), date, start, end);
+      catalog.lockMenu(order.restaurantId(), true);
+      var restaurant = access.available(order.restaurantId(), resident);
+      long slot = occurrenceSlot(restaurant.id(), date, start, end);
       Map<Long, Integer> quantities =
           jdbc
               .sql(
@@ -274,14 +279,7 @@ public class MealCheckout {
                   order.contactPhone(),
                   null),
               quantities);
-      validate(
-          order.restaurantId(),
-          request,
-          diner,
-          planAddress(order.mode(), diner),
-          resident,
-          true,
-          id);
+      validate(restaurant, request, diner, planAddress(order.mode(), diner), true, id);
       jdbc.sql(
               """
           UPDATE meal_order SET slot_id = :slot, service_date = :day, start_time = :start,
@@ -423,18 +421,14 @@ public class MealCheckout {
   }
 
   private Preview validate(
-      long restaurantId,
+      MealAccess.Restaurant restaurant,
       Request request,
       MealAccess.Diner diner,
       String address,
-      Actor actor,
       boolean lock,
       long excluding) {
     Form form = request.form();
-    if (lock) {
-      catalog.lockMenu(restaurantId, true);
-    }
-    var restaurant = access.available(restaurantId, actor);
+    long restaurantId = restaurant.id();
     var slot = catalog.slot(restaurantId, form.slotId(), false, lock);
     if (form.bookingKind() != null && form.bookingKind().mode != form.mode()) {
       throw MealCatalog.invalid("所选预约时间类型与取餐方式不符。");

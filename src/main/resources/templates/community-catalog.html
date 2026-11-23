@@ -13,6 +13,7 @@
   </form>
   <section class="panel" th:if="${tab == 'restaurants'}">
     <h2>餐厅</h2>
+    <p class="secondary" data-restaurant-community th:text="|所属社区 · ${currentActor.communityName}|"></p>
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${restaurants.empty}">
       <li th:each="entry : ${restaurants}">
@@ -26,6 +27,7 @@
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
     <form class="stack" method="post" th:action="@{/admin/community-catalog/restaurants}">
+      <label>所属社区<input readonly th:value="${currentActor.communityName}"></label>
       <label>餐厅名称<input name="name" required maxlength="120"></label>
       <label>餐厅地址<input name="address" required maxlength="250"></label>
       <button type="submit">登记餐厅</button>

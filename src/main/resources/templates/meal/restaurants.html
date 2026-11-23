@@ -4,6 +4,7 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1 th:text="${currentActor.role.name() == 'RESTAURANT' ? '我的餐厅' : '社区助餐'}"></h1>
+  <p class="secondary" th:text="|所属社区 · ${currentActor.communityName}|"></p>
   <div class="page-actions"><a class="button quiet" th:href="@{${mealBase + '/orders'}}">查看助餐订单</a></div>
   <p class="notice" th:if="${restaurants.empty}">暂无可访问的餐厅。</p>
   <div class="grid">

@@ -7,7 +7,7 @@
     <h1>社区助餐</h1>
     <a class="button quiet" th:href="@{/resident/meals/orders}">查看助餐订单</a>
   </div>
-  <p class="empty-state" th:if="${restaurant == null}">当前社区暂无可预约的餐厅。</p>
+  <p class="empty-state" th:if="${restaurant == null}" th:text="|${currentActor.communityName}暂无可预约的餐厅。|"></p>
   <th:block th:if="${restaurant != null}" th:with="menuPath=${'/resident/meals/menu/' + restaurant.id}">
     <section class="panel meal-menu-context">
       <form method="get" th:action="@{/resident/meals}" data-meal-context>
@@ -34,7 +34,10 @@
         </label>
         <noscript><button type="submit" class="quiet">更新菜单</button></noscript>
       </form>
-      <p class="secondary" th:text="|到店地址 · ${restaurant.address}|"></p>
+      <p class="secondary">
+        <span data-restaurant-community th:text="|所属社区 · ${currentActor.communityName}|"></span>
+        <span aria-hidden="true"> · </span><span th:text="|到店地址 · ${restaurant.address}|"></span>
+      </p>
       <p th:if="${!bookable}" class="notice"
          th:text="${!restaurant.enabled ? '餐厅已停用，无法新增预约。' : slots.empty ? '暂无开放的供餐安排。' : '当前时段不可预约，请选择其他供餐时段。'}"></p>
       <p th:if="${diners.empty}" class="notice">当前账号没有可代订的就餐人。</p>
