@@ -16,9 +16,11 @@ import org.springframework.web.multipart.MultipartFile;
 @Controller
 class PetCaseController {
   private final PetCaseRecords records;
+  private final PetCare pets;
 
-  PetCaseController(PetCaseRecords records) {
+  PetCaseController(PetCaseRecords records, PetCare pets) {
     this.records = records;
+    this.pets = pets;
   }
 
   @GetMapping({"/resident/pets/{id}/records", "/staff/carer/pets/{id}/records"})
@@ -32,7 +34,10 @@ class PetCaseController {
 
   @GetMapping("/admin/incidents/{id}/pet-records")
   String admin(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("recordPage", records.admin(id, actor));
+    var casePage = records.admin(id, actor);
+    model.addAttribute("recordPage", casePage);
+    model.addAttribute(
+        "progress", PetProgress.administrative(pets.progressFacts(casePage.taskId(), actor), null));
     model.addAttribute("recordBase", "/admin/incidents/" + id + "/pet-records");
     model.addAttribute("returnUrl", "/admin/incidents/" + id);
     return "pet/records";

@@ -56,6 +56,8 @@ public class MealSubstitutions {
 
   private record Booking(long slotId, int revision) {}
 
+  private record Replacement(MealCheckout.Line original, MealCheckout.Line proposed) {}
+
   private final JdbcClient jdbc;
   private final MealOrders orders;
   private final MealCatalog catalog;
@@ -124,13 +126,13 @@ public class MealSubstitutions {
       throw MealCheckout.conflict("已有待用户确认的提案。");
     }
     var booking = booking(id);
-    lockSlot(order, booking);
+    checkSlot(order, booking, true);
     var original = orderLine(id, originalId);
     if (catalog.option(order.restaurantId(), booking.slotId(), originalId, true).availability()
         == Supply.AVAILABLE) {
       throw MealCheckout.conflict("原菜品当前可供，无需提出缺货替换。");
     }
-    var replacement = replacement(order, booking, replacementId, original);
+    var replacement = replacement(order, booking, replacementId, original, true);
     long proposal =
         jdbc.sql(
                 """
@@ -183,18 +185,8 @@ public class MealSubstitutions {
       throw MealCheckout.conflict("此提案已处理，请刷新查看原处理结果。");
     }
     if (accepted) {
-      requireReplaceable(order);
-      var booking = booking(id);
-      if (booking.revision() != detail.history().orderRevision()) {
-        throw MealCheckout.conflict("订单已有变更，请拒绝旧提案并请餐厅重新提出替换。");
-      }
-      catalog.lockMenu(order.restaurantId(), true);
-      lockSlot(order, booking);
-      var original = orderLine(id, detail.original().variantId());
-      var replacement = replacement(order, booking, detail.replacement().variantId(), original);
-      if (!detail.original().equals(original) || !detail.replacement().equals(replacement)) {
-        throw MealCheckout.conflict("菜品资料或报价已经变化，请餐厅重新发起。");
-      }
+      var change = checkAcceptance(order, detail, true);
+      var replacement = change.proposed();
       jdbc.sql(
               """
           UPDATE meal_order_line SET variant_id = :variant, dish_name = :name, ingredients = :ingredients,
@@ -208,7 +200,7 @@ public class MealSubstitutions {
           .param("texture", replacement.texture())
           .param("price", replacement.unitPrice())
           .param("order", id)
-          .param("original", original.variantId())
+          .param("original", change.original().variantId())
           .update();
       jdbc.sql(
               "UPDATE meal_order SET updated_at = clock_timestamp(), revision = revision + 1 WHERE id = :id")
@@ -229,6 +221,35 @@ public class MealSubstitutions {
         order.status(),
         actor,
         accepted ? "用户同意替换 #" + proposal : "用户拒绝替换 #" + proposal + "，原明细保留，待餐厅跟进。");
+  }
+
+  String acceptanceBlock(MealOrders.Order order, Detail detail) {
+    try {
+      checkAcceptance(order, detail, false);
+      return null;
+    } catch (org.springframework.web.server.ResponseStatusException error) {
+      return error.getReason();
+    }
+  }
+
+  boolean canWithdraw(MealOrders.Order order, Detail detail) {
+    return detail.history().decision() == Decision.PENDING && REPLACEABLE.contains(order.status());
+  }
+
+  private Replacement checkAcceptance(MealOrders.Order order, Detail detail, boolean lock) {
+    requireReplaceable(order);
+    var booking = booking(order.id());
+    if (booking.revision() != detail.history().orderRevision()) {
+      throw MealCheckout.conflict("订单已有变更，请拒绝旧提案并请餐厅重新提出替换。");
+    }
+    if (lock) catalog.lockMenu(order.restaurantId(), true);
+    checkSlot(order, booking, lock);
+    var original = orderLine(order.id(), detail.original().variantId());
+    var proposed = replacement(order, booking, detail.replacement().variantId(), original, lock);
+    if (!detail.original().equals(original) || !detail.replacement().equals(proposed)) {
+      throw MealCheckout.conflict("菜品资料或报价已经变化，请餐厅重新发起。");
+    }
+    return new Replacement(original, proposed);
   }
 
   @Transactional
@@ -259,9 +280,9 @@ public class MealSubstitutions {
         .single();
   }
 
-  private void lockSlot(MealOrders.Order order, Booking booking) {
-    catalog.lockMenu(order.restaurantId(), false);
-    var slot = catalog.slot(order.restaurantId(), booking.slotId(), false, true);
+  private void checkSlot(MealOrders.Order order, Booking booking, boolean lock) {
+    if (lock) catalog.lockMenu(order.restaurantId(), false);
+    var slot = catalog.slot(order.restaurantId(), booking.slotId(), false, lock);
     if (!slot.serviceDate().equals(order.serviceDate())
         || !slot.startTime().equals(order.startTime())
         || !slot.endTime().equals(order.endTime())) {
@@ -296,7 +317,11 @@ public class MealSubstitutions {
   }
 
   private MealCheckout.Line replacement(
-      MealOrders.Order order, Booking booking, long variant, MealCheckout.Line original) {
+      MealOrders.Order order,
+      Booking booking,
+      long variant,
+      MealCheckout.Line original,
+      boolean lock) {
     if (jdbc.sql("SELECT 1 FROM meal_order_line WHERE order_id = :order AND variant_id = :variant")
         .param("order", order.id())
         .param("variant", variant)
@@ -305,12 +330,12 @@ public class MealSubstitutions {
         .isPresent()) {
       throw MealCheckout.conflict("请选择订单中尚未包含的其他规格。");
     }
-    if (supply(booking.slotId(), variant) != Supply.AVAILABLE) {
+    if (supply(booking.slotId(), variant, lock) != Supply.AVAILABLE) {
       throw MealCheckout.conflict("替代菜在原时段已售罄或不可供。");
     }
-    var option = catalog.option(order.restaurantId(), booking.slotId(), variant, true);
+    var option = catalog.option(order.restaurantId(), booking.slotId(), variant, lock);
     var originalOption =
-        catalog.option(order.restaurantId(), booking.slotId(), original.variantId(), true);
+        catalog.option(order.restaurantId(), booking.slotId(), original.variantId(), lock);
     inventory.requireAvailable(
         order.restaurantId(),
         booking.slotId(),
@@ -331,9 +356,10 @@ public class MealSubstitutions {
         original.quantity());
   }
 
-  private Supply supply(long slot, long variant) {
+  private Supply supply(long slot, long variant, boolean lock) {
     return jdbc.sql(
-            "SELECT status FROM meal_supply WHERE slot_id = :slot AND variant_id = :variant FOR SHARE")
+            "SELECT status FROM meal_supply WHERE slot_id = :slot AND variant_id = :variant"
+                + (lock ? " FOR SHARE" : ""))
         .param("slot", slot)
         .param("variant", variant)
         .query(Supply.class)

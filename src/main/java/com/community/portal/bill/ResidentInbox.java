@@ -27,6 +27,9 @@ public class ResidentInbox {
       LEFT JOIN repair_order ho ON ho.id = ha.order_id
       LEFT JOIN service_notice sn ON sn.id = m.service_notice_id
       LEFT JOIN service_notice_source ss ON ss.origin_id = sn.origin_id AND ss.kind = sn.kind
+      LEFT JOIN repair_quote nq ON sn.kind = 'REPAIR_QUOTE' AND nq.id = sn.origin_id
+      LEFT JOIN pet_reschedule nr ON sn.kind = 'PET_RESCHEDULE' AND nr.id = sn.origin_id
+      LEFT JOIN pet_event ne ON sn.kind = 'PET_CANCEL' AND ne.id = sn.origin_id
       """;
 
   private static String mealGrant(String action) {
@@ -61,24 +64,26 @@ public class ResidentInbox {
       "m.invalidated_at IS NULL AND (sn.id IS NULL OR ss.origin_id IS NOT NULL)";
   private static final String SELECT_MESSAGE =
       """
-      SELECT m.id, m.bill_id, m.manual_reminder_id, n.category AS manual_category, u.id AS utility_id,
+      SELECT m.id, m.bill_id, m.bill_version, m.manual_reminder_id, n.category AS manual_category, u.id AS utility_id,
              m.scheduled_for, m.generated_at, m.delivered_at, m.read_at,
              CASE WHEN sn.id IS NOT NULL AND ss.origin_id IS NULL
                THEN COALESCE(m.invalidated_at, CURRENT_TIMESTAMP) ELSE m.invalidated_at END AS invalidated_at,
              u.kind, u.account_number, b.period_start, b.period_end, v.due_date, v.amount_due,
              COALESCE(v.sample, false) AS sample, %s,
-             (b.id IS NOT NULL AND m.invalidated_at IS NULL AND %s) AS can_view_bill,
+             (b.id IS NOT NULL AND %s) AS can_view_bill,
              m.meal_substitution_id,
              CASE WHEN mh.owner_account_id = :actor OR %s THEN mo.id END AS meal_order_id,
              ho.id AS repair_order_id, COALESCE(ho.service_category IN ('LIGHTING','DRAINAGE'), false) AS public_repair,
              sn.kind AS service_kind, COALESCE(ss.cancelled, false) AS service_cancelled,
-             CASE WHEN ss.origin_id IS NOT NULL AND m.invalidated_at IS NULL AND %s THEN
-               CASE ss.kind
+             CASE WHEN sn.id IS NOT NULL AND %s THEN
+               CASE sn.kind
                  WHEN 'FOLLOW_UP' THEN '/resident/incidents/' || ss.incident_id
-                 WHEN 'REPAIR_QUOTE' THEN '/resident/repairs/' || ss.repair_id || '#quote-' || ss.origin_id
+                 WHEN 'REPAIR_QUOTE' THEN '/resident/repairs/' || COALESCE(ss.repair_id, nq.order_id) || '#quote-' || sn.origin_id
                  WHEN 'RECURRING_CHANGE' THEN '/resident/plans/' || ss.plan_id || '#occurrence-' || ss.occurrence_date
-                 ELSE '/resident/pets/' || ss.pet_id END
-               END AS service_url, m.event_title, m.event_url
+                 WHEN 'PET_RESCHEDULE' THEN '/resident/pets/' || COALESCE(ss.pet_id, nr.task_id)
+                 WHEN 'PET_CANCEL' THEN '/resident/pets/' || COALESCE(ss.pet_id, ne.task_id) END
+               END AS service_url, m.event_title, m.event_url,
+             COALESCE(m.event_key, CASE WHEN sn.id IS NOT NULL THEN sn.kind || ':' || sn.origin_id END) AS progress_key
       """
               .formatted(
                   BillQueries.STATUS,
@@ -106,6 +111,7 @@ public class ResidentInbox {
   public record Message(
       long id,
       Long billId,
+      Integer billVersion,
       Long manualReminderId,
       ManualUtilityReminders.Category manualCategory,
       Long utilityId,
@@ -131,7 +137,8 @@ public class ResidentInbox {
       boolean serviceCancelled,
       String serviceUrl,
       String eventTitle,
-      String eventUrl) {
+      String eventUrl,
+      String progressKey) {
 
     public boolean business() {
       return eventTitle != null;

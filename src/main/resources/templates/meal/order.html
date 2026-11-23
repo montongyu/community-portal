@@ -1,24 +1,23 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐订单详情', ~{::main})}">
-<main th:with="order=${detail.order}, path=${mealBase + '/orders/' + order.id}">
+<main data-workflow-actions th:with="order=${detail.order}, path=${mealBase + '/orders/' + order.id}">
   <p><a class="button quiet back-link" th:if="${currentActor.role.name() == 'RESTAURANT'}"
         th:href="@{${mealBase + '/orders'}(stage=${orderFilter.stage},date=${orderFilter.date},
            restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})} + '#meal-order-' + ${order.id}">返回订单列表</a>
     <a class="button quiet back-link" th:unless="${currentActor.role.name() == 'RESTAURANT'}"
        th:href="@{${mealBase + '/orders'}}">返回订单列表</a></p>
   <h1 th:text="|助餐 #${order.id} · ${order.mode.label}|"></h1>
+  <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <th:block th:if="${currentActor.role.name() == 'RESIDENT'}">
     <th:block th:replace="~{incident/source-links :: links(${@incidentCases.references('MEAL', order.id, currentActor)}, '/resident/incidents')}"></th:block>
   </th:block>
-  <p><span class="status" th:text="${order.status.name() == 'ARRIVED' ? order.status.label : order.status.labelFor(order.mode)}"></span></p>
-  <section class="panel stack" th:if="${currentActor.role.name() == 'RESTAURANT' || detail.next != null}">
-    <h2>当前该做什么</h2>
-    <p th:text="${detail.preparationBlock.empty ? detail.nextStep : detail.preparationBlock}"></p>
+  <section class="panel stack" th:if="${!detail.couriers.empty || detail.next != null}">
+    <h2>办理操作</h2>
     <div class="action-row" th:unless="${detail.preparationBlock.empty}">
       <a th:if="${!substitutions.empty || (candidates != null && !candidates.empty)}" href="#meal-replacements">处理替换</a>
       <a href="#meal-follow-ups">查看或上报异常</a>
     </div>
-    <form class="stack" method="post" th:if="${!detail.couriers.empty}" th:action="@{${path + '/assign'}}">
+    <form id="meal-assign" class="stack" method="post" th:if="${!detail.couriers.empty}" th:action="@{${path + '/assign'}}">
       <th:block th:replace="~{meal/order-context :: fields}"></th:block>
       <input type="hidden" name="expectedCourier" th:if="${order.courierAccountId != null}" th:value="${order.courierAccountId}">
       <label>配送员
@@ -32,7 +31,7 @@
       <label th:if="${order.courierAccountId != null}">更换原因<input name="reason" maxlength="70" required></label>
       <div><button type="submit" th:text="${order.courierAccountId == null ? '分配配送员' : '更换配送员'}"></button></div>
     </form>
-    <form method="post" th:if="${detail.next != null && detail.preparationBlock.empty}" th:action="@{${path + '/advance'}}">
+    <form id="meal-advance" method="post" th:if="${detail.next != null && detail.preparationBlock.empty}" th:action="@{${path + '/advance'}}">
       <th:block th:replace="~{meal/order-context :: fields}"></th:block>
       <button type="submit" name="status" th:value="${detail.next.name()}"
               th:text="${detail.next.labelFor(order.mode)}"></button>
@@ -74,7 +73,7 @@
       <button type="submit">提出替换</button>
     </form>
     <ul class="record-list" th:unless="${substitutions.empty}">
-      <li th:each="entry : ${substitutions}"><a th:href="@{${path + '/substitutions/' + entry.id}(stage=${orderFilter.stage},
+      <li th:each="entry : ${substitutions}" th:id="|meal-substitution-${entry.id}|"><a th:href="@{${path + '/substitutions/' + entry.id}(stage=${orderFilter.stage},
           date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}"
           th:text="|替换 #${entry.id} · ${entry.decision.label}|"></a></li>
     </ul>

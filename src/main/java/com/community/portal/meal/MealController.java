@@ -2,6 +2,7 @@ package com.community.portal.meal;
 
 import com.community.portal.bill.IncidentCases;
 import com.community.portal.bill.IncidentTypes.Category;
+import com.community.portal.bill.WorkflowNotices;
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
@@ -169,13 +170,31 @@ public class MealController {
       Model model) {
     model.addAttribute("mealBase", base(actor));
     if (actor.role() == Role.COURIER) {
-      model.addAttribute("order", orders.courier(id, actor));
+      var courier = orders.courier(id, actor);
+      model.addAttribute("order", courier);
+      model.addAttribute("progress", courier.progress());
+      markMealNotice(id, courier.status(), model);
       followUps(id, actor, model);
       return "meal/courier";
     }
     var detail = orders.detail(id, actor);
     model.addAttribute("detail", detail);
-    model.addAttribute("substitutions", substitutions.history(id));
+    var history = substitutions.history(id);
+    model.addAttribute("substitutions", history);
+    model.addAttribute("progress", MealProgress.order(detail, history, actor.role()));
+    markMealNotice(id, detail.order().status(), model);
+    if (model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
+      Long proposalId = source.item("meal:substitution-result:");
+      history.stream()
+          .filter(entry -> proposalId != null && entry.id() == proposalId)
+          .findFirst()
+          .ifPresent(
+              entry -> {
+                model.addAttribute(
+                    "workflowProcessed", entry.decision() != MealSubstitutions.Decision.PENDING);
+                model.addAttribute("workflowReference", "#meal-substitution-" + entry.id());
+              });
+    }
     if (actor.role() == Role.RESTAURANT) {
       model.addAttribute("candidates", substitutions.candidates(detail.order()));
       followUps(id, actor, model);
@@ -214,12 +233,33 @@ public class MealController {
     model.addAttribute("order", order);
     model.addAttribute("proposal", detail);
     model.addAttribute("mealBase", base(actor));
+    boolean pending = detail.history().decision() == MealSubstitutions.Decision.PENDING;
+    boolean canDecide = actor.role() == Role.RESIDENT && pending && orders.canConfirm(order, actor);
+    model.addAttribute("canDecide", canDecide);
     model.addAttribute(
-        "canDecide",
-        actor.role() == Role.RESIDENT
-            && detail.history().decision() == MealSubstitutions.Decision.PENDING
-            && orders.canConfirm(order, actor));
+        "acceptanceBlock", canDecide ? substitutions.acceptanceBlock(order, detail) : null);
+    model.addAttribute(
+        "canWithdraw", actor.role() == Role.RESTAURANT && substitutions.canWithdraw(order, detail));
+    model.addAttribute("workflowProcessed", !pending);
+    model.addAttribute(
+        "progress", MealProgress.substitution(order, detail.history(), actor.role(), canDecide));
     return "meal/substitution";
+  }
+
+  private static void markMealNotice(long id, MealStatus status, Model model) {
+    if (!(model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source)
+        || !source.matches("meal:" + id + ":")) return;
+    var parts = source.key().split(":");
+    boolean pickedUp =
+        switch (status) {
+          case PICKED_UP, IN_TRANSIT, DELIVERED, CONFIRMED, CANCELLED -> true;
+          default -> false;
+        };
+    if (parts.length > 3
+        && !parts[3].equals(status.name())
+        && (!source.key().endsWith(":new") || pickedUp)) {
+      model.addAttribute("workflowProcessed", true);
+    }
   }
 
   @PostMapping("/staff/restaurant/meals/orders/{id}/substitutions")

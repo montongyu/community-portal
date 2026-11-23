@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('照护评价与争议', ~{::main})}">
-<main th:with="admin=${currentActor.role.name() == 'ADMIN'}">
+<main data-workflow-actions th:with="admin=${currentActor.role.name() == 'ADMIN'}">
   <p><a class="button quiet back-link" th:href="@{${returnUrl}}">返回来源详情</a></p>
   <h1 th:text="|照护 #${recordPage.taskId} · 评价与争议|"></h1>
+  <th:block th:if="${progress != null}"><th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block></th:block>
   <section class="panel stack" th:if="${recordPage.receipt != null || recordPage.hasReceiptPhoto}">
     <h2>履约回执</h2>
     <p th:text="${recordPage.receipt}"></p>

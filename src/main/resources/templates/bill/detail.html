@@ -1,15 +1,13 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单详情', ~{::main})}">
-<main th:with="bill=${detail.bill}, latest=${detail.history[0].version}, admin=${currentActor.role.name() == 'ADMIN'}">
+<main data-workflow-actions th:with="bill=${detail.bill}, latest=${detail.history[0].version}, admin=${currentActor.role.name() == 'ADMIN'}">
   <th:block th:if="${currentActor.role.name() == 'ADMIN'}"><nav th:replace="~{household/utility-tabs :: tabs('bills')}"></nav></th:block>
   <p><a class="button quiet back-link" th:href="@{${billBase}}">返回水电账单</a></p>
   <h1 th:text="|账单 #${bill.id} · ${bill.kind.label}|"></h1>
+  <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <section class="panel">
     <h2>当前账单</h2>
-    <p><span class="status" th:text="${bill.status.label}"></span></p>
     <p th:if="${bill.overdue(today)}">已过截止日期，缴费情况待确认</p>
-    <p th:if="${bill.status.name() == 'RECHECK'}">账单已更正，旧反馈及核对结果仍可在原版本查询。请按当前账单重新提交反馈，由社区复核。</p>
-    <p th:if="${bill.status.name() == 'RETURNED'}">社区已退回，原因见下方核对记录。有反馈权限的居民可补充并重新提交。</p>
     <dl class="details">
       <dt>户号</dt><dd th:text="${bill.accountNumber}"></dd>
       <dt>服务地址</dt><dd th:text="${bill.address}"></dd>
@@ -18,12 +16,12 @@
       <dt>截止日期</dt><dd th:text="${bill.dueDate == null ? '未提供' : bill.dueDate}"></dd>
       <dt>社区账单来源</dt><dd th:text="${latest.source}"></dd>
       <dt>版本及状态更新时间</dt>
-      <dd th:text="|第 ${bill.versionNo} 版 · ${#temporals.format(bill.updatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
+      <dd th:text="|第 ${bill.versionNo} 版 · ${bill.updatedAt == null ? '时间未记录' : #temporals.format(bill.updatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></dd>
     </dl>
     <p class="secondary">请在原有渠道缴费。缴费反馈由居民提供，核对结论由本社区工作人员依据资料登记。</p>
   </section>
 
-  <section class="panel" th:if="${detail.canFeedback && bill.acceptsPaymentFeedback()}">
+  <section id="bill-payment" class="panel" th:if="${detail.canFeedback && bill.acceptsPaymentFeedback()}">
     <h2 th:text="${bill.status.name() == 'RETURNED' ? '补充缴费反馈' : '我已缴费'}"></h2>
     <form class="stack" method="post" enctype="multipart/form-data"
           th:action="@{${billBase + '/' + bill.id + '/payments'}}">
@@ -56,7 +54,7 @@
     </details>
   </section>
 
-  <section class="panel" th:if="${admin && bill.status.name() == 'PENDING'}">
+  <section id="bill-review" class="panel" th:if="${admin && bill.status.name() == 'PENDING' && bill.latestFeedback != null}">
     <h2>核对本版最新反馈</h2>
     <p>请先查看下方反馈与凭证。确认或退回后，将留下本次核对记录。</p>
     <form class="stack" method="post" th:action="@{${billBase + '/' + bill.id + '/review'}}">
@@ -107,7 +105,7 @@
         <h3>缴费反馈和社区核对</h3>
         <p class="secondary" th:if="${entry.feedback.empty}">本版暂无缴费反馈。</p>
         <ul class="record-list">
-          <li th:each="feedback : ${entry.feedback}">
+          <li th:each="feedback : ${entry.feedback}" th:id="|bill-feedback-${feedback.id}|">
             <strong th:text="|居民反馈金额 ¥${feedback.reportedAmount}|"></strong>
             <p th:text="|${feedback.submitter} 提交于 ${#temporals.format(feedback.submittedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
             <p th:text="|原渠道缴费时间 ${#temporals.format(feedback.paidAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>

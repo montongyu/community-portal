@@ -101,16 +101,19 @@ class PetRefusals {
     }
   }
 
+  Entry managedEntry(long id, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return jdbc.sql(SELECT + " AND f.id = :id")
+        .param("community", actor.communityId())
+        .param("id", id)
+        .query(Entry.class)
+        .optional()
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到拒绝派单申请。"));
+  }
+
   @Transactional
   void recordDecision(long id, Decision decision, String note, Actor actor) {
-    actor.requireRole(Role.ADMIN);
-    var entry =
-        jdbc.sql(SELECT + " AND f.id = :id")
-            .param("community", actor.communityId())
-            .param("id", id)
-            .query(Entry.class)
-            .optional()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到拒绝派单申请。"));
+    var entry = managedEntry(id, actor);
     pets.task(entry.taskId(), actor, true);
     if (jdbc.sql(
                 """

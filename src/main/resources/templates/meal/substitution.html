@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐替换提案', ~{::main})}">
-<main th:with="entry=${proposal.history}, path=${mealBase + '/orders/' + order.id}">
+<main data-workflow-actions th:with="entry=${proposal.history}, path=${mealBase + '/orders/' + order.id}">
   <p><a class="button quiet back-link" th:href="@{${path}(stage=${orderFilter.stage},date=${orderFilter.date},
       restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}">返回订单详情</a></p>
-  <p class="notice" th:if="${notice != null}" th:text="${notice}"></p>
+  <h1 th:text="|替换提案 #${entry.id} · 助餐 #${order.id}|"></h1>
+  <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <section class="panel stack">
-    <h1 th:text="|替换提案 #${entry.id} · 助餐 #${order.id}|"></h1>
+    <h2>提案与处理记录</h2>
     <p class="status" th:text="${entry.decision.label}"></p>
     <dl class="details">
       <dt>就餐人</dt><dd th:text="${order.dinerName}"></dd>
@@ -20,11 +21,12 @@
       </th:block>
       <th:block th:if="${entry.withdrawalNote != null}"><dt>撤回原因</dt><dd th:text="${entry.withdrawalNote}"></dd></th:block>
     </dl>
-    <form method="post" class="action-row" th:if="${canDecide}" th:action="@{${path + '/substitutions/' + entry.id}}">
-      <button type="submit" name="accepted" value="true">同意替换</button>
+    <form id="meal-proposal" method="post" class="action-row" th:if="${canDecide}" th:action="@{${path + '/substitutions/' + entry.id}}">
+      <p th:if="${acceptanceBlock != null}" class="notice" th:text="${acceptanceBlock}"></p>
+      <button th:if="${acceptanceBlock == null}" type="submit" name="accepted" value="true">同意替换</button>
       <button class="quiet" type="submit" name="accepted" value="false">拒绝替换</button>
     </form>
-    <form method="post" class="stack" th:if="${currentActor.role.name() == 'RESTAURANT' && entry.decision.name() == 'PENDING'}"
+    <form method="post" class="stack" th:if="${canWithdraw}"
           th:action="@{${path + '/substitutions/' + entry.id + '/withdraw'}}">
       <th:block th:replace="~{meal/order-context :: fields}"></th:block>
       <label>撤回原因<input name="reason" maxlength="180" required></label>

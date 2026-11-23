@@ -133,6 +133,18 @@ class PetReplacements {
         .list();
   }
 
+  String confirmationBlock(PetCare.Detail detail, History history, Actor actor) {
+    var proposal = history.proposal();
+    var task = pets.task(detail.task().id(), actor, false);
+    if (!replaceable(task.state()) || task.selectedId() == null) return "原照护安排已离开可换人阶段。";
+    if (pets.agreement(task.id()).version() != proposal.fromVersion()) {
+      return "原约定已改约，请撤回旧提案后重新提出换人。";
+    }
+    var candidate = pets.application(task, proposal.candidateId());
+    return pets.appointmentBlock(
+        task, candidate.carerId(), candidate.startsAt(), candidate.endsAt(), actor);
+  }
+
   @Transactional
   public void propose(long id, Form form, Actor actor) {
     var task = pets.task(id, actor, true);

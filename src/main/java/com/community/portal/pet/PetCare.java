@@ -149,7 +149,7 @@ public class PetCare implements CalendarSource {
       boolean ownerMet,
       boolean carerMet) {}
 
-  public record Entry(Application application, List<Message> messages) {}
+  public record Entry(Application application, List<Message> messages, String selectionBlock) {}
 
   public record Message(String name, String note, OffsetDateTime sentAt) {}
 
@@ -171,6 +171,12 @@ public class PetCare implements CalendarSource {
 
   public record AccessInfo(String address, String contact, String handover, String title) {}
 
+  public record KeyProgress(
+      boolean pending, boolean receivedBoth, boolean canReceive, boolean canReturn) {}
+
+  record ProgressFacts(
+      State state, boolean hasApplications, boolean keysPending, OffsetDateTime changedAt) {}
+
   public record Detail(
       Summary task,
       String petName,
@@ -190,7 +196,8 @@ public class PetCare implements CalendarSource {
       String receipt,
       boolean hasPhoto,
       boolean recurring,
-      boolean canTerminate) {}
+      boolean canTerminate,
+      KeyProgress keyProgress) {}
 
   public record Attachment(Resource resource, String mediaType) {}
 
@@ -433,10 +440,28 @@ public class PetCare implements CalendarSource {
         participant ? task.petName() : null,
         participant ? task.petNotes() : null,
         visible.stream()
-            .map(application -> new Entry(application, messages(application.id())))
+            .map(
+                application ->
+                    new Entry(
+                        application,
+                        messages(application.id()),
+                        managing && task.state() == State.OPEN
+                            ? appointmentBlock(
+                                task,
+                                application.carerId(),
+                                application.startsAt(),
+                                application.endsAt(),
+                                actor)
+                            : null))
             .toList(),
         managing,
-        !resident && task.state() == State.OPEN && own == null && qualified,
+        !resident
+            && task.state() == State.OPEN
+            && own == null
+            && qualified
+            && task.windowEnd()
+                .minusMinutes(task.durationMinutes())
+                .isAfter(OffsetDateTime.now(zone)),
         selected,
         participant ? task.selectedId() : null,
         participant && task.ownerConfirmedAt() != null,
@@ -449,7 +474,48 @@ public class PetCare implements CalendarSource {
         participant ? task.receiptNote() : null,
         participant && task.photoKey() != null,
         recurring,
-        !recurring && !task.state().closed() && allowed(task, Action.CANCEL, actor));
+        !recurring && !task.state().closed() && allowed(task, Action.CANCEL, actor),
+        keyProgress(task, actor, managing || selected));
+  }
+
+  ProgressFacts progressFacts(long id, Actor actor) {
+    var fact =
+        jdbc.sql(
+                """
+        SELECT t.state, EXISTS (SELECT 1 FROM pet_application a WHERE a.task_id=t.id) AS has_applications,
+          false AS keys_pending,
+          GREATEST(t.created_at, (SELECT max(e.occurred_at) FROM pet_event e WHERE e.task_id=t.id)) AS changed_at
+        FROM pet_task t WHERE t.id=:task AND t.community_id=:community
+        """)
+            .param("task", id)
+            .param("community", actor.communityId())
+            .query(ProgressFacts.class)
+            .optional()
+            .orElseThrow(this::missing);
+    if (fact.state() != State.LEFT) return fact;
+    var records = currentKeys(id);
+    boolean pending =
+        !records.isEmpty() && records.stream().filter(k -> k.step() == KeyStep.RETURN).count() != 2;
+    return new ProgressFacts(fact.state(), fact.hasApplications(), pending, fact.changedAt());
+  }
+
+  private KeyProgress keyProgress(Task task, Actor actor, boolean participant) {
+    if (!participant || !task.state().liveVisit())
+      return new KeyProgress(false, false, false, false);
+    var records = currentKeys(task.id());
+    var side = actor.role() == Role.RESIDENT ? "OWNER" : "CARER";
+    boolean receivedBoth = records.stream().filter(k -> k.step() == KeyStep.RECEIVE).count() == 2;
+    boolean pending =
+        !records.isEmpty() && records.stream().filter(k -> k.step() == KeyStep.RETURN).count() != 2;
+    return new KeyProgress(
+        pending,
+        receivedBoth,
+        task.state() != State.LEFT
+            && records.stream()
+                .noneMatch(k -> k.step() == KeyStep.RECEIVE && side.equals(k.side())),
+        receivedBoth
+            && records.stream()
+                .noneMatch(k -> k.step() == KeyStep.RETURN && side.equals(k.side())));
   }
 
   @Transactional
@@ -541,18 +607,37 @@ public class PetCare implements CalendarSource {
 
   void checkAppointment(
       Task task, long carer, OffsetDateTime start, OffsetDateTime end, Actor actor) {
+    checkAppointment(task, carer, start, end, actor, true);
+  }
+
+  String appointmentBlock(
+      Task task, long carer, OffsetDateTime start, OffsetDateTime end, Actor actor) {
+    try {
+      checkAppointment(task, carer, start, end, actor, false);
+      return null;
+    } catch (AccessDeniedException denied) {
+      return denied.getMessage();
+    } catch (ResponseStatusException conflict) {
+      return conflict.getReason();
+    }
+  }
+
+  private void checkAppointment(
+      Task task, long carer, OffsetDateTime start, OffsetDateTime end, Actor actor, boolean lock) {
     dossier.requireQualified(carer, actor.communityId(), task.petType());
     if (!start.isAfter(OffsetDateTime.now(zone))) {
       throw conflict("所选到访时段已开始，请重新安排需求。");
     }
-    jdbc.sql("SELECT id FROM portal_account WHERE id = :carer FOR NO KEY UPDATE")
-        .param("carer", carer)
-        .query(Long.class)
-        .single();
-    jdbc.sql("SELECT id FROM household_item WHERE id = :pet FOR NO KEY UPDATE")
-        .param("pet", task.petId())
-        .query(Long.class)
-        .single();
+    if (lock) {
+      jdbc.sql("SELECT id FROM portal_account WHERE id = :carer FOR NO KEY UPDATE")
+          .param("carer", carer)
+          .query(Long.class)
+          .single();
+      jdbc.sql("SELECT id FROM household_item WHERE id = :pet FOR NO KEY UPDATE")
+          .param("pet", task.petId())
+          .query(Long.class)
+          .single();
+    }
     if (jdbc.sql(
             """
         SELECT EXISTS (SELECT 1 FROM pet_agreement a JOIN pet_task t ON t.id = a.task_id

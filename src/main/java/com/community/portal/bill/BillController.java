@@ -77,7 +77,28 @@ class BillController {
       @RequestParam(required = false) Integer sourceVersion,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
-    model.addAttribute("detail", bills.detail(id, actor));
+    var detail = bills.detail(id, actor);
+    model.addAttribute("detail", detail);
+    model.addAttribute("progress", BillProgress.detail(detail, actor.role()));
+    if (model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
+      Long item = source.item("payment:submitted:");
+      if (item == null) item = source.item("payment:reviewed:");
+      if (item != null) {
+        for (var history : detail.history()) {
+          for (var feedback : history.feedback()) {
+            if (feedback.id() == item) {
+              sourceVersion = history.version().versionNo();
+              model.addAttribute(
+                  "workflowProcessed",
+                  feedback.decision() != null || sourceVersion != detail.bill().versionNo());
+              model.addAttribute("workflowReference", "#bill-feedback-" + item);
+            }
+          }
+        }
+      } else if (sourceVersion != null && sourceVersion < detail.bill().versionNo()) {
+        model.addAttribute("workflowProcessed", true);
+      }
+    }
     model.addAttribute("sourceVersion", sourceVersion);
     model.addAttribute("billBase", base(actor));
     model.addAttribute("today", LocalDate.now(zone));

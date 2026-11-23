@@ -1,5 +1,6 @@
 package com.community.portal.repair;
 
+import com.community.portal.bill.WorkflowNotices;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import java.math.BigDecimal;
@@ -118,6 +119,34 @@ public class RepairController {
     long primary = tracking.canonical(id);
     boolean admin = actor.role() == Role.ADMIN;
     model.addAttribute("detail", detail);
+    model.addAttribute(
+        "progress",
+        RepairProgress.detail(
+            detail, primary, primary == id ? null : tracking.mergedAt(id), actor.role()));
+    if (model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
+      if (source.matches("repair:new:")) {
+        model.addAttribute(
+            "workflowProcessed", primary != id || order.getStatus() != RepairStatus.SUBMITTED);
+      } else if (source.matches("repair:inspect:")) {
+        model.addAttribute(
+            "workflowProcessed",
+            primary != id || order.getStatus() != RepairStatus.AWAITING_INSPECTION);
+      }
+      Long quoteId = source.item("REPAIR_QUOTE:");
+      detail.quotes().stream()
+          .filter(quote -> quoteId != null && quote.id() == quoteId)
+          .findFirst()
+          .ifPresent(
+              quote -> {
+                model.addAttribute(
+                    "workflowProcessed",
+                    primary != id
+                        || quote.decision() != null
+                        || order.getStatus() != RepairStatus.ASSIGNED
+                        || quote.roundNo() != order.getRoundNo());
+                model.addAttribute("workflowReference", "#quote-" + quote.id());
+              });
+    }
     model.addAttribute("primaryRepair", primary);
     model.addAttribute(
         "similarPublicRepairs",
@@ -143,12 +172,19 @@ public class RepairController {
 
   @GetMapping("/resident/repairs/{id}/public")
   String publicDetail(
-      @PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model,
+      org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
     var detail = tracking.detail(id, actor);
     if (detail.order().id() != id) {
+      if (model.getAttribute("workflowSource") instanceof WorkflowNotices.Source) {
+        redirect.addFlashAttribute("workflowArchiveNotice", true);
+      }
       return publicRedirect(detail.order().id());
     }
     model.addAttribute("publicRepair", detail);
+    model.addAttribute("progress", RepairProgress.publicDetail(detail));
     return "repair/public";
   }
 

@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('公共报修进度', ~{::main})}">
-<main th:with="item=${publicRepair.order}, path=${'/resident/repairs/' + item.id + '/public'}">
+<main data-workflow-actions th:with="item=${publicRepair.order}, path=${'/resident/repairs/' + item.id + '/public'}">
   <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回报修与便民</a></p>
+  <h1 th:text="|公共报修 #${item.id} · ${item.location}|"></h1>
+  <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <section class="panel stack">
-    <h1 th:text="|公共报修 #${item.id} · ${item.location}|"></h1>
-    <p><span class="status" th:text="${item.status.label}"></span>
-       <span class="secondary" th:text="|${publicRepair.reportCount} 条原报修|"></span></p>
+    <p class="secondary" th:text="|${publicRepair.reportCount} 条原报修|"></p>
     <p th:if="${publicRepair.worker != null}" th:text="|当前处理人 · ${publicRepair.worker}|"></p>
     <ul class="record-list" th:unless="${publicRepair.ownOriginals.empty}">
       <li th:each="original : ${publicRepair.ownOriginals}"><a th:href="@{/resident/repairs/{id}(id=${original})}"

@@ -15,7 +15,13 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 class PublicRepairTracking {
-  public record Summary(long id, String location, RepairCategory category, RepairStatus status) {}
+  public record Summary(
+      long id,
+      String location,
+      RepairCategory category,
+      RepairStatus status,
+      int roundNo,
+      OffsetDateTime updatedAt) {}
 
   public record Location(
       long id,
@@ -41,7 +47,8 @@ class PublicRepairTracking {
       List<Long> ownOriginals,
       List<Note> notes,
       List<Progress> progress,
-      List<RepairFeedback.Entry> ownFeedback) {}
+      List<RepairFeedback.Entry> ownFeedback,
+      List<RepairFees.Quote> quotes) {}
 
   private static final String ORDER_SCOPE =
       """
@@ -51,7 +58,8 @@ class PublicRepairTracking {
       """;
   private static final String SUMMARIES =
       """
-      SELECT o.id, coalesce(f.location,o.location_details) AS location, o.service_category AS category, o.status
+      SELECT o.id, coalesce(f.location,o.location_details) AS location, o.service_category AS category,
+        o.status, o.round_no, o.updated_at
       FROM repair_order o LEFT JOIN repair_facility f ON f.id = o.facility_id AND f.community_id = o.community_id
       WHERE o.community_id = :community AND o.service_category IN ('LIGHTING','DRAINAGE')
       """;
@@ -71,10 +79,12 @@ class PublicRepairTracking {
 
   private final JdbcClient jdbc;
   private final RepairFeedback feedback;
+  private final RepairFees fees;
 
-  PublicRepairTracking(JdbcClient jdbc, RepairFeedback feedback) {
+  PublicRepairTracking(JdbcClient jdbc, RepairFeedback feedback, RepairFees fees) {
     this.jdbc = jdbc;
     this.feedback = feedback;
+    this.fees = fees;
   }
 
   List<Summary> followed(Actor actor) {
@@ -122,6 +132,14 @@ class PublicRepairTracking {
         .query(Long.class)
         .optional()
         .orElse(id);
+  }
+
+  OffsetDateTime mergedAt(long id) {
+    return jdbc.sql("SELECT merged_at FROM repair_public_merge WHERE original_id = :id")
+        .param("id", id)
+        .query(OffsetDateTime.class)
+        .optional()
+        .orElse(null);
   }
 
   List<Merge> merges(long id, Actor actor) {
@@ -277,7 +295,8 @@ class PublicRepairTracking {
         originals,
         notes,
         progress,
-        myFeedback);
+        myFeedback,
+        fees.history(root));
   }
 
   @Transactional

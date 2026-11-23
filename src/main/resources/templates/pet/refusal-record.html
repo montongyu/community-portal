@@ -1,4 +1,5 @@
-<dl xmlns:th="http://www.thymeleaf.org" th:fragment="record(entry)" class="details">
+<th:block xmlns:th="http://www.thymeleaf.org">
+<dl th:fragment="record(entry)" class="details">
   <dt>状态</dt><dd th:text="${entry.status()}"></dd>
   <dt>照护者</dt><dd th:text="${entry.carer}"></dd>
   <dt>申请理由</dt><dd th:text="${entry.reason}"></dd>
@@ -9,3 +10,16 @@
     <dt>处理时间</dt><dd th:text="${#temporals.format(entry.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></dd>
   </th:block>
 </dl>
+<th:block th:fragment="decision(entry, detailView)">
+  <form class="stack" th:id="|refusal-decision-${entry.id}|" th:if="${entry.decision == null}"
+        method="post" th:action="@{/admin/pet-refusals/{id}(id=${entry.id})}">
+    <input th:if="${detailView}" type="hidden" name="detailView" value="true">
+    <p>登记线下处理结果。处理结果独立于原预约，后续可按原流程取消或更换照护者。</p>
+    <label>处理意见<textarea required maxlength="500" name="note"></textarea></label>
+    <div class="action-row">
+      <button name="decision" value="APPROVED">登记同意</button>
+      <button name="decision" value="REJECTED" class="quiet">登记驳回</button>
+    </div>
+  </form>
+</th:block>
+</th:block>

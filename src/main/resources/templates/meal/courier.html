@@ -1,10 +1,9 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('配送任务', ~{::main})}">
-<main>
+<main data-workflow-actions>
   <p><a class="button quiet back-link" th:href="@{/staff/courier/meals/orders}">返回配送订单</a></p>
   <h1 th:text="|配送 #${order.id}|"></h1>
-  <p><span class="status" th:text="${order.status.label}"></span></p>
-  <p th:if="${order.status.name() == 'DELIVERED'}">待居民确认</p>
+  <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <section class="panel">
     <h2>配送信息</h2>
     <dl class="details">
@@ -13,7 +12,7 @@
       <dt>联系人</dt><dd th:text="|${order.contactName} · ${order.contactPhone}|"></dd>
       <dt>送达时段</dt><dd th:text="|${order.serviceDate} ${order.startTime}–${order.endTime}|"></dd>
     </dl>
-    <form method="post" th:if="${order.next != null}" th:action="@{/staff/courier/meals/orders/{id}/advance(id=${order.id})}">
+    <form id="meal-advance" method="post" th:if="${order.next != null}" th:action="@{/staff/courier/meals/orders/{id}/advance(id=${order.id})}">
       <button type="submit" name="status" th:value="${order.next.name()}" th:text="${order.next.label}"></button>
     </form>
   </section>

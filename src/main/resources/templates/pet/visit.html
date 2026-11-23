@@ -1,16 +1,16 @@
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="actions">
-  <section class="panel" th:if="${(live && (owner || carer)) || !detail.keys.empty}">
+  <section id="pet-keys" class="panel" th:if="${(live && (owner || carer)) || !detail.keys.empty}">
     <h2>实体钥匙交接</h2>
     <ul class="record-list">
       <li th:each="record : ${detail.keys}"
           th:text="|第 ${record.handoverRound} 次交接 · ${record.name}确认${record.step.label} · ${#temporals.format(record.occurredAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></li>
     </ul>
-    <form method="post" th:if="${live && (owner || carer)}" th:action="@{${route + '/keys'}}">
-      <button class="quiet" type="submit" name="step" value="RECEIVE" th:if="${state != 'LEFT'}">确认领取钥匙</button>
-      <button class="quiet" type="submit" name="step" value="RETURN">确认归还钥匙</button>
+    <form method="post" th:if="${detail.keyProgress.canReceive || detail.keyProgress.canReturn}" th:action="@{${route + '/keys'}}">
+      <button class="quiet" type="submit" name="step" value="RECEIVE" th:if="${detail.keyProgress.canReceive}">确认领取钥匙</button>
+      <button class="quiet" type="submit" name="step" value="RETURN" th:if="${detail.keyProgress.canReturn}">确认归还钥匙</button>
     </form>
   </section>
-  <section class="panel" th:if="${!detail.checklist.empty}">
+  <section id="pet-visit" class="panel" th:if="${!detail.checklist.empty || (live && (owner || carer))}">
     <h2>照护回执和清单</h2>
     <form method="post" th:if="${carer && state == 'CONFIRMED'}" th:action="@{${route + '/arrive'}}">
       <button type="submit">登记到达</button>
@@ -25,7 +25,8 @@
         </form>
       </li>
     </ul>
-    <form class="stack" method="post" enctype="multipart/form-data" th:if="${carer && state == 'ARRIVED'}"
+    <form id="pet-leave" class="stack" method="post" enctype="multipart/form-data"
+          th:if="${carer && state == 'ARRIVED' && detail.checklist.?[doneAt == null].empty}"
           th:action="@{${route + '/leave'}}">
       <h3>离开检查</h3>
       <label class="check"><input type="checkbox" name="doors" value="true" required>已检查门窗和门锁</label>
@@ -36,7 +37,8 @@
     </form>
     <p th:if="${detail.receipt != null}" th:text="${detail.receipt}"></p>
     <a th:if="${detail.hasPhoto}" th:href="@{${route + '/photo'}}">查看照护照片</a>
-    <form class="stack" method="post" th:if="${owner && state == 'LEFT'}" th:action="@{${route + '/verify'}}">
+    <form id="pet-verify" class="stack" method="post" th:if="${owner && state == 'LEFT' && !detail.keyProgress.pending}"
+          th:action="@{${route + '/verify'}}">
       <label>验收说明<textarea name="note" required maxlength="300"></textarea></label>
       <button type="submit">确认验收</button>
     </form>

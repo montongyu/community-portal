@@ -8,6 +8,7 @@ import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
+import com.community.portal.web.WorkflowProgress;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -28,7 +29,7 @@ public class MealOrders implements CalendarSource {
       SELECT o.id, o.restaurant_id, o.diner_id, o.restaurant_name, o.restaurant_address,
         o.mode, o.status, o.service_date, o.start_time, o.end_time, o.diner_name,
         o.preferences, o.restrictions, o.delivery_address, o.contact_name, o.contact_phone,
-        o.courier_account_id
+        o.courier_account_id, o.updated_at
       FROM meal_order o WHERE o.id = :id AND o.community_id = :community
       """;
   private static final String COURIERS =
@@ -69,7 +70,8 @@ public class MealOrders implements CalendarSource {
       String deliveryAddress,
       String contactName,
       String contactPhone,
-      Long courierAccountId) {}
+      Long courierAccountId,
+      OffsetDateTime updatedAt) {}
 
   public record Summary(
       long id,
@@ -97,8 +99,7 @@ public class MealOrders implements CalendarSource {
       List<Courier> couriers,
       BigDecimal total,
       String preparationBlock,
-      Long planId,
-      String nextStep) {}
+      Long planId) {}
 
   public record CourierDetail(
       long id,
@@ -111,7 +112,8 @@ public class MealOrders implements CalendarSource {
       LocalTime startTime,
       LocalTime endTime,
       MealStatus status,
-      MealStatus next) {}
+      MealStatus next,
+      WorkflowProgress progress) {}
 
   private final JdbcClient jdbc;
   private final MealAccess access;
@@ -256,8 +258,7 @@ public class MealOrders implements CalendarSource {
             .param("id", id)
             .query(Long.class)
             .optional()
-            .orElse(null),
-        nextStep(order.status(), order.mode(), order.courierAccountId()));
+            .orElse(null));
   }
 
   @Transactional(readOnly = true)
@@ -275,7 +276,16 @@ public class MealOrders implements CalendarSource {
         order.startTime(),
         order.endTime(),
         order.status(),
-        nextFor(order, actor));
+        nextFor(order, actor),
+        MealProgress.stage(
+            order.status(),
+            order.mode(),
+            false,
+            actor.role(),
+            nextFor(order, actor),
+            "",
+            false,
+            order.updatedAt()));
   }
 
   public boolean visible(long id, Actor actor) {

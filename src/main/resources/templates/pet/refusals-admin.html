@@ -3,18 +3,12 @@
 <main>
   <a class="button quiet back-link" th:href="@{/admin/pet-qualifications}">返回照护管理</a>
   <h1>拒绝派单申请</h1>
+  <p class="notice" th:if="${notice != null}" th:text="${notice}"></p>
   <p th:if="${refs.empty}">暂无申请。</p>
   <section class="panel" th:each="entry : ${refs}" th:id="|refusal-${entry.id}|">
-    <h2 th:text="|照护 #${entry.taskId} · 申请 #${entry.id}|"></h2>
+    <h2><a th:href="@{/admin/pet-refusals/{id}(id=${entry.id})}" th:text="|照护 #${entry.taskId} · 申请 #${entry.id}|"></a></h2>
     <dl th:replace="~{pet/refusal-record :: record(${entry})}"></dl>
-    <form class="stack" th:if="${entry.decision == null}" method="post" th:action="@{/admin/pet-refusals/{id}(id=${entry.id})}">
-      <p>登记线下处理结果。提交后保留原预约，后续可按原流程取消或更换照护者。</p>
-      <label>处理意见<textarea required maxlength="500" name="note"></textarea></label>
-      <div class="action-row">
-        <button name="decision" value="APPROVED">登记同意</button>
-        <button name="decision" value="REJECTED" class="quiet">登记驳回</button>
-      </div>
-    </form>
+    <th:block th:replace="~{pet/refusal-record :: decision(${entry}, false)}"></th:block>
   </section>
 </main>
 </html>

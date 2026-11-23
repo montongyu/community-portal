@@ -1,4 +1,4 @@
-<section xmlns:th="http://www.thymeleaf.org" th:fragment="section" class="panel"
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="section" id="repair-fees" class="panel"
          th:if="${detail.booking != null || !detail.quotes.empty || detail.nextQuote != null}">
   <h2>费用确认</h2>
   <p class="secondary">费用承担、计费和取消规则待定。</p>
@@ -11,14 +11,14 @@
       <p class="secondary" th:text="|${quote.proposer ?: '平台配置'} · 第 ${quote.roundNo} 轮 · ${#temporals.format(quote.proposedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       <p class="secondary" th:if="${quote.decidedAt != null}"
          th:text="|${quote.reviewer} · ${quote.decision.label} · ${#temporals.format(quote.decidedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
-      <form method="post" th:if="${detail.canConfirm && status == 'ASSIGNED' && quote.decision == null}"
+      <form method="post" th:if="${!archived && detail.canConfirm && status == 'ASSIGNED' && quote.roundNo == order.roundNo && quote.decision == null}"
             th:action="@{${repairBase + '/' + order.id + '/quotes/' + quote.id + '/decide'}}">
         <button type="submit" name="decision" value="APPROVED">确认费用</button>
         <button class="quiet" type="submit" name="decision" value="REJECTED">拒绝报价</button>
       </form>
     </li>
   </ul>
-  <form class="stack" method="post" th:if="${detail.nextQuote != null}"
+  <form class="stack" method="post" th:if="${!archived && detail.nextQuote != null}"
         th:action="@{/partner/repairs/{id}/quote(id=${order.id})}">
     <input type="hidden" name="kind" th:value="${detail.nextQuote.name()}">
     <label th:unless="${detail.nextQuote.name() == 'CHECK'}">金额（元）

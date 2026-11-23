@@ -9,7 +9,7 @@
     <label>改约原因<textarea name="reason" required maxlength="300"></textarea></label>
     <button type="submit">提出单次改约</button>
   </form>
-  <article class="stack" th:each="item : ${rescheduling.history}">
+  <article class="stack" th:each="item : ${rescheduling.history}" th:id="|pet-reschedule-${item.id}|">
     <h3 th:text="|改约 #${item.id} · ${item.decision == null ? '待另一方确认' : item.decision.label}|"></h3>
     <dl class="details">
       <dt>原照护约定</dt><dd th:text="|${#temporals.format(item.oldStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(item.oldEnd.atZoneSameInstant(@portalZone),'HH:mm')}|"></dd>

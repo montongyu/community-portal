@@ -27,24 +27,18 @@
     </th:block>
     <th:block th:if="${message.service() && !message.expired()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
-      <a class="button quiet" th:if="${message.serviceUrl != null}" th:href="@{${message.serviceUrl}}"
-         th:text="${message.serviceKind.name() == 'REPAIR_QUOTE' ? '查看待确认报价' : '查看原业务进度'}"></a>
-      <p th:unless="${message.serviceUrl != null}" class="secondary">当前账号可接收通知，详情需另有查看权限。</p>
+      <p th:if="${progressTarget == null}" class="secondary">当前账号可接收通知，详情需另有查看权限。</p>
     </th:block>
     <th:block th:if="${message.repair()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
       <p>社区已为此工单安排新的处理人员，可打开工单查看进度。</p>
-      <a class="button quiet" th:href="@{${'/resident/repairs/' + message.repairOrderId + (message.publicRepair ? '/public' : '')}}">查看工单进度</a>
     </th:block>
     <th:block th:if="${message.meal()}">
       <p><span class="status" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
       <p>餐厅提出了菜品替换。确认前请核对原菜、替代规格和就餐人的忌口。</p>
       <p class="secondary" th:if="${message.mealOrderId == null}">当前账号可收提醒，查看提案需要就餐人的记录查看授权。</p>
-      <a class="button quiet" th:if="${message.mealOrderId != null}"
-         th:href="@{/resident/meals/orders/{id}/substitutions/{proposal}(id=${message.mealOrderId},proposal=${message.mealSubstitutionId})}">查看替换提案</a>
     </th:block>
     <p th:if="${message.business()}" th:text="${message.summary()}"></p>
-    <p th:if="${message.business()}"><a class="button quiet" th:href="@{${message.eventUrl}}">查看相关业务</a></p>
     <dl class="details">
       <dt>生成时间</dt><dd th:text="${#temporals.format(message.generatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
       <dt>入站时间</dt><dd th:text="${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
@@ -60,7 +54,7 @@
         <input type="hidden" name="filter" th:value="${filter.name()}">
         <button type="submit">标记已读</button>
       </form>
-      <a th:if="${message.canViewBill}" class="button quiet" th:href="@{/resident/bills/{id}(id=${message.billId})}">查看账单详情</a>
+      <a th:if="${progressTarget != null}" class="button quiet" th:href="@{${progressTarget}}">查看当前业务进度</a>
       <p th:if="${!message.business() && !message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired() && !message.canViewBill}" class="secondary">当前账号有提醒接收权限，账单详情需要查看授权。</p>
     </div>
   </section>

@@ -1,0 +1,43 @@
+<section xmlns:th="http://www.thymeleaf.org" th:fragment="summary(progress)"
+         class="panel workflow-progress" aria-labelledby="workflow-progress-title" id="workflow-progress">
+  <div class="workflow-progress-header">
+    <h2 id="workflow-progress-title">办理进度</h2>
+    <span class="status" th:classappend="${progress.ended ? 'workflow-ended' : ''}" th:text="${progress.state}"></span>
+  </div>
+  <p th:if="${workflowSource != null}" class="notice" role="status"
+     th:text="${workflowProcessed == true || (workflowProcessed == null && progress.ended) ? '该事项已处理。以下是当前办理进度。' : '以下是该通知对应业务的当前办理进度。'}"></p>
+  <p th:if="${workflowArchiveNotice == true}" class="notice" role="status">通知对应的原工单已合并归档。以下是主工单的当前进度。</p>
+  <p th:if="${workflowReference != null}"><a th:href="@{${workflowReference}}">查看通知关联记录</a></p>
+  <p th:if="${notice != null}" class="notice" role="status" th:text="${notice}"></p>
+  <dl class="workflow-facts">
+    <div>
+      <dt>当前处理方</dt>
+      <dd th:text="${progress.step == null ? '本流程已结束' : progress.step.owner}"></dd>
+    </div>
+    <div th:if="${progress.step != null}">
+      <dt>下一步</dt>
+      <dd th:text="${progress.step.next}"></dd>
+    </div>
+    <div>
+      <dt>最近一次变更</dt>
+      <dd th:if="${progress.changedAt == null}">暂无可核实的变更时间</dd>
+      <dd th:if="${progress.changedAt != null}">
+        <time th:datetime="${progress.changedAt}" th:text="${#temporals.format(progress.changedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></time>
+      </dd>
+    </div>
+  </dl>
+  <p class="workflow-explanation" th:if="${progress.explanation != null}" th:text="${progress.explanation}"></p>
+  <div th:if="${progress.step != null && progress.step.action != null}">
+    <a class="button" th:href="@{${progress.step.action.href}}" th:text="${progress.step.action.label}"></a>
+  </div>
+  <div class="workflow-parallel" th:unless="${progress.parallel.empty}">
+    <h3>相关待办</h3>
+    <ul class="record-list">
+      <li th:each="step : ${progress.parallel}">
+        <strong th:text="${step.owner}"></strong>
+        <p th:text="${step.next}"></p>
+        <a class="button quiet" th:if="${step.action != null}" th:href="@{${step.action.href}}" th:text="${step.action.label}"></a>
+      </li>
+    </ul>
+  </div>
+</section>

@@ -54,7 +54,11 @@ class PetRescheduling {
       OffsetDateTime decidedAt) {}
 
   public record Panel(
-      List<Change> history, boolean canPropose, boolean canDecide, boolean canWithdraw) {}
+      List<Change> history,
+      boolean canPropose,
+      boolean canDecide,
+      boolean canWithdraw,
+      boolean openForDecision) {}
 
   private static final String HISTORY =
       """
@@ -79,7 +83,7 @@ class PetRescheduling {
   Panel panel(PetCare.Detail detail, Actor actor) {
     long id = detail.task().id();
     if (detail.recurring() || !pets.caseParticipant(id, actor)) {
-      return new Panel(List.of(), false, false, false);
+      return new Panel(List.of(), false, false, false, false);
     }
     var history =
         jdbc.sql(HISTORY + " ORDER BY q.id DESC").param("task", id).query(Change.class).list();
@@ -93,7 +97,10 @@ class PetRescheduling {
         history,
         eligible && pending == null,
         eligible && pending != null && pending.proposerRole() != actor.role(),
-        eligible && pending != null && canWithdraw(id, pending, actor));
+        eligible && pending != null && canWithdraw(id, pending, actor),
+        pending != null
+            && detail.task().state() == State.CONFIRMED
+            && detail.agreement().startsAt().isAfter(OffsetDateTime.now(zone)));
   }
 
   @Transactional

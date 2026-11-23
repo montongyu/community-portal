@@ -1,5 +1,6 @@
 package com.community.portal.pet;
 
+import com.community.portal.bill.WorkflowNotices;
 import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
 import java.time.LocalTime;
@@ -70,10 +71,57 @@ class PetController {
   String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
     var detail = pets.detail(id, actor);
     model.addAttribute("detail", detail);
-    model.addAttribute("refusals", refusals.history(detail, actor));
-    model.addAttribute("rescheduling", rescheduling.panel(detail, actor));
+    var refusalsForTask = refusals.history(detail, actor);
+    var reschedulingForTask = rescheduling.panel(detail, actor);
+    model.addAttribute("refusals", refusalsForTask);
+    model.addAttribute("rescheduling", reschedulingForTask);
     var changes = replacements.visible(detail, actor);
     model.addAttribute("replacements", changes);
+    var replacementBlocks = new java.util.HashMap<Long, String>();
+    for (var history : changes) {
+      var proposal = history.proposal();
+      if (proposal.pending()
+          && (detail.canManage() || actor.accountId() == proposal.candidateAccount())) {
+        String block = replacements.confirmationBlock(detail, history, actor);
+        if (block != null) replacementBlocks.put(proposal.id(), block);
+      }
+    }
+    model.addAttribute("replacementBlocks", replacementBlocks);
+    model.addAttribute(
+        "progress",
+        PetProgress.detail(
+            detail,
+            pets.progressFacts(id, actor),
+            actor,
+            reschedulingForTask,
+            changes,
+            refusalsForTask,
+            replacementBlocks));
+    if (model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
+      if (source.matches("pet:application:")) {
+        model.addAttribute("workflowProcessed", detail.task().state() != PetTypes.State.OPEN);
+        if (!detail.entries().isEmpty())
+          model.addAttribute("workflowReference", "#pet-applications");
+      }
+      Long refusalId = source.item("pet:refusal:");
+      if (refusalId == null) refusalId = source.item("pet:refusal-result:");
+      for (var entry : refusalsForTask) {
+        if (refusalId != null && entry.id() == refusalId) {
+          model.addAttribute("workflowProcessed", entry.decision() != null);
+          model.addAttribute("workflowReference", "#dispatch-refusal");
+        }
+      }
+      Long rescheduleId = source.item("PET_RESCHEDULE:");
+      for (var entry : reschedulingForTask.history()) {
+        if (rescheduleId != null && entry.id() == rescheduleId) {
+          model.addAttribute("workflowProcessed", entry.decision() != null);
+          model.addAttribute("workflowReference", "#pet-reschedule-" + entry.id());
+        }
+      }
+      if (source.matches("pet:state:" + id + ":LEFT")) {
+        model.addAttribute("workflowProcessed", detail.task().state() != PetTypes.State.LEFT);
+      }
+    }
     model.addAttribute(
         "pendingReplacement",
         changes.stream()
@@ -197,13 +245,28 @@ class PetController {
     return "pet/refusals-admin";
   }
 
+  @GetMapping("/admin/pet-refusals/{id}")
+  String refusalDetail(
+      @PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+    var entry = refusals.managedEntry(id, actor);
+    model.addAttribute("entry", entry);
+    model.addAttribute(
+        "progress", PetProgress.administrative(pets.progressFacts(entry.taskId(), actor), entry));
+    model.addAttribute("workflowProcessed", entry.decision() != null);
+    return "pet/refusal-admin-detail";
+  }
+
   @PostMapping("/admin/pet-refusals/{id}")
   String reviewRefusal(
       @PathVariable long id,
       @RequestParam PetRefusals.Decision decision,
       @RequestParam String note,
-      @ModelAttribute("currentActor") Actor actor) {
+      @RequestParam(defaultValue = "false") boolean detailView,
+      @ModelAttribute("currentActor") Actor actor,
+      org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
     refusals.recordDecision(id, decision, note, actor);
+    redirect.addFlashAttribute("notice", "拒绝派单申请的处理结果已登记。");
+    if (detailView) return "redirect:/admin/pet-refusals/" + id;
     return "redirect:/admin/pet-refusals#refusal-" + id;
   }
 

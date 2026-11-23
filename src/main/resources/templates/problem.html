@@ -4,7 +4,7 @@
 <main>
   <section class="panel">
     <h1>无法继续</h1>
-    <p th:text="${message ?: '暂时无法处理此请求。'}"></p>
+    <p data-workflow-problem th:text="${message ?: '暂时无法处理此请求。'}"></p>
     <a class="button quiet back-link" th:href="@{/}">返回首页</a>
   </section>
 </main>

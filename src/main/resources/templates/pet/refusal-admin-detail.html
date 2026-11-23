@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('拒绝派单申请详情', ~{::main})}">
+<main data-workflow-actions>
+  <p><a class="button quiet back-link" th:href="@{/admin/pet-refusals}">返回拒绝派单申请</a></p>
+  <h1 th:text="|照护 #${entry.taskId} · 拒绝派单申请 #${entry.id}|"></h1>
+  <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
+  <section class="panel">
+    <h2>申请与处理记录</h2>
+    <dl th:replace="~{pet/refusal-record :: record(${entry})}"></dl>
+    <th:block th:replace="~{pet/refusal-record :: decision(${entry}, true)}"></th:block>
+  </section>
+</main>
+</html>

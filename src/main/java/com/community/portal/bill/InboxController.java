@@ -48,6 +48,7 @@ class InboxController {
     model.addAttribute("filter", filter);
     var message = inbox.detail(id, actor);
     model.addAttribute("message", message);
+    model.addAttribute("progressTarget", WorkflowNotices.target(message));
     if (message.manual()) {
       model.addAttribute("manualReminder", reminders.residentReminder(message.manualReminderId()));
       model.addAttribute("incidentId", incidents.linked(message.manualReminderId(), actor));

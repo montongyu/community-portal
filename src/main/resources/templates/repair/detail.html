@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('报修工单详情', ~{::main})}">
-<main th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}, archived=${primaryRepair != detail.order.id}">
+<main data-workflow-actions th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}, archived=${primaryRepair != detail.order.id}">
   <p><a class="button quiet back-link" th:href="@{${repairBase}}">返回工单列表</a></p>
   <div class="page-heading">
     <h1 th:text="|工单 #${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
@@ -11,9 +11,9 @@
     <th:block th:if="${currentActor.role.name() == 'ADMIN' || currentActor.role.name() == 'RESIDENT'}">
       <th:block th:replace="~{incident/source-links :: links(${@incidentCases.references('REPAIR', order.id, currentActor)}, ${currentActor.role.path + '/incidents'})}"></th:block>
     </th:block>
-    <span class="status" th:text="${order.status.label}"></span>
     <span class="secondary" th:text="|第 ${order.roundNo} 轮|"></span>
   </div>
+  <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <th:block th:replace="~{repair/tracking :: related}"></th:block>
   <section class="panel">
     <h2>工单信息</h2>
@@ -54,14 +54,14 @@
     </div>
   </section>
 
-  <section class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'SUBMITTED'}">
+  <section id="repair-accept" class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'SUBMITTED'}">
     <h2>受理工单</h2>
     <form class="stack" method="post" th:action="@{/admin/repairs/{id}/accept(id=${order.id})}">
       <label>受理说明<textarea name="note" maxlength="1200" required></textarea></label>
       <button type="submit">确认受理</button>
     </form>
   </section>
-  <section class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'ACCEPTED'}">
+  <section id="repair-assign" class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'ACCEPTED'}">
     <h2>分派合作人员</h2>
     <p th:if="${detail.partners.empty}">本社区暂无可承接该设施类别的合作人员。</p>
     <form class="stack" method="post" th:unless="${detail.partners.empty}"
@@ -77,13 +77,13 @@
     </form>
   </section>
   <th:block th:replace="~{repair/fees :: section}"></th:block>
-  <section class="panel" th:if="${detail.canStart}">
+  <section id="repair-start" class="panel" th:if="${!archived && detail.canStart}">
     <h2>开始上门服务</h2>
     <form method="post" th:action="@{/partner/repairs/{id}/begin(id=${order.id})}">
       <button type="submit">开始履约</button>
     </form>
   </section>
-  <section class="panel" th:if="${detail.canSubmitResult}">
+  <section id="repair-result" class="panel" th:if="${!archived && detail.canSubmitResult}">
     <h2>提交处理结果</h2>
     <form class="stack" method="post" enctype="multipart/form-data"
           th:action="@{/partner/repairs/{id}/result(id=${order.id})}">
@@ -92,7 +92,7 @@
       <button type="submit">提交结果待验收</button>
     </form>
   </section>
-  <section class="panel" th:if="${detail.canConfirm && status == 'AWAITING_INSPECTION'}">
+  <section id="repair-inspection" class="panel" th:if="${!archived && detail.canConfirm && status == 'AWAITING_INSPECTION'}">
     <h2 th:text="${order.category.privateService ? '居民验收' : '社区验收'}"></h2>
     <form class="stack" method="post" th:action="@{${repairBase + '/' + order.id + '/inspect'}}">
       <label>验收说明<textarea name="note" maxlength="1200" required></textarea></label>
