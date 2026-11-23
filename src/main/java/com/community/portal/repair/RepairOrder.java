@@ -29,6 +29,15 @@ public class RepairOrder {
   @Column(updatable = false)
   private Long facilityId;
 
+  @Column(updatable = false, length = 40)
+  private String facilityCodeSnapshot;
+
+  @Column(updatable = false, length = 120)
+  private String facilityNameSnapshot;
+
+  @Column(updatable = false, length = 160)
+  private String facilityLocationSnapshot;
+
   @Column(nullable = false, updatable = false, length = 40)
   private String serviceCategory;
 
@@ -131,6 +140,23 @@ public class RepairOrder {
 
   public Long getFacilityId() {
     return facilityId;
+  }
+
+  void snapshotFacility(RepairService.Facility facility) {
+    facilityCodeSnapshot = facility.code();
+    facilityNameSnapshot = facility.name();
+    facilityLocationSnapshot = facility.location();
+  }
+
+  RepairService.Facility facilitySnapshot() {
+    return facilityId == null
+        ? null
+        : new RepairService.Facility(
+            facilityId,
+            facilityCodeSnapshot,
+            facilityNameSnapshot,
+            facilityLocationSnapshot,
+            getCategory());
   }
 
   public String getServiceCategory() {

@@ -29,10 +29,13 @@ class SquareReviewController {
   @GetMapping
   String queue(
       @RequestParam(defaultValue = "false") boolean archived,
+      @ModelAttribute BusinessList.Request browse,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     model.addAttribute("archived", archived);
-    model.addAttribute("posts", posts.reviewQueue(archived, actor));
+    var page = posts.reviewQueue(archived, browse, actor);
+    model.addAttribute("businessPage", page);
+    model.addAttribute("posts", page.entries());
     return "square/review-list";
   }
 

@@ -41,6 +41,7 @@
           </select>
         </label>
       </div>
+      <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
       <div class="page-actions">
         <button type="submit">筛选</button>
         <a class="button quiet" th:href="@{${billBase}}">清除筛选</a>
@@ -48,10 +49,10 @@
     </form>
   </section>
   <section class="panel" aria-label="账单结果">
-    <p class="empty-state" th:if="${bills.empty}">暂无符合筛选条件的账单。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list">
       <li th:each="bill : ${bills}">
-        <a th:href="@{${billBase + '/' + bill.id}}"
+        <a th:href="@{${billBase + '/' + bill.id}(returnTo=${listContext.current})}"
            th:text="|账单 #${bill.id} · ${bill.kind.label} · ${bill.accountNumber}|"></a>
         <span class="status" th:text="${bill.status.label}"></span>
         <p th:text="|${bill.periodStart} 至 ${bill.periodEnd} · 应缴 ¥${bill.amountDue}|"></p>
@@ -59,6 +60,7 @@
         <p th:if="${bill.overdue(today)}">已过截止日期，缴费情况待确认</p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('公共设施维护', ~{::main})}">
+<main data-workflow-actions th:with="route=${'/admin/community-catalog/facilities/' + entry.id}">
+  <th:block th:replace="~{catalog/parts :: header}"></th:block>
+  <h1 th:text="|公共设施 · ${entry.name.empty ? entry.code : entry.name}|"></h1>
+  <p class="status" th:text="${entry.enabled ? '启用' : '已停用'}"></p>
+  <section class="panel">
+    <h2>编辑资料</h2><p class="secondary">已有工单保留报修时的设施编号、名称、位置及服务类别。</p>
+    <form method="post" class="stack" th:action="@{${route}}">
+      <input type="hidden" name="revision" th:value="${entry.revision}">
+      <label>设施编号<input name="code" required maxlength="40" th:value="${entry.code}"></label>
+      <label>设施名称<input name="name" maxlength="120" th:value="${entry.name}"></label>
+      <label>设置位置<input name="location" required maxlength="160" th:value="${entry.location}"></label>
+      <label>服务类别<select name="category">
+        <option th:each="value : ${categories}" th:value="${value}" th:text="${value.label}" th:selected="${value == entry.category}"></option>
+      </select></label>
+      <div><button type="submit">保存资料</button></div>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>停用影响</h2>
+    <p th:text="|当前在办工单 ${inProgress.size()} 单。|"></p>
+    <p>停用后居民可以继续手填报修地点，已关联工单仍可查看和办理。</p>
+    <ul class="record-list" th:unless="${inProgress.empty}">
+      <li th:each="work : ${inProgress}">
+        <a th:href="@{/admin/repairs/{id}(id=${work.id})}" th:text="|工单 #${work.id}|"></a>
+        <span class="status" th:text="${work.status.label}"></span>
+      </li>
+    </ul>
+    <form method="post" class="stack" th:action="@{${route + '/state'}}">
+      <input type="hidden" name="revision" th:value="${entry.revision}">
+      <input type="hidden" name="enabled" th:value="${!entry.enabled}">
+      <label th:replace="~{catalog/parts :: confirm(${entry.enabled ? '已核对关联工单，确认停用' : '已核对设施资料，确认恢复启用'})}"></label>
+      <div><button type="submit" th:text="${entry.enabled ? '停用设施' : '恢复启用'}"></button></div>
+    </form>
+    <details>
+      <summary>删除无引用设施</summary>
+      <form method="post" class="stack" th:action="@{${route + '/delete'}}">
+        <input type="hidden" name="revision" th:value="${entry.revision}">
+        <p>已有工单引用的设施可停用。</p>
+        <label th:replace="~{catalog/parts :: confirm('确认删除此无引用设施')}"></label>
+        <div><button type="submit" class="quiet">删除设施</button></div>
+      </form>
+    </details>
+  </section>
+</main>
+</html>

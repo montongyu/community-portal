@@ -4,9 +4,11 @@ import com.community.portal.bill.BillTypes.Status;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.repair.RepairHandoffs;
+import com.community.portal.web.BusinessList;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -205,9 +207,11 @@ public class ResidentInbox {
   }
 
   private final JdbcClient jdbc;
+  private final ZoneId zone;
 
-  ResidentInbox(JdbcClient jdbc) {
+  ResidentInbox(JdbcClient jdbc, ZoneId zone) {
     this.jdbc = jdbc;
+    this.zone = zone;
   }
 
   public long unreadCount(Actor actor) {
@@ -224,16 +228,41 @@ public class ResidentInbox {
         .single();
   }
 
-  List<Message> list(Filter filter, Actor actor) {
+  @org.springframework.transaction.annotation.Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  BusinessList.Page<Message> list(Filter filter, BusinessList.Request browse, Actor actor) {
     String condition =
         switch (filter) {
-          case ALL -> "";
-          case UNREAD -> " AND " + LIVE + " AND m.read_at IS NULL";
-          case READ -> " AND m.read_at IS NOT NULL";
+          case ALL -> null;
+          case UNREAD -> "invalidated_at IS NULL AND read_at IS NULL";
+          case READ -> "read_at IS NOT NULL";
         };
-    return scoped(SELECT_MESSAGE + condition + " ORDER BY m.delivered_at DESC, m.id DESC", actor)
-        .query(Message.class)
-        .list();
+    return BusinessList.read(
+        sql -> scoped(sql, actor).param("browseZone", zone.getId()),
+        SELECT_MESSAGE,
+        condition,
+        new BusinessList.Fields(
+            """
+            concat(id,' ',coalesce(event_title,CASE
+              WHEN meal_substitution_id IS NOT NULL THEN '助餐菜品替换提醒'
+              WHEN repair_order_id IS NOT NULL THEN '报修便民任务交接提醒'
+              WHEN manual_reminder_id IS NOT NULL THEN '社区人工提醒'
+              WHEN service_kind='REPAIR_QUOTE' THEN '便民服务费用待确认'
+              WHEN service_kind='PET_RESCHEDULE' THEN '宠物照护改约已生效'
+              WHEN service_kind='PET_CANCEL' THEN '宠物照护已取消'
+              WHEN service_kind='RECURRING_CHANGE' THEN '周期预约已更新'
+              WHEN service_kind='FOLLOW_UP' THEN '服务异常待跟进'
+              WHEN kind='WATER' THEN '水费账单到期提醒' ELSE '电费账单到期提醒' END))
+            """,
+            "timezone(:browseZone,delivered_at)::date",
+            "入站日期",
+            null,
+            List.of(),
+            "invalidated_at IS NULL AND read_at IS NULL",
+            "delivered_at DESC,id DESC"),
+        browse,
+        Message.class);
   }
 
   Message detail(long id, Actor actor) {

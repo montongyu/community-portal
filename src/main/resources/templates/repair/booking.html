@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('便民预约', ~{::main})}">
-<main th:with="water=${category.name() == 'WATER_DELIVERY'}">
+<main data-workflow-actions th:with="water=${category.name() == 'WATER_DELIVERY'}">
   <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回工单列表</a></p>
   <h1 th:text="|预约${category.label}|"></h1>
   <section class="panel">

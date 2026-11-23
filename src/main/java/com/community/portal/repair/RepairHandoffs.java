@@ -15,7 +15,8 @@ public class RepairHandoffs {
       String operator,
       String note,
       int roundNo,
-      OffsetDateTime assignedAt) {}
+      OffsetDateTime assignedAt,
+      RepairStatus previousStatus) {}
 
   private final JdbcClient jdbc;
 
@@ -43,11 +44,21 @@ public class RepairHandoffs {
   }
 
   void record(RepairOrder order, long assignee, Long previous, String note, Actor actor) {
+    record(order, assignee, previous, note, actor, null);
+  }
+
+  void record(
+      RepairOrder order,
+      long assignee,
+      Long previous,
+      String note,
+      Actor actor,
+      RepairStatus previousStatus) {
     long assignment =
         jdbc.sql(
                 """
-        INSERT INTO repair_assignment (order_id, round_no, assignee_id, previous_id, assigned_by, assignment_note)
-        VALUES (:order, :round, :worker, :previous, :actor, :note) RETURNING id
+        INSERT INTO repair_assignment (order_id, round_no, assignee_id, previous_id, assigned_by, assignment_note, previous_status)
+        VALUES (:order, :round, :worker, :previous, :actor, :note,:status) RETURNING id
         """)
             .param("order", order.getId())
             .param("round", order.getRoundNo())
@@ -55,9 +66,17 @@ public class RepairHandoffs {
             .param("previous", previous, Types.BIGINT)
             .param("actor", actor.accountId())
             .param("note", note)
+            .param("status", previousStatus == null ? null : previousStatus.name(), Types.VARCHAR)
             .query(Long.class)
             .single();
     if (previous != null) {
+      jdbc.sql(
+              "SELECT portal_notify(:community,:key,'工单已交接给其他合作人员','/partner/repairs','PARTNER',:previous)")
+          .param("community", actor.communityId())
+          .param("key", "repair:removed:" + assignment)
+          .param("previous", previous)
+          .query()
+          .singleRow();
       jdbc.sql(
               """
           INSERT INTO portal_message (recipient_id, kind, repair_assignment_id)
@@ -78,7 +97,7 @@ public class RepairHandoffs {
     return jdbc.sql(
             """
         SELECT old.display_name AS previous, a.display_name AS assignee, op.display_name AS operator,
-          x.assignment_note AS note, x.round_no, x.assigned_at
+          x.assignment_note AS note, x.round_no, x.assigned_at, x.previous_status
         FROM repair_assignment x JOIN portal_account a ON a.id = x.assignee_id
           JOIN portal_account old ON old.id = x.previous_id JOIN portal_account op ON op.id = x.assigned_by
         WHERE x.order_id = :order ORDER BY x.id DESC

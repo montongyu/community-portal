@@ -1,12 +1,25 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('维护合作人员档案', ~{::main})}">
-<main>
-  <p><a class="button quiet back-link" th:href="@{/admin/repair-partners}">返回合作人员</a></p>
+<main data-workflow-actions>
+  <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回合作人员</a></p>
   <h1 th:text="|维护 ${partner.displayName}|"></h1>
+  <p class="notice" role="status" th:if="${notice != null}" th:text="${notice}"></p>
   <p><a class="button quiet" th:href="@{/admin/repair-partners/{id}/quality(id=${partner.id})}">服务信誉与未完工单</a></p>
   <section class="panel">
+    <h2>在办工单与暂停影响</h2>
+    <p th:text="|当前在办工单 ${inProgress.size()} 单。|"></p>
+    <p>暂停、终止合作或移除服务类别后，相关新派单停止。在办工单仍可处理，可由社区通过详情交接。账号启用状态独立管理。</p>
+    <ul class="record-list" th:unless="${inProgress.empty}">
+      <li th:each="work : ${inProgress}">
+        <a th:href="@{/admin/repairs/{id}(id=${work.id})}" th:text="|工单 #${work.id} · ${work.category.label}|"></a>
+        <span class="status" th:text="${work.status.label}"></span>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
     <form class="stack" method="post" th:action="@{/admin/repair-partners/{id}(id=${partner.id})}">
+      <input type="hidden" name="revision" th:value="${partner.revision}">
       <div class="form-grid">
         <label>服务单位<input name="organization" maxlength="120" th:value="${partner.organization}"></label>
         <label>联系方式<input name="contact" maxlength="80" th:value="${partner.contact}"></label>
@@ -31,9 +44,20 @@
       </fieldset>
       <label>收费项目和说明<textarea name="feeNotes" maxlength="400" th:text="${partner.feeNotes}"></textarea></label>
       <label>维护原因<textarea name="note" maxlength="400" required></textarea></label>
+      <label class="check" th:if="${partner.revision > 0}"><input type="checkbox" name="confirmed" value="true">
+        停止派单或移除类别时，我已核对在办工单和新派单影响</label>
       <button type="submit">保存档案</button>
     </form>
   </section>
+  <details class="panel" th:if="${partner.revision > 0}">
+    <summary>删除无引用合作档案</summary>
+    <form class="stack" method="post" th:action="@{/admin/repair-partners/{id}/delete(id=${partner.id})}">
+      <input type="hidden" name="revision" th:value="${partner.revision}">
+      <p>有工单、交接、维护或信誉记录的档案可暂停派单。账号保留。</p>
+      <label th:replace="~{catalog/parts :: confirm('确认删除这个无引用的合作档案')}"></label>
+      <div><button class="quiet" type="submit">删除合作档案</button></div>
+    </form>
+  </details>
   <section class="panel" th:unless="${changes.empty}">
     <h2>维护记录</h2>
     <ul class="record-list">

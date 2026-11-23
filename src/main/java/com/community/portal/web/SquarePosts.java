@@ -4,6 +4,7 @@ import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import java.sql.Types;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -35,9 +36,11 @@ class SquarePosts {
   private static final String ACTIVE = " AND p.deleted_at IS NULL\n";
   private static final String ORDER = " ORDER BY v.submitted_at DESC, p.id DESC";
   private final JdbcClient jdbc;
+  private final ZoneId zone;
 
-  SquarePosts(JdbcClient jdbc) {
+  SquarePosts(JdbcClient jdbc, ZoneId zone) {
     this.jdbc = jdbc;
+    this.zone = zone;
   }
 
   public record Post(
@@ -166,15 +169,31 @@ class SquarePosts {
         .list();
   }
 
-  List<Post> reviewQueue(boolean archived, Actor actor) {
+  @org.springframework.transaction.annotation.Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  BusinessList.Page<Post> reviewQueue(boolean archived, BusinessList.Request browse, Actor actor) {
     actor.requireRole(Role.ADMIN);
-    return scoped(
-            SELECT
-                + (archived ? " AND p.deleted_at IS NOT NULL" : ACTIVE)
-                + " AND v.version = p.latest_version ORDER BY (v.status = 'PENDING') DESC, v.submitted_at DESC, p.id DESC",
-            actor)
-        .query(Post.class)
-        .list();
+    var source =
+        SELECT
+            + (archived ? " AND p.deleted_at IS NOT NULL" : ACTIVE)
+            + " AND v.version = p.latest_version";
+    return BusinessList.read(
+        sql -> scoped(sql, actor).param("browseZone", zone.getId()),
+        source,
+        null,
+        new BusinessList.Fields(
+            "concat(id,' ',title,' ',author,' ',tags)",
+            "timezone(:browseZone,created_at)::date",
+            "提交日期",
+            "status",
+            java.util.Arrays.stream(Status.values())
+                .map(s -> new BusinessList.Option(s.name(), s.label()))
+                .toList(),
+            archived ? null : "status='PENDING'",
+            "(status='PENDING') DESC,created_at DESC,id DESC"),
+        browse,
+        Post.class);
   }
 
   Post reviewPost(long id, Integer version, Actor actor) {

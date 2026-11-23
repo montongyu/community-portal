@@ -5,11 +5,12 @@
   const scroller = () => document.body.classList.contains("portal-admin")
     ? document.getElementById("portal-content") : document.scrollingElement;
   const currentPath = () => location.pathname + location.search;
-  function listPath() {
-    const url = new URL(location.href);
+  function listPath(href = location.href) {
+    const url = new URL(href,location.href);
     if (url.pathname === "/resident/square/mine" && url.searchParams.get("tab") === "posts") {
       url.searchParams.delete("tab");
     }
+    url.searchParams.sort();
     return url.pathname + url.search;
   }
 
@@ -62,10 +63,16 @@
         || buttons[saved.buttonIndex] || buttons[0];
       area.scrollTop = button ? area.scrollTop + button.getBoundingClientRect().top - saved.offset : saved.scroll;
       if (saved.focus && button instanceof HTMLElement) button.focus({preventScroll: true});
-    } else if (saved && saved.account === account && Date.now() - saved.time < 60000 && !location.hash) {
-      const lists = JSON.parse(sessionStorage.getItem(listKey) || "{}");
-      const list = lists[listPath()];
-      if (list && list.account === account && Date.now() - list.time < 3600000) restoreList(list);
+    } else if (!location.hash) {
+      const referrer = document.referrer ? new URL(document.referrer) : null;
+      const back = referrer?.origin === location.origin ? referrer.searchParams.get("returnTo") : null;
+      const historyReturn = performance.getEntriesByType("navigation")[0]?.type === "back_forward";
+      const afterForm = saved && saved.account === account && Date.now() - saved.time < 60000;
+      if (historyReturn || afterForm || (back && listPath(back) === listPath())) {
+        const lists = JSON.parse(sessionStorage.getItem(listKey) || "{}");
+        const list = lists[listPath()];
+        if (list && list.account === account && Date.now() - list.time < 3600000) restoreList(list);
+      }
     }
   } catch {
     // Storage may be unavailable; native submission remains unchanged.

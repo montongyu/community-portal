@@ -1,0 +1,18 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <th:block th:fragment="header">
+    <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回社区基础资料</a></p>
+    <p th:if="${notice != null}" class="notice" role="status" th:text="${notice}"></p>
+  </th:block>
+  <label th:fragment="confirm(text)" class="check"><input name="confirmed" type="checkbox" value="true" required>
+    <span th:text="${text}"></span></label>
+  <section th:fragment="mealWork" class="panel">
+    <h2>在办订单</h2>
+    <p th:if="${inProgress.empty}">暂无在办订单。</p>
+    <ul class="record-list" th:unless="${inProgress.empty}">
+      <li th:each="work : ${inProgress}">
+        <a th:href="@{/admin/community-catalog/delivery/{id}(id=${work.id})}" th:text="|订单 #${work.id}|"></a>
+        <span class="status" th:text="${work.status.label}"></span>
+      </li>
+    </ul>
+  </section>
+</th:block>

@@ -13,6 +13,7 @@ import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.household.HouseholdService.Utility;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.util.List;
@@ -70,7 +71,7 @@ class BillQueries {
           + CURRENT_VERSION_DETAILS;
   private static final String CURRENT_BILL =
       """
-      SELECT b.id, u.kind, u.account_number, u.address, b.period_start, b.period_end,
+      SELECT b.id, b.utility_account_id, u.kind, u.account_number, u.address, b.period_start, b.period_end,
              v.version_no, v.due_date, v.amount_due, v.sample, %s,
              p.id AS latest_feedback,
              COALESCE(p.reviewed_at, p.submitted_at, v.recorded_at) AS updated_at
@@ -107,30 +108,39 @@ class BillQueries {
         .orElseThrow(BillQueries::notFound);
   }
 
-  List<Summary> list(Filter filter, Actor actor) {
+  @org.springframework.transaction.annotation.Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  BusinessList.Page<Summary> list(Filter filter, BusinessList.Request browse, Actor actor) {
     var month = filter.month();
-    return scoped(
-            "SELECT * FROM ("
-                + CURRENT_BILL
-                + ACCOUNT_SCOPE
-                + """
-                  AND (:kind IS NULL OR u.kind = :kind)
-                  AND (:account IS NULL OR u.id = :account)
-                  AND (:start IS NULL OR b.period_end >= :start)
-                  AND (:end IS NULL OR b.period_start <= :end)
-                  ) current_bill
-                  WHERE (:status IS NULL OR status = :status)
-                  ORDER BY period_start DESC, id DESC
-                  """,
-            actor,
-            Action.VIEW_BILL)
-        .param("kind", filter.kind() == null ? null : filter.kind().name(), Types.VARCHAR)
-        .param("account", filter.accountId(), Types.BIGINT)
-        .param("start", month == null ? null : month.atDay(1), Types.DATE)
-        .param("end", month == null ? null : month.atEndOfMonth(), Types.DATE)
-        .param("status", filter.status() == null ? null : filter.status().name(), Types.VARCHAR)
-        .query(Summary.class)
-        .list();
+    var sql = CURRENT_BILL + ACCOUNT_SCOPE;
+    return BusinessList.read(
+        statement ->
+            scoped(statement, actor, Action.VIEW_BILL)
+                .param("kind", filter.kind() == null ? null : filter.kind().name(), Types.VARCHAR)
+                .param("account", filter.accountId(), Types.BIGINT)
+                .param("start", month == null ? null : month.atDay(1), Types.DATE)
+                .param("end", month == null ? null : month.atEndOfMonth(), Types.DATE)
+                .param(
+                    "status",
+                    filter.status() == null ? null : filter.status().name(),
+                    Types.VARCHAR),
+        sql,
+        "(:kind IS NULL OR kind=:kind) AND (:account IS NULL OR utility_account_id=:account)"
+            + " AND (:start IS NULL OR period_end>=:start) AND (:end IS NULL OR period_start<=:end)"
+            + " AND (:status IS NULL OR status=:status)",
+        new BusinessList.Fields(
+            "concat(id,' ',account_number,' ',address)",
+            "period_start",
+            "账期开始日期",
+            null,
+            List.of(),
+            actor.role() == Role.ADMIN
+                ? "status='PENDING'"
+                : "status IN ('WAITING','RETURNED','RECHECK')",
+            "period_start DESC,id DESC"),
+        browse,
+        Summary.class);
   }
 
   Summary current(long id, Actor actor) {

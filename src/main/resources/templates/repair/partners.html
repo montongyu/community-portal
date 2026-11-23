@@ -4,15 +4,17 @@
 <main>
   <p><a class="button quiet back-link" th:href="@{/admin}">返回社区管理后台</a></p>
   <h1>社区合作人员</h1>
+  <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
   <section class="panel">
-    <p th:if="${partners.empty}">本社区暂无合作人员账号。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${partners.empty}">
       <li th:each="partner : ${partners}">
-        <a th:href="@{/admin/repair-partners/{id}(id=${partner.id})}" th:text="${partner.displayName}"></a>
+        <a th:href="@{/admin/repair-partners/{id}(id=${partner.id},returnTo=${listContext.current})}" th:text="${partner.displayName}"></a>
         <span class="status" th:text="${partner.status == null ? '待建档' : partner.status.label}"></span>
         <p th:if="${partner.organization != null}" th:text="${partner.organization}"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

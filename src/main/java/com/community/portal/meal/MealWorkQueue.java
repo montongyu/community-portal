@@ -2,6 +2,7 @@ package com.community.portal.meal;
 
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import java.sql.Types;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -60,12 +61,15 @@ class MealWorkQueue {
     this.zone = zone;
   }
 
-  List<Work> list(Filter filter, Actor actor) {
+  @org.springframework.transaction.annotation.Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  BusinessList.Page<Work> list(Filter filter, BusinessList.Request request, Actor actor) {
     actor.requireRole(Role.RESTAURANT);
-    return jdbc.sql(
-            """
+    var sql =
+        """
         WITH work AS (
-          SELECT o.id,o.restaurant_name,o.mode,o.status,o.service_date,o.start_time,o.end_time,
+          SELECT o.id,o.restaurant_id,o.restaurant_name,o.mode,o.status,o.service_date,o.start_time,o.end_time,
             o.courier_account_id AS courier_id, supply.short_supply,
             CASE WHEN o.status IN ('ARRIVED','DINED','CONFIRMED','CANCELLED') THEN 'FINISHED'
               WHEN supply.short_supply OR o.status='DELIVERED' OR o.service_date + o.end_time < :now
@@ -79,24 +83,35 @@ class MealWorkQueue {
           ) supply
           WHERE o.community_id=:community AND EXISTS (
             SELECT 1 FROM meal_restaurant_staff s WHERE s.restaurant_id=o.restaurant_id AND s.account_id=:staff)
-            AND (:date IS NULL OR o.service_date=:date)
-            AND (:restaurant IS NULL OR o.restaurant_id=:restaurant)
-            AND (:mode IS NULL OR o.mode=:mode)
         )
-        SELECT * FROM work WHERE :stage IS NULL OR stage=:stage
-        ORDER BY CASE WHEN stage='FINISHED' THEN 1 ELSE 0 END,
-          CASE WHEN stage='FINISHED' THEN service_date END DESC,
-          CASE WHEN stage<>'FINISHED' THEN service_date END, start_time,id
+        SELECT * FROM work
         """
-                .formatted(MealOrders.PENDING_SUBSTITUTION, MealOrders.UNAVAILABLE_LINES))
-        .param("staff", actor.accountId())
-        .param("community", actor.communityId())
-        .param("now", LocalDateTime.now(zone))
-        .param("stage", filter.stage() == null ? null : filter.stage().name(), Types.VARCHAR)
-        .param("date", filter.date(), Types.DATE)
-        .param("restaurant", filter.restaurantId(), Types.BIGINT)
-        .param("mode", filter.mode() == null ? null : filter.mode().name(), Types.VARCHAR)
-        .query(Work.class)
-        .list();
+            .formatted(MealOrders.PENDING_SUBSTITUTION, MealOrders.UNAVAILABLE_LINES);
+    return BusinessList.read(
+        statement ->
+            jdbc.sql(statement)
+                .param("staff", actor.accountId())
+                .param("community", actor.communityId())
+                .param("now", LocalDateTime.now(zone))
+                .param(
+                    "stage", filter.stage() == null ? null : filter.stage().name(), Types.VARCHAR)
+                .param("date", filter.date(), Types.DATE)
+                .param("restaurant", filter.restaurantId(), Types.BIGINT)
+                .param("mode", filter.mode() == null ? null : filter.mode().name(), Types.VARCHAR),
+        sql,
+        "(:stage IS NULL OR stage=:stage) AND (:date IS NULL OR service_date=:date)"
+            + " AND (:restaurant IS NULL OR restaurant_id=:restaurant) AND (:mode IS NULL OR mode=:mode)",
+        new BusinessList.Fields(
+            "concat(id,' ',restaurant_name)",
+            "service_date",
+            "预约日期",
+            null,
+            List.of(),
+            "stage<>'FINISHED'",
+            "CASE WHEN stage='FINISHED' THEN 1 ELSE 0 END,"
+                + " CASE WHEN stage='FINISHED' THEN service_date END DESC,"
+                + " CASE WHEN stage<>'FINISHED' THEN service_date END,start_time,id"),
+        request,
+        Work.class);
   }
 }

@@ -1,10 +1,12 @@
 package com.community.portal.identity;
 
+import com.community.portal.web.BusinessList;
 import com.community.portal.web.FormText;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -47,10 +49,12 @@ class RegistrationService {
 
   private final JdbcClient jdbc;
   private final PasswordEncoder encoder;
+  private final ZoneId zone;
 
-  RegistrationService(JdbcClient jdbc, PasswordEncoder encoder) {
+  RegistrationService(JdbcClient jdbc, PasswordEncoder encoder, ZoneId zone) {
     this.jdbc = jdbc;
     this.encoder = encoder;
+    this.zone = zone;
   }
 
   List<Community> communities() {
@@ -135,21 +139,39 @@ class RegistrationService {
     }
   }
 
-  public List<Application> applications(Actor actor) {
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public BusinessList.Page<Application> applications(BusinessList.Request browse, Actor actor) {
     actor.requireRole(Role.ADMIN);
-    return jdbc.sql(
-            """
+    var source =
+        """
         SELECT a.id, a.username, a.display_name, r.role, a.account_status, a.registered_at,
           rr.note, p.display_name AS reviewer, rr.reviewed_at
         FROM portal_account a JOIN community_role r ON r.account_id = a.id
         LEFT JOIN registration_review rr ON rr.account_id = a.id
         LEFT JOIN portal_account p ON p.id = rr.approved_by
         WHERE r.community_id = :community AND (a.account_status = 'PENDING' OR rr.account_id IS NOT NULL)
-        ORDER BY (a.account_status = 'PENDING') DESC, a.id DESC
-        """)
-        .param("community", actor.communityId())
-        .query(Application.class)
-        .list();
+        """;
+    return BusinessList.read(
+        sql ->
+            jdbc.sql(sql).param("community", actor.communityId()).param("browseZone", zone.getId()),
+        source,
+        null,
+        new BusinessList.Fields(
+            "concat(id,' ',username,' ',display_name)",
+            "timezone(:browseZone,registered_at)::date",
+            "申请日期",
+            "account_status",
+            List.of(
+                new BusinessList.Option("PENDING", "待审核"),
+                new BusinessList.Option("ENABLED", "已启用"),
+                new BusinessList.Option("REJECTED", "已驳回"),
+                new BusinessList.Option("REVIEW_REQUIRED", "待身份复核")),
+            "account_status='PENDING'",
+            "(account_status='PENDING') DESC,id DESC"),
+        browse,
+        Application.class);
   }
 
   @Transactional

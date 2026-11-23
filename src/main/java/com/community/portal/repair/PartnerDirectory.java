@@ -2,6 +2,7 @@ package com.community.portal.repair;
 
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import com.community.portal.web.FormText;
 import java.sql.Types;
 import java.time.LocalTime;
@@ -38,7 +39,11 @@ public class PartnerDirectory {
       String coverage,
       String feeNotes,
       LocalTime availableFrom,
-      LocalTime availableUntil) {}
+      LocalTime availableUntil,
+      int revision,
+      boolean accountEnabled) {}
+
+  public record Work(long id, RepairStatus status, RepairCategory category) {}
 
   public record Change(
       String actor, Status status, String note, java.time.OffsetDateTime occurredAt) {}
@@ -52,12 +57,15 @@ public class PartnerDirectory {
       @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime availableFrom,
       @DateTimeFormat(iso = DateTimeFormat.ISO.TIME) LocalTime availableUntil,
       List<RepairCategory> categories,
-      String note) {}
+      String note,
+      Integer revision,
+      Boolean confirmed) {}
 
   private static final String PEOPLE =
       """
       SELECT a.id, a.display_name, p.status, p.organization, p.contact, p.coverage, p.fee_notes,
-        p.available_from, p.available_until
+        p.available_from, p.available_until, coalesce(p.catalog_revision,0) AS revision,
+        a.account_status='ENABLED' AS account_enabled
       FROM community_role r JOIN portal_account a ON a.id = r.account_id
       LEFT JOIN repair_partner_profile p ON p.community_id = r.community_id AND p.account_id = a.id
       WHERE r.community_id = :community AND r.role = 'PARTNER'
@@ -94,12 +102,29 @@ public class PartnerDirectory {
     this.zone = zone;
   }
 
-  public List<Profile> list(Actor actor) {
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public BusinessList.Page<Profile> list(BusinessList.Request browse, Actor actor) {
     actor.requireRole(Role.ADMIN);
-    return jdbc.sql(PEOPLE + " ORDER BY a.display_name, a.id")
-        .param("community", actor.communityId())
-        .query(Profile.class)
-        .list();
+    var statuses = new java.util.ArrayList<BusinessList.Option>();
+    statuses.add(new BusinessList.Option("NEW", "待建档"));
+    for (var status : Status.values())
+      statuses.add(new BusinessList.Option(status.name(), status.label));
+    return BusinessList.read(
+        sql -> jdbc.sql(sql).param("community", actor.communityId()),
+        PEOPLE,
+        null,
+        new BusinessList.Fields(
+            "concat(id,' ',display_name,' ',organization,' ',coverage)",
+            null,
+            null,
+            "coalesce(status,'NEW')",
+            statuses,
+            "status IS NULL AND account_enabled",
+            "display_name,id"),
+        browse,
+        Profile.class);
   }
 
   public Profile get(long account, Actor actor) {
@@ -139,9 +164,40 @@ public class PartnerDirectory {
         .list();
   }
 
+  List<Work> inProgress(long account, Actor actor) {
+    get(account, actor);
+    return jdbc.sql(
+            """
+        SELECT id,status,service_category AS category FROM repair_order r
+        WHERE community_id=:community AND assignee_account_id=:account
+          AND status IN ('ASSIGNED','AWAITING_INSPECTION')
+          AND NOT EXISTS (SELECT 1 FROM repair_public_merge m WHERE m.original_id=r.id)
+        ORDER BY id
+        """)
+        .param("community", actor.communityId())
+        .param("account", account)
+        .query(Work.class)
+        .list();
+  }
+
   @Transactional
   public void save(long account, Form form, Actor actor) {
-    get(account, actor);
+    actor.requireRole(Role.ADMIN);
+    jdbc.sql(
+            """
+        SELECT 1 FROM community_role r JOIN portal_account a ON a.id=r.account_id
+        WHERE r.community_id=:community AND r.account_id=:account AND r.role='PARTNER'
+        FOR UPDATE OF r FOR SHARE OF a
+        """)
+        .param("community", actor.communityId())
+        .param("account", account)
+        .query(Integer.class)
+        .optional()
+        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到本社区合作人员。"));
+    var old = get(account, actor);
+    int expected = form.revision() == null ? 0 : form.revision();
+    if (old.revision() != expected)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "合作档案已更新，请核对最新版本。");
     if (form.status() == null
         || (form.availableFrom() == null) != (form.availableUntil() == null)
         || (form.availableFrom() != null
@@ -151,6 +207,15 @@ public class PartnerDirectory {
     List<RepairCategory> categories = form.categories() == null ? List.of() : form.categories();
     if (form.status() == Status.ACTIVE && categories.isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "合作中人员至少需要一个服务类别。");
+    }
+    if (form.status() == Status.ACTIVE && !old.accountEnabled()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "恢复派单前须先按现有账号管理流程启用账号。");
+    }
+    if (old.revision() != 0
+        && ((old.status() != form.status() && form.status() != Status.ACTIVE)
+            || !categories.containsAll(categories(account, actor)))
+        && !Boolean.TRUE.equals(form.confirmed())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请核对在办工单并确认会暂停新增派单的变更。");
     }
     String note = FormText.required(form.note(), "维护原因", 400);
     jdbc.sql(
@@ -162,7 +227,7 @@ public class PartnerDirectory {
         ON CONFLICT (community_id, account_id) DO UPDATE SET status = EXCLUDED.status,
           organization = EXCLUDED.organization, contact = EXCLUDED.contact, coverage = EXCLUDED.coverage,
           fee_notes = EXCLUDED.fee_notes, available_from = EXCLUDED.available_from,
-          available_until = EXCLUDED.available_until
+          available_until = EXCLUDED.available_until, catalog_revision=repair_partner_profile.catalog_revision+1
         """)
         .param("community", actor.communityId())
         .param("account", account)
@@ -206,6 +271,46 @@ public class PartnerDirectory {
         .update();
   }
 
+  @Transactional
+  void deleteUnreferenced(long account, int revision, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    var found =
+        jdbc.sql(
+                """
+        SELECT catalog_revision FROM repair_partner_profile WHERE community_id=:community AND account_id=:account FOR UPDATE
+        """)
+            .param("community", actor.communityId())
+            .param("account", account)
+            .query(Integer.class)
+            .optional();
+    get(account, actor);
+    if (found.isEmpty() || found.get() != revision)
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "合作档案已变化。");
+    if (jdbc.sql(
+            """
+        SELECT EXISTS(SELECT 1 FROM repair_order WHERE community_id=:community AND assignee_account_id=:account
+          UNION ALL SELECT 1 FROM repair_assignment x JOIN repair_order r ON r.id=x.order_id
+            WHERE r.community_id=:community AND (x.previous_id=:account OR x.assignee_id=:account)
+          UNION ALL SELECT 1 FROM repair_partner_change WHERE community_id=:community AND account_id=:account
+          UNION ALL SELECT 1 FROM repair_quality_warning WHERE community_id=:community AND partner_id=:account)
+        """)
+        .param("community", actor.communityId())
+        .param("account", account)
+        .query(Boolean.class)
+        .single()) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "合作档案已有工单、交接、维护或信誉引用，请暂停派单并保留历史。");
+    }
+    jdbc.sql("DELETE FROM repair_partner WHERE community_id=:community AND account_id=:account")
+        .param("community", actor.communityId())
+        .param("account", account)
+        .update();
+    jdbc.sql(
+            "DELETE FROM repair_partner_profile WHERE community_id=:community AND account_id=:account")
+        .param("community", actor.communityId())
+        .param("account", account)
+        .update();
+  }
+
   List<Partner> candidates(RepairOrder order, Actor actor) {
     return candidates(CANDIDATES + " ORDER BY a.display_name, a.id", order, actor)
         .query(Partner.class)
@@ -213,6 +318,17 @@ public class PartnerDirectory {
   }
 
   Partner lockCandidate(RepairOrder order, long assignee, Actor actor) {
+    jdbc.sql(
+            """
+        SELECT 1 FROM community_role r JOIN portal_account a ON a.id=r.account_id
+        WHERE r.community_id=:community AND r.account_id=:account AND r.role='PARTNER'
+          AND a.account_status='ENABLED' FOR SHARE OF r,a
+        """)
+        .param("community", actor.communityId())
+        .param("account", assignee)
+        .query(Integer.class)
+        .optional()
+        .orElseThrow(this::unavailable);
     // Serialize assignments to one person before evaluating their current bookings.
     jdbc.sql(
             """

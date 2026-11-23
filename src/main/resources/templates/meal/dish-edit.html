@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('维护菜品', ~{::main})}">
-<main th:with="dish=${card?.dish}, dishPath=${dish == null ? '' : menuPath + '/dishes/' + dish.id}">
+<main data-workflow-actions th:with="dish=${card?.dish}, dishPath=${dish == null ? '' : menuPath + '/dishes/' + dish.id}">
   <script defer th:src="@{/assets/meal-photo-preview.js}"></script>
   <p><a class="button quiet back-link" th:href="@{${menuPath + '/dishes'}(slotId=${slot?.id})}">返回菜品管理</a></p>
   <h1 th:text="${dish == null ? '新增菜品' : '编辑菜品 · ' + dish.name}"></h1>

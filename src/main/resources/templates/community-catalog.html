@@ -1,10 +1,11 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('社区基础资料', ~{::main})}">
-<main class="stack">
+<main class="stack" data-workflow-actions data-workflow-list>
   <a class="button quiet" th:href="@{/admin}">返回管理工作台</a>
   <h1>社区基础资料</h1>
   <p th:if="${catalogResult}" class="notice" role="status" th:text="${catalogResult}"></p>
+  <p th:if="${notice}" class="notice" role="status" th:text="${notice}"></p>
   <section class="panel" id="convenience-settings">
     <h2>便民服务设置</h2>
     <p class="secondary" th:text="${checkFee == null ? '上门检查费未配置。' : '当前上门检查费 ¥' + checkFee}"></p>
@@ -16,18 +17,32 @@
       <div><button type="submit">保存检查费</button></div>
     </form>
   </section>
-  <section class="panel">
+  <nav class="action-row" aria-label="资料类型">
+    <a class="button quiet" th:href="@{/admin/community-catalog(tab='restaurants')}" th:attr="aria-current=${tab == 'restaurants' ? 'page' : null}">餐厅</a>
+    <a class="button quiet" th:href="@{/admin/community-catalog(tab='facilities')}" th:attr="aria-current=${tab == 'facilities' ? 'page' : null}">公共设施</a>
+    <a class="button quiet" th:href="@{/admin/community-catalog(tab='couriers')}" th:attr="aria-current=${tab == 'couriers' ? 'page' : null}">配送人员</a>
+    <a class="button quiet" th:href="@{/admin/repair-partners}">合作人员</a>
+  </nav>
+  <form class="panel stack" method="get" th:action="@{/admin/community-catalog}">
+    <input type="hidden" name="tab" th:value="${tab}">
+    <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
+    <div class="action-row"><button type="submit">筛选</button>
+      <a class="button quiet" th:href="@{/admin/community-catalog(tab=${tab})}">清除筛选</a></div>
+  </form>
+  <section class="panel" th:if="${tab == 'restaurants'}">
     <h2>餐厅</h2>
-    <p th:if="${restaurants.empty}" class="secondary">尚未登记餐厅。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${restaurants.empty}">
       <li th:each="entry : ${restaurants}">
-        <strong th:text="${entry.name}"></strong> · <span th:text="${entry.address}"></span>
+        <a th:href="@{/admin/community-catalog/restaurants/{id}(id=${entry.id},returnTo=${listContext.current})}" th:text="${entry.name}"></a>
+        <span class="status" th:text="${entry.enabled ? '启用' : '已停用'}"></span> · <span th:text="${entry.address}"></span>
         <ul>
           <li th:each="staff : ${assignments}" th:if="${staff.restaurantId == entry.id}"
               th:text="|${staff.name}（${staff.username}）|"></li>
         </ul>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
     <form class="stack" method="post" th:action="@{/admin/community-catalog/restaurants}">
       <label>餐厅名称<input name="name" required maxlength="120"></label>
       <label>餐厅地址<input name="address" required maxlength="250"></label>
@@ -35,10 +50,10 @@
     </form>
     <h3>分配餐厅人员</h3>
     <p th:if="${people.empty}" class="secondary">请先在<a th:href="@{/admin/registrations}">注册审核</a>启用餐厅人员账号。</p>
-    <form th:if="${!people.empty && !restaurants.empty}" class="stack" method="post"
+    <form th:if="${!people.empty && !activeRestaurants.empty}" class="stack" method="post"
           th:action="@{/admin/community-catalog/assignments}">
       <label>餐厅<select name="restaurant" required>
-        <option th:each="entry : ${restaurants}" th:value="${entry.id}" th:text="${entry.name}"></option>
+        <option th:each="entry : ${activeRestaurants}" th:value="${entry.id}" th:text="${entry.name}"></option>
       </select></label>
       <label>餐厅人员<select name="staff" required>
         <option th:each="entry : ${people}" th:value="${entry.id}" th:text="|${entry.name}（${entry.username}）|"></option>
@@ -46,20 +61,38 @@
       <button type="submit">保存分配</button>
     </form>
   </section>
-  <section class="panel">
+  <section class="panel" th:if="${tab == 'facilities'}">
     <h2>公共设施</h2>
-    <p th:if="${facilities.empty}" class="secondary">尚未登记公共设施。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${facilities.empty}">
-      <li th:each="entry : ${facilities}" th:text="|${entry.code} · ${entry.location} · ${entry.category.label}|"></li>
+      <li th:each="entry : ${facilities}">
+        <a th:href="@{/admin/community-catalog/facilities/{id}(id=${entry.id},returnTo=${listContext.current})}"
+           th:text="|${entry.code} · ${entry.name} ${entry.location} · ${entry.category.label}|"></a>
+        <span class="status" th:text="${entry.enabled ? '启用' : '已停用'}"></span>
+      </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
     <form class="stack" method="post" th:action="@{/admin/community-catalog/facilities}">
       <label>设施编号<input name="code" required maxlength="40"></label>
+      <label>设施名称<input name="name" maxlength="120"></label>
       <label>设置位置<input name="location" required maxlength="160"></label>
       <label>公共服务类别<select name="category" required>
         <option th:each="category : ${categories}" th:value="${category.name()}" th:text="${category.label}"></option>
       </select></label>
       <button type="submit">登记公共设施</button>
     </form>
+  </section>
+  <section class="panel" th:if="${tab == 'couriers'}">
+    <h2>配送人员</h2>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
+    <ul class="record-list" th:unless="${couriers.empty}">
+      <li th:each="person : ${couriers}">
+        <a th:href="@{/admin/community-catalog/couriers/{id}(id=${person.id},returnTo=${listContext.current})}"
+           th:text="|${person.name}（${person.username}）|"></a>
+        <span class="status" th:text="${!person.eligible ? '账号未启用' : person.enabled ? '接收新分配' : '暂停新分配'}"></span>
+      </li>
+    </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

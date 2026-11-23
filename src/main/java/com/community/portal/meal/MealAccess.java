@@ -44,7 +44,14 @@ class MealAccess {
       String address,
       String contact) {}
 
-  public record Restaurant(long id, String name, String address) {}
+  public record Restaurant(long id, String name, String address, boolean enabled) {}
+
+  private static final String RESTAURANTS =
+      """
+      SELECT r.id, r.name, r.address, r.enabled FROM meal_restaurant r WHERE r.community_id = :community
+        AND (:resident OR EXISTS (SELECT 1 FROM meal_restaurant_staff s
+          WHERE s.restaurant_id = r.id AND s.account_id = :account))
+      """;
 
   List<DinerOption> bookingDiners(Actor actor) {
     actor.requireRole(Role.RESIDENT);
@@ -94,28 +101,34 @@ class MealAccess {
   }
 
   List<Restaurant> restaurants(Actor actor) {
-    if (actor.role() != Role.RESIDENT && actor.role() != Role.RESTAURANT) {
-      throw new AccessDeniedException("当前角色无法读取菜单。");
-    }
-    return jdbc.sql(
-            """
-        SELECT r.id, r.name, r.address FROM meal_restaurant r WHERE r.community_id = :community
-          AND (:resident OR EXISTS (SELECT 1 FROM meal_restaurant_staff s
-            WHERE s.restaurant_id = r.id AND s.account_id = :account))
-        ORDER BY r.name, r.id
-        """)
-        .param("community", actor.communityId())
-        .param("resident", actor.role() == Role.RESIDENT)
-        .param("account", actor.accountId())
+    return restaurants(
+            RESTAURANTS + " AND (NOT :resident OR r.enabled) ORDER BY r.name,r.id", actor)
         .query(Restaurant.class)
         .list();
   }
 
+  private JdbcClient.StatementSpec restaurants(String sql, Actor actor) {
+    if (actor.role() != Role.RESIDENT && actor.role() != Role.RESTAURANT) {
+      throw new AccessDeniedException("当前角色无法读取菜单。");
+    }
+    return jdbc.sql(sql)
+        .param("community", actor.communityId())
+        .param("resident", actor.role() == Role.RESIDENT)
+        .param("account", actor.accountId());
+  }
+
   Restaurant restaurant(long id, Actor actor) {
-    return restaurants(actor).stream()
-        .filter(r -> r.id() == id)
-        .findFirst()
+    return restaurants(RESTAURANTS + " AND r.id=:id", actor)
+        .param("id", id)
+        .query(Restaurant.class)
+        .optional()
         .orElseThrow(() -> notFound("无权查看该餐厅。"));
+  }
+
+  Restaurant available(long id, Actor actor) {
+    var restaurant = restaurant(id, actor);
+    if (!restaurant.enabled()) throw MealCheckout.conflict("餐厅已停用，当前无法新增预约。");
+    return restaurant;
   }
 
   static ResponseStatusException notFound(String message) {

@@ -58,9 +58,9 @@ class PublicRepairTracking {
       """;
   private static final String SUMMARIES =
       """
-      SELECT o.id, coalesce(f.location,o.location_details) AS location, o.service_category AS category,
+      SELECT o.id, coalesce(o.facility_location_snapshot,o.location_details) AS location, o.service_category AS category,
         o.status, o.round_no, o.updated_at
-      FROM repair_order o LEFT JOIN repair_facility f ON f.id = o.facility_id AND f.community_id = o.community_id
+      FROM repair_order o
       WHERE o.community_id = :community AND o.service_category IN ('LIGHTING','DRAINAGE')
       """;
 

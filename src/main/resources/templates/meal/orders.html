@@ -8,16 +8,18 @@
   <div class="page-actions" th:if="${currentActor.role.name() != 'COURIER'}">
     <a th:href="@{${mealBase}}">查看餐厅</a>
   </div>
+  <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
   <section class="panel">
-    <p class="secondary" th:if="${orders.empty}">暂无可查看的助餐订单。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${orders.empty}">
       <li th:each="order : ${orders}">
-        <a th:href="@{${mealBase + '/orders/' + order.id}}"
+        <a th:href="@{${mealBase + '/orders/' + order.id}(returnTo=${listContext.current})}"
            th:text="|#${order.id} · ${order.restaurantName} · ${order.mode.label}|"></a>
         <span class="status" th:text="${order.status.labelFor(order.mode)}"></span>
         <p class="secondary" th:text="|${order.serviceDate} ${order.startTime}–${order.endTime}|"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

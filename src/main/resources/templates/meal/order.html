@@ -1,11 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐订单详情', ~{::main})}">
 <main data-workflow-actions th:with="order=${detail.order}, path=${mealBase + '/orders/' + order.id}">
-  <p><a class="button quiet back-link" th:if="${currentActor.role.name() == 'RESTAURANT'}"
-        th:href="@{${mealBase + '/orders'}(stage=${orderFilter.stage},date=${orderFilter.date},
-           restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})} + '#meal-order-' + ${order.id}">返回订单列表</a>
-    <a class="button quiet back-link" th:unless="${currentActor.role.name() == 'RESTAURANT'}"
-       th:href="@{${mealBase + '/orders'}}">返回订单列表</a></p>
+  <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回订单列表</a></p>
   <h1 th:text="|助餐 #${order.id} · ${order.mode.label}|"></h1>
   <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <th:block th:if="${currentActor.role.name() == 'RESIDENT'}">
@@ -74,7 +70,7 @@
     </form>
     <ul class="record-list" th:unless="${substitutions.empty}">
       <li th:each="entry : ${substitutions}" th:id="|meal-substitution-${entry.id}|"><a th:href="@{${path + '/substitutions/' + entry.id}(stage=${orderFilter.stage},
-          date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}"
+          date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode},returnTo=${listContext.back})}"
           th:text="|替换 #${entry.id} · ${entry.decision.label}|"></a></li>
     </ul>
   </section>

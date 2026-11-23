@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('餐厅维护', ~{::main})}">
+<main data-workflow-actions th:with="route=${'/admin/community-catalog/restaurants/' + entry.id}">
+  <th:block th:replace="~{catalog/parts :: header}"></th:block>
+  <h1 th:text="|餐厅 · ${entry.name}|"></h1><p class="status" th:text="${entry.enabled ? '启用' : '已停用'}"></p>
+  <section class="panel">
+    <h2>编辑资料</h2><p class="secondary">新订单使用保存后的餐厅资料，已有订单保留预约时的名称及地址。</p>
+    <form method="post" class="stack" th:action="@{${route}}">
+      <input type="hidden" name="revision" th:value="${entry.revision}">
+      <label>餐厅名称<input name="name" required maxlength="120" th:value="${entry.name}"></label>
+      <label>餐厅地址<input name="address" required maxlength="250" th:value="${entry.address}"></label>
+      <div><button type="submit">保存资料</button></div>
+    </form>
+  </section>
+  <th:block th:replace="~{catalog/parts :: mealWork}"></th:block>
+  <section class="panel">
+    <h2>人员分配与交接</h2>
+    <p th:if="${assignments.empty}">暂无人员分配。</p>
+    <p>交接后接手人员可办理此餐厅的在办订单，原人员的餐厅权限随分配解除。原订单事件仍可查阅。</p>
+    <details th:each="staff : ${assignments}">
+      <summary th:text="|交接或解除 ${staff.name}（${staff.username}）|"></summary>
+      <form method="post" class="stack" th:action="@{${route + '/staff-handoff'}}">
+        <input type="hidden" name="previous" th:value="${staff.accountId}">
+        <label>接手人员<select name="successor" th:required="${!inProgress.empty}">
+          <option value="" th:text="${inProgress.empty ? '仅解除当前分配' : '请选择接手人员'}"></option>
+          <option th:each="person : ${people}" th:unless="${person.id == staff.accountId}"
+                  th:value="${person.id}" th:text="${person.name}"></option>
+        </select></label>
+        <label>交接原因<textarea name="reason" required maxlength="400"></textarea></label>
+        <label th:replace="~{catalog/parts :: confirm('确认交接或解除这名人员的餐厅分配')}"></label>
+        <div><button type="submit">保存交接</button></div>
+      </form>
+    </details>
+    <ul class="record-list" th:unless="${handovers.empty}">
+      <li th:each="item : ${handovers}">
+        <strong th:text="|${item.previous} → ${item.successor ?: '解除分配'}|"></strong>
+        <p th:text="|${item.operator} · ${item.reason} · 当时在办 ${item.orderCount} 单|"></p>
+        <time th:text="${#temporals.format(item.occurredAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></time>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>停用影响</h2>
+    <p th:text="|当前在办订单 ${inProgress.size()} 单，仍在日期范围内的周期计划 ${plans.size()} 项。|"></p>
+    <p>停用期间无法新增预约或生成新的周期订单。供餐时段、周期计划和已提交订单保留；有在办订单时可从上方继续交接。</p>
+    <form method="post" class="stack" th:action="@{${route + '/state'}}">
+      <input type="hidden" name="revision" th:value="${entry.revision}">
+      <input type="hidden" name="enabled" th:value="${!entry.enabled}">
+      <label th:unless="${entry.enabled}">恢复时分配工作人员（可选）<select name="staff">
+        <option value="">沿用合格的现有人员分配</option>
+        <option th:each="person : ${people}" th:value="${person.id}" th:text="${person.name}"></option>
+      </select></label>
+      <label th:replace="~{catalog/parts :: confirm(${entry.enabled ? '已核对在办订单与周期计划，确认停用' : '已核对营业时段与人员，确认恢复启用'})}"></label>
+      <div><button type="submit" th:text="${entry.enabled ? '停用餐厅' : '恢复启用'}"></button></div>
+    </form>
+    <details>
+      <summary>删除无引用餐厅</summary>
+      <form method="post" class="stack" th:action="@{${route + '/delete'}}">
+        <input type="hidden" name="revision" th:value="${entry.revision}">
+        <p>已被人员分配、菜品、时段或业务记录引用的餐厅可停用。</p>
+        <label th:replace="~{catalog/parts :: confirm('确认删除此无引用餐厅')}"></label>
+        <div><button type="submit" class="quiet">删除餐厅</button></div>
+      </form>
+    </details>
+  </section>
+</main>
+</html>

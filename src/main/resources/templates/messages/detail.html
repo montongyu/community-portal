@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('消息详情', ~{::main})}">
-<main>
-  <p><a class="button quiet back-link" th:href="@{/messages(filter=${filter.name()})}">返回消息列表</a></p>
+<main data-workflow-actions>
+  <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回消息列表</a></p>
   <section class="panel">
     <h1 th:text="${message.title()}"></h1>
     <p class="notice" th:if="${message.expired()}" th:text="${message.service() ? '来源已有变化，本条通知已失效。' : '账单已更正，本条提醒已失效。'}"></p>

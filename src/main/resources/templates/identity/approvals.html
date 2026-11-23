@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('账号审核', ~{::main})}">
-<main>
+<main data-workflow-actions data-workflow-list>
   <p><a class="button quiet back-link" th:href="@{/admin}">返回社区管理后台</a></p>
   <h1>账号审核</h1>
   <section class="panel">
@@ -9,14 +9,15 @@
     <p class="notice" th:if="${invitationCode}"><strong>邀请代码 </strong><code th:text="${invitationCode}"></code></p>
     <form method="post" th:action="@{/admin/registrations/invite}"><button class="quiet">生成邀请</button></form>
   </section>
+  <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
   <section class="panel">
     <h2>工作人员注册申请</h2>
-    <p class="empty-state" th:if="${applications.empty}">暂时没有工作人员注册申请。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list">
       <li th:each="entry : ${applications}">
         <h3 th:text="|${entry.displayName} · ${entry.username}|"></h3>
         <p><span th:text="${entry.role.identityName}"></span>
-          <span class="status" th:text="${entry.accountStatus == 'PENDING' ? '待审核' : entry.accountStatus == 'ENABLED' ? '已批准' : '已拒绝'}"></span>
+          <span class="status" th:text="${entry.accountStatus == 'PENDING' ? '待审核' : entry.accountStatus == 'ENABLED' ? '已批准' : entry.accountStatus == 'REVIEW_REQUIRED' ? '待身份复核' : '已拒绝'}"></span>
         </p>
         <p th:if="${entry.registeredAt}" th:text="|申请于 ${#temporals.format(entry.registeredAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></p>
         <form method="post" class="stack" th:if="${entry.accountStatus == 'PENDING'}"
@@ -29,6 +30,7 @@
            th:text="|${entry.reviewer} · ${#temporals.format(entry.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')} · ${entry.note}|"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

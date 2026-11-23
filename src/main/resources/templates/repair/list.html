@@ -14,15 +14,17 @@
     <a class="button quiet" th:href="@{/resident/repairs/book/WATER_DELIVERY}">预约送桶装水</a>
     <a class="button quiet" th:href="@{/resident/repairs/book/PRIVATE_DRAINAGE}">预约住户下水疏通</a>
   </div>
+  <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
   <section class="panel">
-    <p class="secondary" th:if="${orders.empty}">暂无工单。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${orders.empty}">
       <li th:each="order : ${orders}">
-        <a th:href="@{${repairBase + '/' + order.id}}" th:text="|#${order.id} · ${order.location ?: order.category.label}|"></a>
+        <a th:href="@{${repairBase + '/' + order.id}(returnTo=${listContext.current})}" th:text="|#${order.id} · ${order.location ?: order.category.label}|"></a>
         <span class="status" th:text="${order.mergedInto == null ? order.status.label : '已并入 #' + order.mergedInto}"></span>
         <p class="secondary" th:text="|更新于 ${#temporals.format(order.updatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
   <section class="panel" th:unless="${followedPublicRepairs.empty}">
     <h2>我关注的公共报修</h2>

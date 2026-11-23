@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐订单与配送交接', ~{::main})}">
+<main data-workflow-actions th:with="route=${'/admin/community-catalog/delivery/' + entry.id}">
+  <th:block th:replace="~{catalog/parts :: header}"></th:block>
+  <h1 th:text="|助餐 #${entry.id} · ${entry.restaurant}|"></h1>
+  <section class="panel">
+    <h2>配送交接</h2>
+    <p><span class="status" th:text="${entry.status.label}"></span>
+       <span th:text="|当前配送员：${entry.courierName ?: '尚未分配'}|"></span></p>
+    <form class="stack" method="post" th:if="${!entry.candidates.empty}" th:action="@{${route}}">
+      <input type="hidden" name="expectedCourier" th:value="${entry.currentCourier}">
+      <label>接手人员<select required name="successor"><option value="">请选择</option>
+        <option th:each="person : ${entry.candidates}" th:value="${person.id}" th:text="${person.displayName}"></option>
+      </select></label>
+      <label>更换原因<input name="reason" required maxlength="70"></label>
+      <label th:replace="~{catalog/parts :: confirm('确认交接，当前配送单将转给接手人员')}"></label>
+      <div><button type="submit">保存配送交接</button></div>
+    </form>
+    <p th:if="${entry.candidates.empty && entry.currentCourier != null && (entry.status.name() == 'READY' || entry.status.name() == 'COOKING' || entry.status.name() == 'ACCEPTED')}">暂无其他符合分配条件的本社区配送员。</p>
+    <p th:if="${entry.currentCourier == null}">未分派的订单由所属餐厅按原流程分配。</p>
+    <p th:if="${entry.status.name() == 'PICKED_UP' || entry.status.name() == 'IN_TRANSIT'}">
+      配送员已取餐，请在<a th:href="@{/admin/incidents/origins/MEAL/{id}(id=${entry.id})}">异常中心</a>跟进。</p>
+  </section>
+</main>
+</html>

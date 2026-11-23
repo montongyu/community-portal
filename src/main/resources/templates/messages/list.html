@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('站内消息', ~{::main})}">
-<main>
+<main data-workflow-actions data-workflow-list>
   <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <h1>站内消息</h1>
   <section class="panel">
@@ -8,20 +8,27 @@
       <a th:each="option : ${filters}" class="button quiet" th:href="@{/messages(filter=${option.name()})}"
          th:aria-current="${option == filter ? 'page' : null}" th:text="${option.label}"></a>
     </nav>
+    <form method="get" class="stack" th:action="@{${listContext.root}}">
+      <input type="hidden" name="filter" th:value="${filter.name()}">
+      <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
+      <div class="action-row"><button type="submit">筛选</button>
+        <a class="button quiet" th:href="@{${listContext.root}}">清除筛选</a></div>
+    </form>
     <form method="post" th:action="@{/messages/read-all}">
       <input type="hidden" name="filter" th:value="${filter.name()}">
       <button class="quiet" type="submit">全部标记已读</button>
     </form>
-    <p class="empty-state" th:if="${messages.empty}">此处暂无消息。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${messages.empty}">
       <li th:each="message : ${messages}">
-        <p><a th:href="@{/messages/{id}(id=${message.id},filter=${filter.name()})}"
+        <p><a th:href="@{/messages/{id}(id=${message.id},filter=${filter.name()},returnTo=${listContext.current})}"
               th:text="${message.title()}"></a>
           <span class="status" th:unless="${message.expired()}" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
         <p th:text="${message.summary()}"></p>
         <p class="secondary" th:text="|入站 ${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

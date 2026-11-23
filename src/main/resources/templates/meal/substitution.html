@@ -2,7 +2,8 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐替换提案', ~{::main})}">
 <main data-workflow-actions th:with="entry=${proposal.history}, path=${mealBase + '/orders/' + order.id}">
   <p><a class="button quiet back-link" th:href="@{${path}(stage=${orderFilter.stage},date=${orderFilter.date},
-      restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}">返回订单详情</a></p>
+      restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode},returnTo=${listContext.back})}">返回订单详情</a></p>
+  <a hidden data-list-back th:href="@{${listContext.back}}"></a>
   <h1 th:text="|替换提案 #${entry.id} · 助餐 #${order.id}|"></h1>
   <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <section class="panel stack">

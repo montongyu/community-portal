@@ -40,12 +40,14 @@
         <option th:each="p : ${handoffCandidates}" th:value="${p.id}" th:text="${p.displayName}"></option>
       </select></label>
       <label>交接原因、当前进度与待办<textarea name="note" maxlength="500" required></textarea></label>
+      <p class="secondary">交接会更换当前处理人，保留原派单和处理记录。已提交的处理结果会保留在当时轮次。</p>
       <button type="submit">确认交接并通知居民</button>
     </form>
     <ul class="record-list" th:unless="${handoffHistory.empty}">
       <li th:each="item : ${handoffHistory}">
         <strong th:text="|${item.previous} → ${item.assignee}|"></strong>
         <p th:text="${item.note}"></p>
+        <p th:if="${item.previousStatus != null}" class="secondary" th:text="|交接前状态 · ${item.previousStatus.label}|"></p>
         <p class="secondary" th:text="|第 ${item.roundNo} 轮 · ${item.operator} · ${#temporals.format(item.assignedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
       </li>
     </ul>

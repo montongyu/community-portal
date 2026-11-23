@@ -7,6 +7,7 @@ import com.community.portal.calendar.CalendarSource;
 import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import com.community.portal.web.FormText;
 import com.community.portal.web.WorkflowProgress;
 import java.math.BigDecimal;
@@ -36,6 +37,7 @@ public class MealOrders implements CalendarSource {
       """
       SELECT a.id, a.display_name FROM community_role r JOIN portal_account a ON a.id = r.account_id
       WHERE r.community_id = :community AND r.role = 'COURIER' AND a.account_status = 'ENABLED'
+        AND r.delivery_enabled
       """;
   private static final String RESIDENT_SCOPE =
       "h.community_id = :community AND (h.owner_account_id = :account OR "
@@ -91,6 +93,36 @@ public class MealOrders implements CalendarSource {
 
   public record Courier(long id, String displayName) {}
 
+  public record DeliveryHandoff(
+      long id,
+      MealStatus status,
+      String restaurant,
+      Long currentCourier,
+      String courierName,
+      List<Courier> candidates) {}
+
+  public DeliveryHandoff deliveryHandoff(long id, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    Order order = communityOrder(id, actor, false);
+    String current =
+        order.courierAccountId() == null
+            ? null
+            : jdbc.sql("SELECT display_name FROM portal_account WHERE id=:id")
+                .param("id", order.courierAccountId())
+                .query(String.class)
+                .single();
+    var candidates =
+        order.courierAccountId() != null && canAssign(order)
+            ? jdbc.sql(COURIERS + " AND a.id<>:current ORDER BY a.display_name,a.id")
+                .param("community", actor.communityId())
+                .param("current", order.courierAccountId())
+                .query(Courier.class)
+                .list()
+            : List.<Courier>of();
+    return new DeliveryHandoff(
+        id, order.status(), order.restaurantName(), order.courierAccountId(), current, candidates);
+  }
+
   public record Detail(
       Order order,
       List<MealCheckout.Line> lines,
@@ -127,7 +159,10 @@ public class MealOrders implements CalendarSource {
     this.zone = zone;
   }
 
-  public List<Summary> list(Actor actor) {
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor) {
     String scope =
         switch (actor.role()) {
           case RESIDENT -> RESIDENT_SCOPE;
@@ -139,20 +174,38 @@ public class MealOrders implements CalendarSource {
           case COURIER -> "o.courier_account_id = :account";
           default -> throw new AccessDeniedException("当前角色无权查看助餐订单。");
         };
-    var query =
-        jdbc.sql(
-                """
+    var source =
+        """
         SELECT o.id, o.restaurant_name, o.mode, o.status, o.service_date, o.start_time, o.end_time
         FROM meal_order o JOIN household h ON h.id = o.household_id
-        WHERE o.community_id = :community AND %s ORDER BY o.id DESC
+        WHERE o.community_id = :community AND %s
         """
-                    .formatted(scope))
-            .param("community", actor.communityId())
-            .param("account", actor.accountId());
-    if (actor.role() == Role.RESIDENT) {
-      query.param("action", Action.VIEW_RECORD.name());
-    }
-    return query.query(Summary.class).list();
+            .formatted(scope);
+    var options =
+        java.util.Arrays.stream(MealStatus.values())
+            .map(s -> new BusinessList.Option(s.name(), s.label))
+            .toList();
+    return BusinessList.read(
+        sql -> {
+          var query =
+              jdbc.sql(sql)
+                  .param("community", actor.communityId())
+                  .param("account", actor.accountId());
+          if (actor.role() == Role.RESIDENT) query.param("action", Action.VIEW_RECORD.name());
+          return query;
+        },
+        source,
+        null,
+        new BusinessList.Fields(
+            "concat(id,' ',restaurant_name)",
+            "service_date",
+            "预约日期",
+            "status",
+            options,
+            "status NOT IN ('ARRIVED','DINED','CONFIRMED','CANCELLED')",
+            "service_date DESC,id DESC"),
+        request,
+        Summary.class);
   }
 
   private record CalendarRow(
@@ -299,8 +352,16 @@ public class MealOrders implements CalendarSource {
 
   @Transactional
   public void assign(long id, long courierId, Long expectedCourier, String reason, Actor actor) {
-    actor.requireRole(Role.RESTAURANT);
-    Order order = authorized(id, actor, null, true);
+    Order order;
+    if (actor.role() == Role.ADMIN) {
+      order = communityOrder(id, actor, true);
+      if (order.courierAccountId() == null || expectedCourier == null) {
+        throw MealCheckout.conflict("管理员交接仅适用于已有配送员的在办订单。");
+      }
+    } else {
+      actor.requireRole(Role.RESTAURANT);
+      order = authorized(id, actor, null, true);
+    }
     if (!canAssign(order)) {
       throw MealCheckout.conflict("仅配送员取餐前可以分配或更换；取餐后请上报异常。");
     }
@@ -311,7 +372,7 @@ public class MealOrders implements CalendarSource {
       throw MealCheckout.conflict("请选择不同的配送员。");
     }
     Courier courier =
-        jdbc.sql(COURIERS + " AND a.id = :id FOR SHARE OF r")
+        jdbc.sql(COURIERS + " AND a.id = :id FOR SHARE OF r,a")
             .param("community", actor.communityId())
             .param("id", courierId)
             .query(Courier.class)
@@ -326,18 +387,25 @@ public class MealOrders implements CalendarSource {
         .update();
     String note = "分配配送员：" + courier.displayName();
     if (order.courierAccountId() != null) {
+      String handoffReason = FormText.required(reason, "更换原因", 70);
       String previous =
           jdbc.sql("SELECT display_name FROM portal_account WHERE id=:id")
               .param("id", order.courierAccountId())
               .query(String.class)
               .single();
-      note =
-          "更换配送员："
-              + previous
-              + " → "
-              + courier.displayName()
-              + "；原因："
-              + FormText.required(reason, "更换原因", 70);
+      note = "更换配送员：" + previous + " → " + courier.displayName() + "；原因：" + handoffReason;
+      jdbc.sql(
+              """
+          INSERT INTO meal_courier_handoff(order_id,previous_id,successor_id,operator_id,status,reason)
+          VALUES(:id,:previous,:next,:operator,:status,:reason)
+          """)
+          .param("id", id)
+          .param("previous", order.courierAccountId())
+          .param("next", courierId)
+          .param("operator", actor.accountId())
+          .param("status", order.status().name())
+          .param("reason", handoffReason)
+          .update();
     }
     event(id, order.status(), actor, note);
   }
@@ -435,16 +503,13 @@ public class MealOrders implements CalendarSource {
   }
 
   Order authorized(long id, Actor actor, Action action, boolean lock) {
-    Order order =
-        jdbc.sql(ORDER + (lock ? " FOR UPDATE" : ""))
-            .param("id", id)
-            .param("community", actor.communityId())
-            .query(Order.class)
-            .optional()
-            .orElseThrow(() -> MealAccess.notFound("未找到可访问的助餐订单。"));
+    Order order = communityOrder(id, actor, lock);
     switch (actor.role()) {
       case RESIDENT -> access.requireDiner(order.dinerId(), action, actor, lock);
-      case RESTAURANT -> access.restaurant(order.restaurantId(), actor);
+      case RESTAURANT -> {
+        if (lock) catalog.lockMenu(order.restaurantId(), true);
+        access.restaurant(order.restaurantId(), actor);
+      }
       case COURIER -> {
         if (!Objects.equals(order.courierAccountId(), actor.accountId())) {
           throw MealAccess.notFound("未找到分配给当前配送员的订单。");
@@ -453,6 +518,15 @@ public class MealOrders implements CalendarSource {
       default -> throw new AccessDeniedException("当前角色无权访问助餐订单。");
     }
     return order;
+  }
+
+  private Order communityOrder(long id, Actor actor, boolean lock) {
+    return jdbc.sql(ORDER + (lock ? " FOR UPDATE" : ""))
+        .param("id", id)
+        .param("community", actor.communityId())
+        .query(Order.class)
+        .optional()
+        .orElseThrow(() -> MealAccess.notFound("未找到可访问的助餐订单。"));
   }
 
   Order occurrenceOrder(long id, Action action, Actor actor) {

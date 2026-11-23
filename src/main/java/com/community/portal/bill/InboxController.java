@@ -3,6 +3,7 @@ package com.community.portal.bill;
 import com.community.portal.bill.ManualUtilityReminders.Outcome;
 import com.community.portal.bill.ResidentInbox.Filter;
 import com.community.portal.identity.Actor;
+import com.community.portal.web.BusinessList;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import org.springframework.stereotype.Controller;
@@ -31,11 +32,14 @@ class InboxController {
   @GetMapping({"/messages", "/resident/messages"})
   String list(
       @RequestParam(defaultValue = "ALL") Filter filter,
+      @ModelAttribute BusinessList.Request browse,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     model.addAttribute("filter", filter);
     model.addAttribute("filters", Filter.values());
-    model.addAttribute("messages", inbox.list(filter, actor));
+    var page = inbox.list(filter, browse, actor);
+    model.addAttribute("businessPage", page);
+    model.addAttribute("messages", page.entries());
     return "messages/list";
   }
 

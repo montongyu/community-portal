@@ -12,6 +12,7 @@ import com.community.portal.pet.PetTypes.KeyStep;
 import com.community.portal.pet.PetTypes.Kind;
 import com.community.portal.pet.PetTypes.Meeting;
 import com.community.portal.pet.PetTypes.State;
+import com.community.portal.web.BusinessList;
 import com.community.portal.web.FormText;
 import com.community.portal.web.ImageStorage;
 import java.math.BigDecimal;
@@ -258,26 +259,41 @@ public class PetCare implements CalendarSource {
     }
   }
 
-  List<Summary> list(Actor actor) {
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor) {
+    String scope;
     if (actor.role() == Role.CARER) {
-      return jdbc.sql(
-              TASKS
-                  + """
+      scope =
+          """
           AND (t.state = 'OPEN' OR EXISTS (
             SELECT 1 FROM pet_application p WHERE p.task_id = t.id AND p.carer_id = :account))
-          ORDER BY t.id DESC
-          """)
-          .param("community", actor.communityId())
-          .param("account", actor.accountId())
-          .query(Summary.class)
-          .list();
+          """;
+    } else {
+      actor.requireRole(Role.RESIDENT);
+      scope = " AND " + RESIDENT_SCOPE;
     }
-    actor.requireRole(Role.RESIDENT);
-    return jdbc.sql(TASKS + " AND " + RESIDENT_SCOPE + " ORDER BY t.id DESC")
-        .param("community", actor.communityId())
-        .param("account", actor.accountId())
-        .query(Summary.class)
-        .list();
+    return BusinessList.read(
+        sql ->
+            jdbc.sql(sql)
+                .param("community", actor.communityId())
+                .param("account", actor.accountId())
+                .param("browseZone", zone.getId()),
+        TASKS + scope,
+        null,
+        new BusinessList.Fields(
+            "concat(id,' ',community_name,' ',services)",
+            "timezone(:browseZone,window_start)::date",
+            "可到访日期",
+            "state",
+            java.util.Arrays.stream(State.values())
+                .map(s -> new BusinessList.Option(s.name(), s.label))
+                .toList(),
+            "state NOT IN ('VERIFIED','TERMINATED')",
+            "id DESC"),
+        request,
+        Summary.class);
   }
 
   private record CalendarVisit(

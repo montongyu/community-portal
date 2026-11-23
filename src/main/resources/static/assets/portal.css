@@ -213,6 +213,14 @@ th { background: var(--surface-soft); }
 .record-list li, .timeline li { border-bottom: 1px solid var(--border); padding: 12px 0; overflow-wrap: anywhere; }
 .timeline li:last-child, .record-list li:last-child { border-bottom: 0; }
 .record-list p, .timeline p { margin: 4px 0; }
+.business-list-results { margin-block: 0 12px; }
+.business-list-pagination { justify-content: flex-end; margin-block-start: 14px; }
+.business-list-pagination .button { min-height: 40px; }
+[data-workflow-actions] button[aria-disabled="true"] { opacity: .65; cursor: wait; }
+[data-workflow-actions] [aria-invalid="true"] { border-color: var(--error-border); }
+@media (max-width: 540px) {
+  .business-list-pagination { justify-content: space-between; }
+}
 .details { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; }
 .details dt { font-weight: 650; }
 .details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }

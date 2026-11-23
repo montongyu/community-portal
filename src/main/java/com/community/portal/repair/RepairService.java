@@ -5,6 +5,7 @@ import com.community.portal.calendar.CalendarMonth;
 import com.community.portal.calendar.CalendarSource;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import com.community.portal.web.FormText;
 import com.community.portal.web.ImageStorage;
 import java.math.BigDecimal;
@@ -36,6 +37,7 @@ public class RepairService implements CalendarSource {
   private final RepairFeedback feedback;
   private final PublicRepairTracking publicTracking;
   private final RepairHandoffs handoffs;
+  private final ZoneId portalZone;
 
   public RepairService(
       RepairOrderRepository orders,
@@ -46,7 +48,8 @@ public class RepairService implements CalendarSource {
       RepairFees fees,
       RepairFeedback feedback,
       PublicRepairTracking publicTracking,
-      RepairHandoffs handoffs) {
+      RepairHandoffs handoffs,
+      ZoneId portalZone) {
     this.orders = orders;
     this.jdbc = jdbc;
     this.storage = storage;
@@ -56,9 +59,11 @@ public class RepairService implements CalendarSource {
     this.feedback = feedback;
     this.publicTracking = publicTracking;
     this.handoffs = handoffs;
+    this.portalZone = portalZone;
   }
 
-  public record Facility(long id, String code, String location, String serviceCategory) {}
+  public record Facility(
+      long id, String code, String name, String location, RepairCategory category) {}
 
   public record Summary(
       long id,
@@ -98,18 +103,22 @@ public class RepairService implements CalendarSource {
       boolean canRequestReopen,
       List<RepairFeedback.Entry> feedback) {}
 
-  public List<Summary> list(Actor actor) {
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor) {
     if (actor.role() != Role.ADMIN
         && actor.role() != Role.RESIDENT
         && actor.role() != Role.PARTNER) {
       throw new AccessDeniedException("当前身份无权查看报修。");
     }
-    return jdbc.sql(
-            """
+    var sql =
+        """
         SELECT r.id, CASE WHEN r.service_category IN ('LIGHTING','DRAINAGE')
-          THEN coalesce(f.location, r.location_details) END AS location,
-          r.service_category AS category, r.status, r.updated_at, m.primary_id AS merged_into
-        FROM repair_order r LEFT JOIN repair_facility f ON f.id = r.facility_id
+          THEN coalesce(r.facility_location_snapshot, r.location_details) END AS location,
+          r.service_category AS category, r.status, r.updated_at, m.primary_id AS merged_into,
+          timezone(:browseZone,r.created_at)::date AS submitted_date
+        FROM repair_order r
         LEFT JOIN repair_public_merge m ON m.original_id = r.id
         LEFT JOIN repair_booking b ON b.order_id = r.id
         LEFT JOIN household h ON h.id = b.household_id
@@ -117,14 +126,29 @@ public class RepairService implements CalendarSource {
           :role = 'ADMIN' OR (:role = 'RESIDENT' AND %s)
           OR (:role = 'PARTNER' AND r.assignee_account_id = :account)
         )
-        ORDER BY r.id DESC
         """
-                .formatted(RepairBookings.RESIDENT_VIEW))
-        .param("community", actor.communityId())
-        .param("role", actor.role().name())
-        .param("account", actor.accountId())
-        .query(Summary.class)
-        .list();
+            .formatted(RepairBookings.RESIDENT_VIEW);
+    return BusinessList.read(
+        statement ->
+            jdbc.sql(statement)
+                .param("community", actor.communityId())
+                .param("role", actor.role().name())
+                .param("account", actor.accountId())
+                .param("browseZone", portalZone.getId()),
+        sql,
+        null,
+        new BusinessList.Fields(
+            "concat(id,' ',location)",
+            "submitted_date",
+            "提交日期",
+            "status",
+            java.util.Arrays.stream(RepairStatus.values())
+                .map(s -> new BusinessList.Option(s.name(), s.label))
+                .toList(),
+            "status<>'COMPLETED' AND merged_into IS NULL",
+            "id DESC"),
+        request,
+        Summary.class);
   }
 
   private record CalendarBooking(
@@ -173,7 +197,7 @@ public class RepairService implements CalendarSource {
         .sql(
             """
             SELECT r.id, b.item_id, i.name AS item_name, f.id AS facility_id,
-                   coalesce(f.location,r.location_details) AS facility_name,
+                   coalesce(r.facility_location_snapshot,r.location_details) AS facility_name,
                    r.service_category AS category, r.status, b.starts_at, b.ends_at,
                    EXISTS (SELECT 1 FROM repair_quote q WHERE q.order_id = r.id
                      AND q.round_no = r.round_no AND q.decision IS NULL) AS pending_quote
@@ -244,7 +268,7 @@ public class RepairService implements CalendarSource {
         };
     return new Detail(
         order,
-        order.getFacilityId() == null ? null : facility(order.getFacilityId(), actor),
+        order.facilitySnapshot(),
         history,
         photos,
         partners,
@@ -271,6 +295,7 @@ public class RepairService implements CalendarSource {
   @Transactional
   public long submit(
       RepairCategory category,
+      Long facilityId,
       String locationDetails,
       String description,
       String impactScope,
@@ -280,7 +305,12 @@ public class RepairService implements CalendarSource {
     if (category.privateService) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请使用对应的便民预约入口。");
     }
-    String location = FormText.required(FormText.trimWhitespace(locationDetails), "具体位置", 160);
+    Facility selected = facilityId == null ? null : facility(facilityId, category, actor);
+    String location =
+        selected == null
+            ? FormText.required(FormText.trimWhitespace(locationDetails), "具体位置", 160)
+            : FormText.optional(FormText.trimWhitespace(locationDetails), "具体位置", 160);
+    if (location.isEmpty() && selected != null) location = selected.location();
     String problem = FormText.required(description, "问题描述", 1200);
     String impact =
         category == RepairCategory.DRAINAGE
@@ -290,7 +320,14 @@ public class RepairService implements CalendarSource {
     Instant now = Instant.now();
     RepairOrder order =
         new RepairOrder(
-            actor.communityId(), actor.accountId(), null, category.name(), location, problem, now);
+            actor.communityId(),
+            actor.accountId(),
+            facilityId,
+            category.name(),
+            location,
+            problem,
+            now);
+    if (selected != null) order.snapshotFacility(selected);
     if (category == RepairCategory.DRAINAGE) {
       order.recordImpact(impact);
     }
@@ -389,7 +426,7 @@ public class RepairService implements CalendarSource {
           .param("id", id)
           .update();
     }
-    handoffs.record(order, next.id(), previous, reason, actor);
+    handoffs.record(order, next.id(), previous, reason, actor, priorStatus);
     event(order, priorStatus, actor, "原人员已交接，新处理人：" + next.displayName() + "。", "任务交接");
   }
 
@@ -582,17 +619,31 @@ public class RepairService implements CalendarSource {
     visibleOrder(id, actor, false);
   }
 
-  private Facility facility(long id, Actor actor) {
-    return jdbc.sql(
-            """
-        SELECT id, code, location, service_category FROM repair_facility
-        WHERE community_id = :community AND id = :id
-        """)
-        .param("community", actor.communityId())
+  public List<Facility> selectableFacilities(RepairCategory category, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return facilities(category, actor, " ORDER BY code,id").query(Facility.class).list();
+  }
+
+  private Facility facility(long id, RepairCategory category, Actor actor) {
+    return facilities(category, actor, " AND id=:id FOR SHARE")
         .param("id", id)
         .query(Facility.class)
         .optional()
-        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到本社区的设施。"));
+        .orElseThrow(
+            () ->
+                new ResponseStatusException(
+                    HttpStatus.CONFLICT, "所选设施不在本社区、已停用或类别已变更，请重新选择或手填具体位置。"));
+  }
+
+  private JdbcClient.StatementSpec facilities(RepairCategory category, Actor actor, String suffix) {
+    return jdbc.sql(
+            """
+        SELECT id, code, display_name AS name, location, service_category AS category FROM repair_facility
+        WHERE community_id = :community AND service_category=:category AND enabled
+        """
+                + suffix)
+        .param("community", actor.communityId())
+        .param("category", category.name());
   }
 
   private void update(RepairOrder order, RepairStatus status, Actor actor, String note) {

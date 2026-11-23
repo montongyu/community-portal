@@ -1,5 +1,6 @@
 package com.community.portal.identity;
 
+import com.community.portal.web.BusinessList;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -52,8 +53,13 @@ class RegistrationController {
   }
 
   @GetMapping("/admin/registrations")
-  String applications(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("applications", registrations.applications(actor));
+  String applications(
+      @ModelAttribute BusinessList.Request browse,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    var page = registrations.applications(browse, actor);
+    model.addAttribute("businessPage", page);
+    model.addAttribute("applications", page.entries());
     return "identity/approvals";
   }
 

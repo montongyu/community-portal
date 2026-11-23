@@ -1,14 +1,20 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame(${publicDrainage ? '提交公共排水疏通' : '提交公共报修'}, ~{::main})}">
-<main>
+<main data-workflow-actions>
   <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回我的报修</a></p>
   <h1 th:text="${publicDrainage ? '提交公共排水疏通' : '提交公共报修'}">提交公共报修</h1>
   <section class="panel">
     <form class="stack" method="post" enctype="multipart/form-data"
           th:action="@{${publicDrainage ? '/resident/repairs/public-drainage' : '/resident/repairs'}}">
-      <label>具体位置<input name="locationDetails" maxlength="160" required
+      <label th:unless="${facilities.empty}">关联公共设施（可选）<select name="facilityId">
+        <option value="">手动填写地点</option>
+        <option th:each="facility : ${facilities}" th:value="${facility.id}"
+                th:text="|${facility.code} · ${facility.name} ${facility.location}|"></option>
+      </select></label>
+      <label>具体位置<input name="locationDetails" maxlength="160" th:required="${facilities.empty}"
           th:placeholder="${publicDrainage ? '例如东门旁公共排水沟' : '例如 3 栋 2 楼西侧楼梯'}"></label>
+      <p class="secondary" th:unless="${facilities.empty}">手动报修须填写具体位置。选择设施后可补充更精确的位置。</p>
       <label th:if="${publicDrainage}">公共区域影响范围<input name="impactScope" maxlength="250" required></label>
       <label>问题描述<textarea name="description" maxlength="1200" required></textarea></label>
       <label>现场照片（JPG 或 PNG，最大 5 MB）

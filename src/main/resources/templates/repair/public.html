@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('公共报修进度', ~{::main})}">
 <main data-workflow-actions th:with="item=${publicRepair.order}, path=${'/resident/repairs/' + item.id + '/public'}">
-  <p><a class="button quiet back-link" th:href="@{/resident/repairs}">返回报修与便民</a></p>
+  <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回报修与便民</a></p>
   <h1 th:text="|公共报修 #${item.id} · ${item.location}|"></h1>
   <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <section class="panel stack">

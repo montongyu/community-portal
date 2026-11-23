@@ -9,6 +9,7 @@ import com.community.portal.bill.BillTypes.Status;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import com.community.portal.web.ImageStorage;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -49,10 +50,16 @@ class BillController {
   }
 
   @GetMapping({"/resident/bills", "/admin/bills"})
-  String list(Filter filter, @ModelAttribute("currentActor") Actor actor, Model model) {
+  String list(
+      Filter filter,
+      @ModelAttribute BusinessList.Request browse,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     model.addAttribute("filter", filter);
     model.addAttribute("accounts", queries.accounts(actor));
-    model.addAttribute("bills", queries.list(filter, actor));
+    var page = queries.list(filter, browse, actor);
+    model.addAttribute("businessPage", page);
+    model.addAttribute("bills", page.entries());
     model.addAttribute("kinds", UtilityKind.values());
     model.addAttribute("statuses", Status.values());
     model.addAttribute("billBase", base(actor));

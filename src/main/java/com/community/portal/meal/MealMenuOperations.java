@@ -132,6 +132,7 @@ class MealMenuOperations {
   public Entry change(long restaurant, Kind kind, long id, Operation operation, Actor actor) {
     catalog.staff(restaurant, actor);
     catalog.lockMenu(restaurant, true);
+    catalog.staff(restaurant, actor);
     Entry entry = entry(restaurant, kind, id, actor);
     if (operation == Operation.DELETE) {
       if (impact(restaurant, kind, id).referenced()) {
@@ -215,6 +216,7 @@ class MealMenuOperations {
       long restaurant, long dish, long variant, List<Long> slots, Supply supply, Actor actor) {
     catalog.staff(restaurant, actor);
     catalog.lockMenu(restaurant, true);
+    catalog.staff(restaurant, actor);
     catalog.requireDish(restaurant, dish);
     if (catalog.option(restaurant, 0, variant, false).dishId() != dish) {
       throw MealCatalog.invalid("所选规格不属于这道菜。");

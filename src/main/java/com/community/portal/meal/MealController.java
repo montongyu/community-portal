@@ -7,6 +7,7 @@ import com.community.portal.household.FamilyPermission.Action;
 import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import jakarta.servlet.http.HttpSession;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -81,7 +82,7 @@ public class MealController {
     if (actor.role() == Role.RESTAURANT) {
       return "meal/manage";
     }
-    model.addAttribute("bookable", catalog.bookable(slot));
+    model.addAttribute("bookable", restaurant.enabled() && catalog.bookable(slot));
     model.addAttribute("cards", catalog.cards(id, slot, false));
     var diners = access.bookingDiners(actor);
     Long selected =
@@ -143,17 +144,22 @@ public class MealController {
   })
   String orderList(
       @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
+      @ModelAttribute BusinessList.Request browse,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     if (actor.role() == Role.RESTAURANT) {
-      model.addAttribute("work", queue.list(filter, actor));
+      var page = queue.list(filter, browse, actor);
+      model.addAttribute("businessPage", page);
+      model.addAttribute("work", page.entries());
       model.addAttribute("restaurants", access.restaurants(actor));
       model.addAttribute("stages", MealWorkQueue.Stage.values());
       model.addAttribute("modes", MealMode.values());
       model.addAttribute("profilePhone", profiles.profile(actor).phone());
       return "meal/work-queue";
     }
-    model.addAttribute("orders", orders.list(actor));
+    var page = orders.list(browse, actor);
+    model.addAttribute("businessPage", page);
+    model.addAttribute("orders", page.entries());
     model.addAttribute("mealBase", base(actor));
     return "meal/orders";
   }

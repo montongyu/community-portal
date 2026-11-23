@@ -242,6 +242,7 @@ public class MealCatalog {
     String name = FormText.required(form.name(), "菜名", 120);
     BigDecimal price = validatePrice(form.price());
     lockMenu(restaurant, true);
+    staff(restaurant, actor);
     if (dish == null) {
       if (initial.slotId() == null || initial.total() == null) {
         throw invalid("新增菜品时请选择服务时段并填写总供应数量。");
@@ -309,6 +310,7 @@ public class MealCatalog {
       long restaurant, long dish, String portion, String texture, boolean enabled, Actor actor) {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
+    staff(restaurant, actor);
     requireDish(restaurant, dish);
     insertVariant(dish, portion, texture, enabled);
   }
@@ -340,6 +342,7 @@ public class MealCatalog {
       Actor actor) {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
+    staff(restaurant, actor);
     if (option(restaurant, 0, variant, false).dishId() != dish) {
       throw MealAccess.notFound("未找到该菜品的规格。");
     }
@@ -372,6 +375,7 @@ public class MealCatalog {
       long restaurant, long dish, long slot, Integer total, boolean stopped, Actor actor) {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
+    staff(restaurant, actor);
     requireDish(restaurant, dish);
     slot(restaurant, slot, false, true);
     if (total == null) inventory.setStopped(restaurant, dish, slot, stopped);
@@ -392,6 +396,7 @@ public class MealCatalog {
   public long saveSlot(long restaurant, SlotForm form, Actor actor) {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
+    staff(restaurant, actor);
     if (form.serviceDate() == null
         || form.startTime() == null
         || form.endTime() == null
@@ -420,6 +425,7 @@ public class MealCatalog {
   public long setSupply(long restaurant, long slot, long variant, Supply supply, Actor actor) {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
+    staff(restaurant, actor);
     slot(restaurant, slot, true, false);
     long dish = option(restaurant, slot, variant, false).dishId();
     writeSupply(slot, variant, supply);
@@ -452,6 +458,7 @@ public class MealCatalog {
       long restaurant, long dish, AssetPurpose purpose, MultipartFile file, Actor actor) {
     staff(restaurant, actor);
     lockMenu(restaurant, true);
+    staff(restaurant, actor);
     requireDish(restaurant, dish);
     storeAsset(dish, purpose, storage.save(file));
   }

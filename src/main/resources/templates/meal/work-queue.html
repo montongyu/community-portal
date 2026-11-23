@@ -18,22 +18,24 @@
           <option th:each="entry : ${modes}" th:value="${entry}" th:selected="${entry == orderFilter.mode}" th:text="${entry.label}"></option>
         </select></label>
       </div>
+      <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
       <div class="action-row"><button type="submit">筛选订单</button>
         <a class="button quiet" th:href="@{/staff/restaurant/meals/orders}">清除筛选</a></div>
     </form>
   </section>
   <section class="panel">
-    <p class="secondary" th:if="${work.empty}">没有符合条件的订单。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${work.empty}">
       <li th:each="item : ${work}" th:id="|meal-order-${item.id}|">
         <a data-meal-work-link th:href="@{/staff/restaurant/meals/orders/{id}(id=${item.id},
-              stage=${orderFilter.stage},date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}"
+              stage=${orderFilter.stage},date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode},returnTo=${listContext.current})}"
            th:text="|#${item.id} · ${item.restaurantName} · ${item.mode.label}|"></a>
         <span class="status" th:text="${item.status.labelFor(item.mode)}"></span>
         <p class="secondary" th:text="|${item.serviceDate} ${item.startTime}–${item.endTime} · ${item.stage.label}|"></p>
         <p th:text="|下一步 · ${item.nextStep()}|"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

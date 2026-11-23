@@ -3,6 +3,7 @@ package com.community.portal.repair;
 import com.community.portal.bill.WorkflowNotices;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.community.portal.web.BusinessList;
 import java.math.BigDecimal;
 import java.util.List;
 import org.springframework.core.io.Resource;
@@ -40,9 +41,14 @@ public class RepairController {
   }
 
   @GetMapping({"/resident/repairs", "/admin/repairs", "/partner/repairs"})
-  String list(@ModelAttribute("currentActor") Actor actor, Model model) {
+  String list(
+      @ModelAttribute BusinessList.Request browse,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     model.addAttribute("repairBase", base(actor));
-    model.addAttribute("orders", repairs.list(actor));
+    var page = repairs.list(browse, actor);
+    model.addAttribute("businessPage", page);
+    model.addAttribute("orders", page.entries());
     model.addAttribute(
         "followedPublicRepairs",
         actor.role() == Role.RESIDENT ? tracking.followed(actor) : List.of());
@@ -50,15 +56,24 @@ public class RepairController {
   }
 
   @GetMapping({"/resident/repairs/new", "/resident/repairs/public-drainage"})
-  String form(jakarta.servlet.http.HttpServletRequest request, Model model) {
-    model.addAttribute("publicDrainage", request.getServletPath().endsWith("/public-drainage"));
+  String form(
+      jakarta.servlet.http.HttpServletRequest request,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    boolean drainage = request.getServletPath().endsWith("/public-drainage");
+    model.addAttribute("publicDrainage", drainage);
+    model.addAttribute(
+        "facilities",
+        repairs.selectableFacilities(
+            drainage ? RepairCategory.DRAINAGE : RepairCategory.LIGHTING, actor));
     return "repair/new";
   }
 
   @PostMapping({"/resident/repairs", "/resident/repairs/public-drainage"})
   String submit(
       jakarta.servlet.http.HttpServletRequest request,
-      @RequestParam String locationDetails,
+      @RequestParam(required = false) Long facilityId,
+      @RequestParam(defaultValue = "") String locationDetails,
       @RequestParam String description,
       @RequestParam(defaultValue = "") String impactScope,
       @RequestParam MultipartFile photo,
@@ -68,7 +83,9 @@ public class RepairController {
             ? RepairCategory.DRAINAGE
             : RepairCategory.LIGHTING;
     return redirect(
-        repairs.submit(category, locationDetails, description, impactScope, photo, actor), actor);
+        repairs.submit(
+            category, facilityId, locationDetails, description, impactScope, photo, actor),
+        actor);
   }
 
   @GetMapping("/resident/repairs/book/{category}")

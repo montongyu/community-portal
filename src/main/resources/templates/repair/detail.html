@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('报修工单详情', ~{::main})}">
 <main data-workflow-actions th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}, archived=${primaryRepair != detail.order.id}">
-  <p><a class="button quiet back-link" th:href="@{${repairBase}}">返回工单列表</a></p>
+  <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回工单列表</a></p>
   <div class="page-heading">
     <h1 th:text="|工单 #${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
     <div class="action-row" th:if="${currentActor.role.name() == 'ADMIN'}">
@@ -21,6 +21,9 @@
       <dt>服务类别</dt><dd th:text="${order.category.label}"></dd>
       <th:block th:if="${detail.facility != null}">
         <dt>设施编号</dt><dd th:text="${detail.facility.code}"></dd>
+        <th:block th:if="${detail.facility.name != null && !detail.facility.name.empty}">
+          <dt>报修时设施名称</dt><dd th:text="${detail.facility.name}"></dd>
+        </th:block>
       </th:block>
       <th:block th:unless="${order.category.privateService}">
         <dt>社区受理人</dt><dd th:text="${detail.coordinator ?: '待受理'}"></dd>

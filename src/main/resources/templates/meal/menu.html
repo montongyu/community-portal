@@ -24,7 +24,8 @@
       </div>
       <button type="submit" class="quiet" th:unless="${slots.empty && diners.empty}">更新菜单</button>
     </form>
-    <p class="notice" th:if="${!bookable}">当前时段未开放或已开始，请选择其他时段。</p>
+    <p class="notice" th:if="${!bookable}"
+       th:text="${restaurant.enabled ? '当前时段未开放或已开始，请选择其他时段。' : '餐厅已停用，暂停接收新预约。'}"></p>
     <p class="notice" th:if="${diners.empty}">当前账号没有可代订的就餐人，可查看菜单及已获授权的助餐订单。</p>
     <dl class="details" th:if="${diner != null}">
       <dt>饮食偏好</dt><dd th:text="${diner.preferences.empty ? '未填写' : diner.preferences}"></dd>

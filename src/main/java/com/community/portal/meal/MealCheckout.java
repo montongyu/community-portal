@@ -146,7 +146,7 @@ public class MealCheckout {
                    concat(r.name, ' · ', d.name, ' · ', v.portion, ' · ', v.texture) AS label
             FROM meal_restaurant r JOIN meal_dish d ON d.restaurant_id = r.id
             JOIN meal_variant v ON v.dish_id = d.id
-            WHERE r.community_id = :community AND v.enabled AND d.enabled
+            WHERE r.community_id = :community AND r.enabled AND v.enabled AND d.enabled
             ORDER BY r.name, d.name, v.id
             """)
         .param("community", actor.communityId())
@@ -158,7 +158,7 @@ public class MealCheckout {
     if (setup.restaurantId() == 0) {
       throw MealCatalog.invalid("请选择餐厅。");
     }
-    access.restaurant(setup.restaurantId(), actor);
+    access.available(setup.restaurantId(), actor);
     FormText.required(setup.contactName(), "联系人", 80);
     FormText.required(setup.contactPhone(), "联系方式", 80);
     if (setup.mode() == null
@@ -199,6 +199,7 @@ public class MealCheckout {
     catalog.lockMenu(setup.restaurantId(), true);
     Long prior = existing(token, actor);
     if (prior != null) return prior;
+    access.available(setup.restaurantId(), actor);
     long slot = occurrenceSlot(setup.restaurantId(), date, start, end);
     var request =
         new Request(
@@ -414,10 +415,10 @@ public class MealCheckout {
       boolean lock,
       long excluding) {
     Form form = request.form();
-    var restaurant = access.restaurant(restaurantId, actor);
     if (lock) {
       catalog.lockMenu(restaurantId, true);
     }
+    var restaurant = access.available(restaurantId, actor);
     var slot = catalog.slot(restaurantId, form.slotId(), false, lock);
     if (!catalog.bookable(slot)) {
       throw conflict("所选日期的时段未开放或已开始，请选择其他时段。");

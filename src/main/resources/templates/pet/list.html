@@ -6,16 +6,18 @@
   <p class="page-actions" th:if="${currentActor.role.name() == 'RESIDENT'}">
     <a class="button" th:href="@{/resident/pets/new}">发布照护需求</a>
   </p>
+  <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
   <div class="panel">
-    <p class="empty-state" th:if="${entries.empty}">暂无可查看的照护需求或历史任务。</p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list">
       <li th:each="task : ${entries}">
-        <a th:href="@{${petBase + '/' + task.id}}" th:text="|照护 #${task.id} · ${task.petType.label}|"></a>
+        <a th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})}" th:text="|照护 #${task.id} · ${task.petType.label}|"></a>
         <span class="status" th:text="${task.state.label}"></span>
         <p th:text="|${task.communityName} · ${task.services} · ¥${task.fee}（模拟，${task.feeBasis.label}）|"></p>
         <p class="secondary" th:text="|${#temporals.format(task.windowStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(task.windowEnd.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </div>
 </main>
 </html>

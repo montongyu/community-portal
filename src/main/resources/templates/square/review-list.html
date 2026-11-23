@@ -6,15 +6,22 @@
   <p class="notice" role="status" th:if="${removalNotice}" th:text="${removalNotice}"></p>
   <p><a class="button quiet" th:href="@{/admin/square/reviews(archived=${!archived})}"
         th:text="${archived ? '返回审核列表' : '查看已删除帖子'}"></a></p>
+  <form method="get" class="panel stack" th:action="@{/admin/square/reviews}">
+    <input type="hidden" name="archived" th:value="${archived}">
+    <th:block th:replace="~{shared/business-list :: fields(${businessPage})}"></th:block>
+    <div class="action-row"><button type="submit">筛选</button>
+      <a class="button quiet" th:href="@{/admin/square/reviews(archived=${archived})}">清除筛选</a></div>
+  </form>
   <section class="panel">
-    <p class="empty-state" th:if="${posts.empty}" th:text="${archived ? '本社区暂无已删除帖子。' : '本社区暂无帖子。'}"></p>
+    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${posts.empty}">
       <li th:each="post : ${posts}">
-        <a th:href="@{/admin/square/reviews/{id}(id=${post.id})}" th:text="|#${post.id} · ${post.title}|"></a>
+        <a th:href="@{/admin/square/reviews/{id}(id=${post.id},returnTo=${listContext.current})}" th:text="|#${post.id} · ${post.title}|"></a>
         <span class="status" th:text="${post.status.label()}"></span>
         <p class="secondary" th:text="|${post.author} · ${post.category} · ${#temporals.format(post.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>
     </ul>
+    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
 </main>
 </html>

@@ -3,6 +3,7 @@ package com.community.portal.pet;
 import com.community.portal.bill.WorkflowNotices;
 import com.community.portal.identity.AccountProfiles;
 import com.community.portal.identity.Actor;
+import com.community.portal.web.BusinessList;
 import java.time.LocalTime;
 import java.util.List;
 import org.springframework.core.io.Resource;
@@ -45,8 +46,13 @@ class PetController {
   public record Audit(PetDossier.Qualification qualification, List<PetDossier.Review> reviews) {}
 
   @GetMapping({"/resident/pets", "/staff/carer/pets"})
-  String list(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("entries", pets.list(actor));
+  String list(
+      @ModelAttribute BusinessList.Request browse,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    var page = pets.list(browse, actor);
+    model.addAttribute("businessPage", page);
+    model.addAttribute("entries", page.entries());
     model.addAttribute("petBase", base(actor));
     return "pet/list";
   }
