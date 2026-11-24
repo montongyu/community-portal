@@ -33,6 +33,13 @@ private val palette = lightColorScheme(
 )
 
 class MainActivity : ComponentActivity() {
+    private var resume by mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resume++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -40,7 +47,15 @@ class MainActivity : ComponentActivity() {
         val override = if (BuildConfig.DEBUG) intent.getStringExtra("portal_endpoint") else null
         setContent {
             MaterialTheme(colorScheme = palette) {
-                ConnectionScreen(override ?: BuildConfig.BASE_URL)
+                val endpoint = override ?: BuildConfig.BASE_URL
+                val api = remember(endpoint) { AccountApi(applicationContext, endpoint) }
+                var checking by remember { mutableStateOf(false) }
+                androidx.activity.compose.BackHandler(checking) { checking = false }
+                if (checking) {
+                    ConnectionScreen(endpoint)
+                } else {
+                    AccountScreen(api, resume) { checking = true }
+                }
             }
         }
     }
@@ -122,4 +137,3 @@ private suspend fun checkHealth(endpoint: String): Boolean = withContext(Dispatc
         false
     }
 }
-

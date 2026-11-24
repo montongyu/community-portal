@@ -8,7 +8,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
@@ -21,15 +23,107 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
+import org.springframework.security.web.csrf.CsrfException;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Configuration
 public class SecurityConfig {
+  public static final String MOBILE = "/api/mobile/v1";
+
+  @Bean
+  @Order(1)
+  SecurityFilterChain mobileSecurity(
+      HttpSecurity http, IdentityService identities, PasswordEncoder encoder) throws Exception {
+    return http.securityMatcher(MOBILE + "/**")
+        .authorizeHttpRequests(
+            rules ->
+                rules
+                    .requestMatchers(
+                        MOBILE + "/csrf",
+                        MOBILE + "/login",
+                        MOBILE + "/registration/options",
+                        MOBILE + "/register")
+                    .permitAll()
+                    .anyRequest()
+                    .authenticated())
+        .addFilterBefore(new CurrentCredentialFilter(identities), AuthorizationFilter.class)
+        .authenticationManager(mobileProvider(identities, encoder))
+        .requestCache(cache -> cache.disable())
+        .formLogin(
+            login ->
+                login
+                    .loginPage(MOBILE + "/login")
+                    .loginProcessingUrl(MOBILE + "/login")
+                    .successHandler((request, response, authentication) -> response.setStatus(204))
+                    .failureHandler(
+                        (request, response, failure) -> {
+                          if (failure instanceof DisabledException) {
+                            mobileError(
+                                response, 403, "ACCOUNT_UNAVAILABLE", "账号尚未启用。工作人员请向所属社区查询审核结果。");
+                          } else {
+                            mobileError(response, 401, "BAD_CREDENTIALS", "账号或密码不正确。");
+                          }
+                        }))
+        .logout(
+            logout ->
+                logout
+                    .logoutUrl(MOBILE + "/logout")
+                    .deleteCookies("JSESSIONID")
+                    .logoutSuccessHandler(
+                        (request, response, authentication) -> response.setStatus(204)))
+        .exceptionHandling(
+            errors ->
+                errors
+                    .authenticationEntryPoint(
+                        (request, response, failure) ->
+                            mobileError(response, 401, "SESSION_EXPIRED", "请登录或重新登录。"))
+                    .accessDeniedHandler(
+                        (request, response, failure) ->
+                            mobileError(
+                                response,
+                                403,
+                                failure instanceof CsrfException ? "CSRF" : "FORBIDDEN",
+                                failure instanceof CsrfException ? "安全校验已失效，请重试。" : "当前账号无权访问。")))
+        .build();
+  }
+
+  private static ProviderManager mobileProvider(
+      IdentityService identities, PasswordEncoder encoder) {
+    var provider = new DaoAuthenticationProvider(identities);
+    provider.setPasswordEncoder(encoder);
+    // Report a disabled account only after its password has been verified.
+    provider.setPreAuthenticationChecks(user -> {});
+    provider.setPostAuthenticationChecks(
+        user -> {
+          if (!user.isEnabled()) {
+            throw new DisabledException("Account unavailable");
+          }
+        });
+    return new ProviderManager(provider);
+  }
+
+  private static ProviderManager provider(IdentityService identities, PasswordEncoder encoder) {
+    var provider = new DaoAuthenticationProvider(identities);
+    provider.setPasswordEncoder(encoder);
+    return new ProviderManager(provider);
+  }
+
+  private static void mobileError(
+      HttpServletResponse response, int status, String code, String message) throws IOException {
+    response.setStatus(status);
+    response.setContentType("application/json;charset=UTF-8");
+    response
+        .getWriter()
+        .write(
+            """
+        {"code":"%s","message":"%s"}
+        """
+                .formatted(code, message));
+  }
+
   @Bean
   SecurityFilterChain webSecurity(
       HttpSecurity http, IdentityService identities, PasswordEncoder encoder) throws Exception {
-    var provider = new DaoAuthenticationProvider(identities);
-    provider.setPasswordEncoder(encoder);
     return http.authorizeHttpRequests(
             rules ->
                 rules
@@ -54,7 +148,7 @@ public class SecurityConfig {
                     .anyRequest()
                     .authenticated())
         .addFilterBefore(new CurrentCredentialFilter(identities), AuthorizationFilter.class)
-        .authenticationManager(new ProviderManager(provider))
+        .authenticationManager(provider(identities, encoder))
         .formLogin(login -> login.loginPage("/login").defaultSuccessUrl("/", true))
         .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
         .exceptionHandling(errors -> errors.accessDeniedPage("/access-denied"))
@@ -80,7 +174,11 @@ public class SecurityConfig {
           && !request.getServletPath().equals("/health")
           && !identities.validSession(auth)) {
         new SecurityContextLogoutHandler().logout(request, response, auth);
-        response.sendRedirect(request.getContextPath() + "/login?reauth");
+        if (request.getServletPath().startsWith(MOBILE + "/")) {
+          mobileError(response, 401, "SESSION_EXPIRED", "会话已失效，请重新登录。");
+        } else {
+          response.sendRedirect(request.getContextPath() + "/login?reauth");
+        }
         return;
       }
       chain.doFilter(request, response);

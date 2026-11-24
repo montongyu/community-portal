@@ -1,0 +1,167 @@
+package com.community.portal.android
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URLEncoder
+import java.security.KeyStore
+import java.util.UUID
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.net.ssl.HttpsURLConnection
+
+internal class ApiError(val status: Int, val code: String, message: String) : Exception(message)
+
+internal class AccountApi(private val context: Context, private val endpoint: String) {
+    private val preferences = context.getSharedPreferences("portal_session", Context.MODE_PRIVATE)
+    private val storageKey = endpoint
+    private var cookie = loadCookie()
+    val hasRestoredSession = cookie != null
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return (store.getKey("portal-session-v1", null) as? SecretKey)
+            ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+                init(KeyGenParameterSpec.Builder("portal-session-v1",
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
+                generateKey()
+            }
+    }
+
+    private fun loadCookie(): String? = runCatching {
+        val encoded = preferences.getString(storageKey, null) ?: return null
+        val (iv, encrypted) = encoded.split(".").map { Base64.decode(it, Base64.NO_WRAP) }
+        Cipher.getInstance("AES/GCM/NoPadding").run {
+            init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, iv))
+            updateAAD(endpoint.toByteArray())
+            doFinal(encrypted).decodeToString()
+        }
+    }.getOrNull()
+
+    fun clear() {
+        cookie = null
+        preferences.edit().remove(storageKey).commit()
+    }
+
+    private fun persistAuthenticatedCookie() {
+        val value = cookie ?: return
+        runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+            cipher.updateAAD(endpoint.toByteArray())
+            val encrypted = cipher.doFinal(value.toByteArray())
+            preferences.edit().putString(storageKey, listOf(cipher.iv, encrypted)
+                .joinToString(".") { Base64.encodeToString(it, Base64.NO_WRAP) }).commit()
+        }
+    }
+
+    suspend fun login(username: String, password: String): JSONObject = withContext(Dispatchers.IO) {
+        val form = "username=" + URLEncoder.encode(username.trim(), "UTF-8") +
+            "&password=" + URLEncoder.encode(password, "UTF-8")
+        request("/login", "POST", form.toByteArray(), "application/x-www-form-urlencoded")
+        val profile = json(request("/session"))
+        persistAuthenticatedCookie()
+        profile
+    }
+
+    suspend fun session(): JSONObject = withContext(Dispatchers.IO) { json(request("/session")) }
+    suspend fun options(): JSONObject = withContext(Dispatchers.IO) { json(request("/registration/options")) }
+    suspend fun workspace(profile: JSONObject) = withContext(Dispatchers.IO) {
+        val role = profile.getString("role")
+        json(request("/workspaces/${profile.getLong("communityId")}/$role"))
+    }
+    suspend fun send(path: String, method: String, values: JSONObject = JSONObject()): JSONObject =
+        withContext(Dispatchers.IO) {
+            val response = request(path, method, values.toString().toByteArray(), "application/json")
+            if (response.isEmpty()) JSONObject() else json(response)
+        }
+
+    suspend fun uploadedAvatar(): Bitmap? = withContext(Dispatchers.IO) {
+        val bytes = request("/profile/avatar")
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+
+    suspend fun upload(uri: Uri): JSONObject = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val result = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            while (true) {
+                val count = stream.read(chunk)
+                if (count < 0) break
+                if (result.size() + count > 5 * 1024 * 1024) {
+                    throw ApiError(400, "VALIDATION", "照片大小须在 5 MB 以内。")
+                }
+                result.write(chunk, 0, count)
+            }
+            result.toByteArray()
+        } ?: throw ApiError(400, "VALIDATION", "无法读取选中的图片。")
+        val boundary = UUID.randomUUID().toString()
+        val start = "--$boundary\r\nContent-Disposition: form-data; name=\"image\"; filename=\"avatar\"\r\n" +
+            "Content-Type: application/octet-stream\r\n\r\n"
+        val end = "\r\n--$boundary--\r\n"
+        json(request("/profile/avatar", "POST", start.toByteArray() + bytes + end.toByteArray(),
+            "multipart/form-data; boundary=$boundary"))
+    }
+
+    private fun json(bytes: ByteArray) = JSONObject(bytes.decodeToString())
+
+    private fun request(path: String, method: String = "GET", body: ByteArray? = null,
+        contentType: String = "application/json"): ByteArray {
+        val csrf = if (method == "GET") null else json(request("/csrf"))
+        if (endpoint.isBlank()) throw IOException("No server configured")
+        val uri = URI.create(endpoint)
+        if (uri.scheme != "https" && !(BuildConfig.DEBUG && uri.scheme == "http")) throw IOException()
+        val connection = uri.resolve("/api/mobile/v1$path").toURL().openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = 5000
+            connection.readTimeout = 7000
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = method
+            connection.setRequestProperty("Accept", if (method == "GET" && path == "/profile/avatar") "image/*" else "application/json")
+            cookie?.let { connection.setRequestProperty("Cookie", "JSESSIONID=$it") }
+            csrf?.let { connection.setRequestProperty(it.getString("header"), it.getString("token")) }
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", contentType)
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+            }
+            val status = connection.responseCode
+            for ((header, values) in connection.headerFields) {
+                if (!"Set-Cookie".equals(header, ignoreCase = true)) continue
+                for (value in values) {
+                    val pair = value.substringBefore(';')
+                    if (!pair.startsWith("JSESSIONID=")) continue
+                    if (connection is HttpsURLConnection && !value.split(';').any { it.trim().equals("Secure", true) }) {
+                        throw IOException("HTTPS session cookie is missing Secure")
+                    }
+                    cookie = pair.substringAfter('=').ifBlank { null }
+                }
+            }
+            if (status !in 200..299) {
+                val problem = runCatching {
+                    connection.errorStream?.bufferedReader()?.use { JSONObject(it.readText()) }
+                }.getOrNull()
+                throw ApiError(status, problem?.optString("code").orEmpty(),
+                    problem?.optString("message")?.takeIf { it.isNotBlank() } ?: "服务器无法完成操作，请重试。")
+            }
+            return if (status == 204) byteArrayOf() else connection.inputStream.use { it.readBytes() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+}

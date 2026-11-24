@@ -12,6 +12,12 @@ val local = Properties().apply {
 val debugUrl = providers.gradleProperty("portal.debugBaseUrl").orNull
     ?: local.getProperty("portal.debugBaseUrl")
     ?: "http://10.0.2.2:18090"
+val releaseUrl = providers.gradleProperty("portal.releaseBaseUrl").orNull
+    ?: local.getProperty("portal.releaseBaseUrl").orEmpty()
+require(releaseUrl.isEmpty() || URI(releaseUrl).let {
+    it.scheme == "https" && it.host != null && it.rawUserInfo == null &&
+        it.rawQuery == null && it.rawFragment == null && it.rawPath in listOf("", "/")
+}) { "portal.releaseBaseUrl must be an HTTPS origin" }
 val endpoint = URI(debugUrl)
 require(endpoint.scheme in listOf("http", "https") && endpoint.host != null &&
     endpoint.rawUserInfo == null && endpoint.rawQuery == null && endpoint.rawFragment == null &&
@@ -36,7 +42,7 @@ android {
             buildConfigField("String", "BASE_URL", "\"${endpoint.toASCIIString().trimEnd('/')}\"")
         }
         release {
-            buildConfigField("String", "BASE_URL", "\"\"")
+            buildConfigField("String", "BASE_URL", "\"${URI(releaseUrl).toASCIIString().trimEnd('/')}\"")
         }
     }
 }
@@ -47,4 +53,3 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 }
-

@@ -43,7 +43,7 @@ class AccountAppearanceController {
   private static final String EDIT_AVATAR =
       "redirect:/account/profile?edit=true#profile-avatar-settings";
 
-  private static final List<Avatar> AVATARS =
+  static final List<Avatar> AVATARS =
       List.of(
           new Avatar("initial", "姓名首字"),
           new Avatar("mountain", "远山"),

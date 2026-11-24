@@ -57,7 +57,7 @@ public class RegistrationService {
     this.zone = zone;
   }
 
-  List<Community> communities() {
+  public List<Community> communities() {
     return jdbc.sql("SELECT id, name FROM community ORDER BY name").query(Community.class).list();
   }
 

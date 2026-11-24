@@ -1,0 +1,385 @@
+package com.community.portal.android
+
+import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password }
+
+@Composable
+internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var screen by remember { mutableStateOf(Screen.Loading) }
+    var profile by remember { mutableStateOf<JSONObject?>(null) }
+    var options by remember { mutableStateOf<JSONObject?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf(false) }
+
+    fun navigate(target: Screen) {
+        screen = target
+        message = ""
+        error = false
+    }
+
+    fun unbind(reason: String) {
+        api.clear()
+        profile = null
+        navigate(Screen.Login)
+        message = reason
+    }
+
+    fun call(operation: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        message = ""
+        scope.launch {
+            try {
+                operation()
+            } catch (failure: ApiError) {
+                if (failure.code == "SESSION_EXPIRED") unbind(
+                    if (screen == Screen.Loading && !api.hasRestoredSession) "请登录社区账号。"
+                    else "会话已失效，请重新登录。"
+                ) else {
+                    error = true
+                    message = failure.message.orEmpty()
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                error = true
+                message = "暂时无法连接服务器，请检查网络后重试。"
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    suspend fun enter(account: JSONObject) {
+        api.workspace(account)
+        profile = account
+        navigate(Screen.Workspace)
+    }
+
+    LaunchedEffect(resume) {
+        if (screen == Screen.Loading) call { enter(api.session()) }
+        else if (profile != null) call { profile = api.session() }
+    }
+
+    BackHandler(screen in listOf(Screen.Register, Screen.Profile, Screen.Password)) {
+        if (!busy) navigate(when (screen) {
+            Screen.Register -> Screen.Login
+            Screen.Password -> Screen.Profile
+            else -> Screen.Workspace
+        })
+    }
+
+    val current = profile
+    val avatarId = current?.optString("avatarId").orEmpty()
+    var bitmap by remember(avatarId, current?.optLong("accountId")) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(avatarId, current?.optLong("accountId")) {
+        if (avatarId.startsWith("upload-")) {
+            try {
+                bitmap = api.uploadedAvatar()
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: ApiError) {
+                if (failure.code == "SESSION_EXPIRED") unbind("会话已失效，请重新登录。")
+            } catch (_: Exception) {
+                // Continue showing the account initial until its picture is available.
+            }
+        }
+    }
+
+    val upload = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null && profile != null) call {
+            profile = api.upload(uri)
+            message = "头像已保存。"
+        }
+    }
+
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
+            Text("社区一站式服务平台", Modifier.padding(vertical = 14.dp),
+                style = MaterialTheme.typography.titleMedium)
+            HorizontalDivider()
+            key(screen) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    if (message.isNotBlank()) Text(message, color = if (error) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.primary)
+                    when (screen) {
+                        Screen.Loading -> {
+                            Heading("检查登录状态")
+                            Button(onClick = { call { enter(api.session()) } }, enabled = !busy) { Text("重试") }
+                            if (!busy) TextButton(onClick = { navigate(Screen.Login) }) { Text("返回登录") }
+                        }
+                        Screen.Login -> LoginForm(busy, onLogin = { username, password ->
+                            if (username.isBlank() || password.isEmpty()) {
+                                error = true
+                                message = "请填写账号和密码。"
+                            } else call { enter(api.login(username, password)) }
+                        }, onRegister = {
+                            navigate(Screen.Register)
+                            call { options = api.options() }
+                        }, onConnection = connectionScreen)
+                        Screen.Register -> RegisterForm(options, busy,
+                            retry = { call { options = api.options() } },
+                            cancel = { navigate(Screen.Login) },
+                            submit = { form -> call {
+                                val result = api.send("/register", "POST", form)
+                                navigate(Screen.Login)
+                                message = result.getString("message")
+                            } })
+                        Screen.Workspace -> if (current != null) Workspace(current, bitmap, busy,
+                            openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
+                            signOut = { call {
+                                api.send("/logout", "POST")
+                                unbind("已退出登录。")
+                            } })
+                        Screen.Profile -> if (current != null) ProfileForm(current, bitmap, busy,
+                            save = { fields -> call {
+                                profile = api.send("/profile", "PUT", fields)
+                                message = "个人资料已保存。"
+                            } },
+                            chooseAvatar = { avatar -> call {
+                                profile = api.send("/profile/avatar", "PUT", obj("avatarId" to avatar))
+                                message = "头像已保存。"
+                            } },
+                            upload = { upload.launch("image/*") },
+                            password = { navigate(Screen.Password) },
+                            back = { navigate(Screen.Workspace) })
+                        Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
+                            call {
+                                api.send("/profile/password", "POST", fields)
+                                unbind("密码已修改，请使用新密码登录。")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Heading(title: String) = Text(title, style = MaterialTheme.typography.headlineSmall)
+
+@Composable
+private fun Entry(label: String, value: String, update: (String) -> Unit,
+    enabled: Boolean, secret: Boolean = false) {
+    var visible by remember { mutableStateOf(false) }
+    OutlinedTextField(value, update, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+        label = { Text(label) },
+        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text),
+        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
+        trailingIcon = if (secret) { { TextButton(onClick = { visible = !visible }, enabled = enabled) {
+            Text(if (visible) "隐藏" else "显示")
+        } } } else null)
+}
+
+@Composable
+private fun LoginForm(busy: Boolean, onLogin: (String, String) -> Unit,
+    onRegister: () -> Unit, onConnection: () -> Unit) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    Heading("登录")
+    Entry("账号", username, { username = it }, !busy)
+    Entry("密码", password, { password = it }, !busy, secret = true)
+    Button(onClick = { onLogin(username, password) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+        Text("登录")
+    }
+    TextButton(onClick = onRegister, enabled = !busy) { Text("注册社区账号") }
+    TextButton(onClick = onConnection, enabled = !busy) { Text("检测后端连接") }
+}
+
+private fun obj(vararg fields: Pair<String, Any?>) =
+    JSONObject().apply { fields.forEach { (name, value) -> put(name, value ?: JSONObject.NULL) } }
+
+private fun JSONArray.entries(): List<JSONObject> = List(length()) { getJSONObject(it) }
+
+@Composable
+private fun ChoiceMenu(label: String, selected: String, choices: List<Pair<String, String>>,
+    enabled: Boolean, change: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+            Text("$label · " + (choices.firstOrNull { it.first == selected }?.second ?: "请选择"))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { (id, name) ->
+                DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; change(id) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun RegisterForm(options: JSONObject?, busy: Boolean, retry: () -> Unit,
+    cancel: () -> Unit, submit: (JSONObject) -> Unit) {
+    var role by remember { mutableStateOf("") }
+    var community by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var invitation by remember { mutableStateOf("") }
+    Heading("注册社区账号")
+    if (options == null) {
+        Button(onClick = retry, enabled = !busy) { Text("重新加载注册选项") }
+    } else {
+        val roles = options.getJSONArray("identities").entries().map { it.getString("id") to it.getString("label") }
+        val communities = options.getJSONArray("communities").entries().map { it.getLong("id").toString() to it.getString("name") }
+        ChoiceMenu("身份", role, roles, !busy) { role = it; if (it != "ADMIN") invitation = "" }
+        ChoiceMenu("所属社区", community, communities, !busy) { community = it }
+        Text(when (role) {
+            "ADMIN" -> "请填写所属社区发放的一次性管理员邀请。"
+            "RESIDENT" -> "注册后可直接登录。"
+            "" -> "居民可自助注册，工作人员须由所属社区审核。"
+            else -> "请等待所属社区审核。可联系社区查询结果。"
+        })
+        Entry("账号", username, { username = it }, !busy)
+        Entry("显示名称", name, { name = it }, !busy)
+        if (role == "ADMIN") Entry("管理员邀请", invitation, { invitation = it }, !busy)
+        Entry("密码", password, { password = it }, !busy, true)
+        Entry("确认密码", confirm, { confirm = it }, !busy, true)
+        Button(enabled = !busy, onClick = {
+            submit(obj("identity" to role.takeIf { it.isNotBlank() }, "communityId" to community.toLongOrNull(),
+                "username" to username, "displayName" to name, "password" to password,
+                "confirmPassword" to confirm, "invitation" to invitation))
+        }) { Text("提交注册") }
+    }
+    TextButton(onClick = cancel, enabled = !busy) { Text("返回登录") }
+}
+
+@Composable
+private fun Avatar(profile: JSONObject, bitmap: Bitmap?) {
+    val preset = when (profile.optString("avatarId")) {
+        "mountain" -> R.drawable.avatar_mountain
+        "moon" -> R.drawable.avatar_moon
+        "flower" -> R.drawable.avatar_flower
+        "book" -> R.drawable.avatar_book
+        "cloud" -> R.drawable.avatar_cloud
+        "cat" -> R.drawable.avatar_cat
+        else -> null
+    }
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier.size(56.dp)) {
+        when {
+            bitmap != null -> Image(bitmap.asImageBitmap(), "当前头像", contentScale = ContentScale.Crop)
+            preset != null -> Image(painterResource(preset), "当前头像", Modifier.clip(CircleShape))
+            else -> Box(contentAlignment = Alignment.Center) { Text(profile.getString("initial")) }
+        }
+    }
+}
+
+private data class Group(val title: String, val stage: Int, val items: List<String>)
+private fun entries(role: String): List<Group> = when (role) {
+    "RESIDENT" -> listOf(
+        Group("报修", 3, listOf("报修与便民")),
+        Group("社区服务", 4, listOf("社区助餐", "宠物照护", "水电账单", "家庭日历", "周期计划", "家庭档案与授权", "站内消息", "异常中心")),
+        Group("社区交流", 5, listOf("邻里广场")))
+    "ADMIN" -> listOf(
+        Group("社区业务", 6, listOf("水电管理", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")),
+        Group("社区运营", 6, listOf("社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对")),
+        Group("邻里广场", 6, listOf("帖子审核", "处理举报", "活动管理", "愿望清单")))
+    "PARTNER" -> listOf(Group("社区服务", 6, listOf("我的派单")))
+    "RESTAURANT" -> listOf(Group("助餐办理", 6, listOf("助餐订单", "周期订单变更", "菜单和供餐")))
+    "COURIER" -> listOf(Group("配送办理", 6, listOf("我的配送")))
+    "CARER" -> listOf(Group("照护办理", 6, listOf("照护需求与任务", "周期到访变更")))
+    else -> emptyList()
+}
+
+@Composable
+private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
+    openProfile: () -> Unit, signOut: () -> Unit) {
+    Heading(profile.getString("workspaceTitle"))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Avatar(profile, bitmap)
+        Column {
+            Text(profile.getString("displayName"), style = MaterialTheme.typography.titleMedium)
+            Text(profile.getString("communityName") + " · " + profile.getString("roleName"))
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = openProfile, enabled = !busy) { Text("个人信息") }
+        OutlinedButton(onClick = signOut, enabled = !busy) { Text("退出登录") }
+    }
+    entries(profile.getString("role")).forEach { group ->
+        OutlinedCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(group.title, style = MaterialTheme.typography.titleMedium)
+                group.items.forEach { item ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(item, Modifier.weight(1f))
+                        Text("第 ${group.stage} 步", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun JSONObject.field(name: String): String = if (isNull(name)) "" else optString(name)
+
+@Composable
+private fun ProfileForm(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, save: (JSONObject) -> Unit,
+    chooseAvatar: (String) -> Unit, upload: () -> Unit, password: () -> Unit, back: () -> Unit) {
+    var name by remember(profile.field("displayName")) { mutableStateOf(profile.field("displayName")) }
+    var phone by remember(profile.field("phone")) { mutableStateOf(profile.field("phone")) }
+    var email by remember(profile.field("email")) { mutableStateOf(profile.field("email")) }
+    val choices = profile.getJSONArray("avatars").entries().map { it.getString("id") to it.getString("label") }
+    Heading("个人信息")
+    Avatar(profile, bitmap)
+    Text("账号 · " + profile.getString("username"))
+    Text("所属社区 · " + profile.getString("communityName"))
+    Text("身份 · " + profile.getString("roleName"))
+    Entry("姓名", name, { name = it }, !busy)
+    Entry("手机号", phone, { phone = it }, !busy)
+    Entry("邮箱", email, { email = it }, !busy)
+    Button(onClick = { save(obj("displayName" to name, "phone" to phone, "email" to email)) }, enabled = !busy) {
+        Text("保存个人资料")
+    }
+    ChoiceMenu("预设头像", profile.field("avatarId"), choices, !busy, chooseAvatar)
+    OutlinedButton(onClick = upload, enabled = !busy) { Text("上传头像") }
+    TextButton(onClick = password, enabled = !busy) { Text("修改密码") }
+    TextButton(onClick = back, enabled = !busy) { Text("返回工作台") }
+}
+
+@Composable
+private fun PasswordForm(busy: Boolean, back: () -> Unit, save: (JSONObject) -> Unit) {
+    var current by remember { mutableStateOf("") }
+    var replacement by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    Heading("修改密码")
+    Entry("当前密码", current, { current = it }, !busy, true)
+    Entry("新密码", replacement, { replacement = it }, !busy, true)
+    Entry("确认新密码", confirmation, { confirmation = it }, !busy, true)
+    Button(onClick = { save(obj("currentPassword" to current, "newPassword" to replacement,
+        "confirmPassword" to confirmation)) }, enabled = !busy) { Text("保存新密码") }
+    TextButton(onClick = back, enabled = !busy) { Text("取消") }
+}

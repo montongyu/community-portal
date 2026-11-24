@@ -33,3 +33,5 @@ adb shell am start -S -n com.community.portal.android/.MainActivity
 2026-11-24 在 Windows 执行 gradlew.bat :app:assembleDebug，构建成功。通过 ADB 将 APK 安装至 Android 17 的 Medium Phone 模拟器。默认地址显示「连接成功」，使用端口 1 显示「连接失败」，恢复默认地址再次显示「连接成功」。验证后网页 /health 仍返回 ready，/login 返回 HTTP 200。实体手机暂未连接。
 
 调试 APK SHA-256 为 4287BB635C4833A076FD705FBFB9B5E115D9E78C473B70F561EDDEB8460D5CD2。
+
+第二步的 APK 构建、账号接口和验收结果见 [安卓第二步](PHASE-2.md)。
