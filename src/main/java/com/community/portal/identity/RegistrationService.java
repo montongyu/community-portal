@@ -19,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class RegistrationService {
+public class RegistrationService {
   public record Community(long id, String name) {}
 
   public record Form(

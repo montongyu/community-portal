@@ -74,7 +74,9 @@ public class PetCare implements CalendarSource {
   private static final String APPLICATIONS =
       """
       SELECT p.id, p.carer_id, a.display_name, p.starts_at, p.ends_at, p.note, q.experience,
-        p.meeting_kind, p.meeting_start, p.meeting_end, p.meeting_note, p.trial_allowed, p.owner_met, p.carer_met
+        p.meeting_kind, p.meeting_start, p.meeting_end, p.meeting_note, p.trial_allowed, p.owner_met, p.carer_met,
+        (SELECT min(e.occurred_at) FROM pet_event e
+         WHERE e.task_id=p.task_id AND e.actor_id=p.carer_id AND e.note='提交照护申请。') AS applied_at
       FROM pet_application p JOIN portal_account a ON a.id = p.carer_id
       JOIN pet_task t ON t.id = p.task_id
       JOIN pet_qualification q ON q.account_id = p.carer_id AND q.community_id = t.community_id
@@ -148,7 +150,8 @@ public class PetCare implements CalendarSource {
       String meetingNote,
       boolean trialAllowed,
       boolean ownerMet,
-      boolean carerMet) {}
+      boolean carerMet,
+      OffsetDateTime appliedAt) {}
 
   public record Entry(Application application, List<Message> messages, String selectionBlock) {}
 
@@ -198,7 +201,8 @@ public class PetCare implements CalendarSource {
       boolean hasPhoto,
       boolean recurring,
       boolean canTerminate,
-      KeyProgress keyProgress) {}
+      KeyProgress keyProgress,
+      PetDossier.Qualification qualification) {}
 
   public record Attachment(Resource resource, String mediaType) {}
 
@@ -262,7 +266,7 @@ public class PetCare implements CalendarSource {
   @Transactional(
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-  BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor) {
+  public BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor, String work) {
     String scope;
     if (actor.role() == Role.CARER) {
       scope =
@@ -274,12 +278,60 @@ public class PetCare implements CalendarSource {
       actor.requireRole(Role.RESIDENT);
       scope = " AND " + RESIDENT_SCOPE;
     }
+    if (work != null && actor.role() == Role.CARER) {
+      scope +=
+          switch (work) {
+            case "visits" ->
+                """
+          AND t.state IN ('CONFIRMED','ARRIVED') AND EXISTS
+            (SELECT 1 FROM pet_application p WHERE p.id=t.selected_id AND p.carer_id=:account)
+          """;
+            case "applications" ->
+                """
+          AND t.state='OPEN' AND EXISTS
+            (SELECT 1 FROM pet_application p WHERE p.task_id=t.id AND p.carer_id=:account)
+          """;
+            case "reschedule" ->
+                """
+          AND t.state='CONFIRMED' AND EXISTS (
+            SELECT 1 FROM pet_agreement a JOIN pet_reschedule q ON q.task_id=a.task_id
+            WHERE a.task_id=t.id AND a.carer_id=:account AND a.starts_at>CURRENT_TIMESTAMP
+              AND q.decision IS NULL AND q.proposer_role='RESIDENT')
+          """;
+            default -> throw bad("请选择有效的照护待办。");
+          };
+    }
+    boolean residentWork = work != null && actor.role() == Role.RESIDENT;
+    if (residentWork) {
+      scope += " AND EXISTS (" + PETS + " AND i.id = t.pet_id)";
+      scope +=
+          switch (work) {
+            case "review" ->
+                """
+          AND t.state='OPEN' AND EXISTS (SELECT 1 FROM pet_application p WHERE p.task_id=t.id)
+          """;
+            case "verify" ->
+                """
+          AND t.state='LEFT' AND NOT EXISTS (
+            SELECT 1 FROM pet_key_event k WHERE k.task_id=t.id
+              AND k.handover_round=1+(SELECT count(*) FROM pet_replacement x
+                                    WHERE x.task_id=t.id AND x.effective_at IS NOT NULL)
+            HAVING count(*) > 0 AND count(*) FILTER (WHERE k.step='RETURN') <> 2)
+          """;
+            default -> throw bad("请选择有效的照护待办。");
+          };
+    }
     return BusinessList.read(
-        sql ->
-            jdbc.sql(sql)
-                .param("community", actor.communityId())
-                .param("account", actor.accountId())
-                .param("browseZone", zone.getId()),
+        sql -> {
+          var query =
+              jdbc.sql(sql)
+                  .param("community", actor.communityId())
+                  .param("account", actor.accountId())
+                  .param("browseZone", zone.getId());
+          if (residentWork)
+            query.param("actor", actor.accountId()).param("action", Action.CONFIRM.name());
+          return query;
+        },
         TASKS + scope,
         null,
         new BusinessList.Fields(
@@ -492,7 +544,8 @@ public class PetCare implements CalendarSource {
         participant && task.photoKey() != null,
         recurring,
         !recurring && !task.state().closed() && allowed(task, Action.CANCEL, actor),
-        keyProgress(task, actor, managing || selected));
+        keyProgress(task, actor, managing || selected),
+        qualification);
   }
 
   ProgressFacts progressFacts(long id, Actor actor) {

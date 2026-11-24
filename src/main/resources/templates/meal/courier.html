@@ -12,7 +12,7 @@
       <dt>联系人</dt><dd th:text="|${order.contactName} · ${order.contactPhone}|"></dd>
       <dt>送达时段</dt><dd th:text="|${order.serviceDate} ${order.startTime}–${order.endTime}|"></dd>
     </dl>
-    <form id="meal-advance" method="post" th:if="${order.next != null}" th:action="@{/staff/courier/meals/orders/{id}/advance(id=${order.id})}">
+    <form id="meal-advance" method="post" data-workflow-direct th:if="${order.next != null}" th:action="@{/staff/courier/meals/orders/{id}/advance(id=${order.id})}">
       <button type="submit" name="status" th:value="${order.next.name()}" th:text="${order.next.label}"></button>
     </form>
   </section>

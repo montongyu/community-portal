@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class PetRefusals {
-  enum Decision {
+public class PetRefusals {
+  public enum Decision {
     APPROVED("已同意"),
     REJECTED("已驳回");
     public final String label;
@@ -71,7 +71,7 @@ class PetRefusals {
     return query.query(Entry.class).list();
   }
 
-  List<Entry> managed(Actor actor) {
+  public List<Entry> managed(Actor actor) {
     actor.requireRole(Role.ADMIN);
     return jdbc.sql(SELECT + " ORDER BY (f.decision IS NOT NULL), f.id DESC")
         .param("community", actor.communityId())

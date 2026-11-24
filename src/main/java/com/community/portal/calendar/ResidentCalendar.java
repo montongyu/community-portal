@@ -15,7 +15,7 @@ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-class ResidentCalendar {
+public class ResidentCalendar {
   private final List<CalendarSource> sources;
 
   ResidentCalendar(List<CalendarSource> sources) {
@@ -38,6 +38,30 @@ class ResidentCalendar {
       List<Subject> subjects,
       List<String> statuses,
       int count) {}
+
+  @Transactional(readOnly = true)
+  public List<CalendarEntry> upcoming(LocalDate today, java.time.ZoneId zone, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    var end = today.plusDays(14);
+    var first = java.time.YearMonth.from(today);
+    var months = java.util.stream.Stream.of(first, java.time.YearMonth.from(end)).distinct();
+    return months
+        .flatMap(
+            month ->
+                sources.stream()
+                    .flatMap(
+                        source ->
+                            source.calendarEntries(new CalendarMonth(month, zone), actor).stream()))
+        .filter(entry -> entry.category() != Category.MEMO)
+        .filter(
+            entry ->
+                !entry.startsAt().toLocalDate().isBefore(today)
+                    && !entry.startsAt().toLocalDate().isAfter(end))
+        .sorted(
+            Comparator.comparing(CalendarEntry::startsAt).thenComparing(CalendarEntry::category))
+        .limit(8)
+        .toList();
+  }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   public MonthView load(CalendarMonth month, Filters filters, Actor resident) {

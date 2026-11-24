@@ -1,6 +1,6 @@
-<section xmlns:th="http://www.thymeleaf.org" th:fragment="panel(path)"
+<details xmlns:th="http://www.thymeleaf.org" th:fragment="panel(path)"
          id="meal-follow-ups" class="panel stack" th:if="${!reportKinds.empty || !mealFollowUps.empty}">
-  <h2>异常跟进</h2>
+  <summary>更多操作 · 异常跟进</summary>
   <ul class="record-list" th:unless="${mealFollowUps.empty}">
     <li th:each="entry : ${mealFollowUps}">
       <a th:href="@{${path + '/follow-ups/' + entry.id}(stage=${orderFilter.stage},date=${orderFilter.date},
@@ -20,4 +20,4 @@
       <div><button type="submit">转入异常中心</button></div>
     </form>
   </details>
-</section>
+</details>

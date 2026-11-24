@@ -24,7 +24,8 @@ public class IdentityService implements UserDetailsService {
       FROM portal_account a JOIN community_role r ON r.account_id = a.id
       JOIN community c ON c.id = r.community_id
       LEFT JOIN account_avatar_image av ON av.account_id = a.id
-      WHERE a.account_status = 'ENABLED' AND
+      WHERE a.account_status = 'ENABLED'
+        AND (SELECT count(*) FROM community_role binding WHERE binding.account_id=a.id) = 1 AND
       """;
   private final JdbcClient jdbc;
 
@@ -70,6 +71,7 @@ public class IdentityService implements UserDetailsService {
         SELECT a.password_hash, a.account_status, r.role, a.credential_version
         FROM portal_account a JOIN community_role r ON r.account_id = a.id
         WHERE a.username = :username
+          AND (SELECT count(*) FROM community_role binding WHERE binding.account_id=a.id) = 1
         """)
         .param("username", username)
         .query(Login.class)

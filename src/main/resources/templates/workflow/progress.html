@@ -27,8 +27,8 @@
     </div>
   </dl>
   <p class="workflow-explanation" th:if="${progress.explanation != null}" th:text="${progress.explanation}"></p>
-  <div th:if="${progress.step != null && progress.step.action != null}">
-    <a class="button" th:href="@{${progress.step.action.href}}" th:text="${progress.step.action.label}"></a>
+  <div data-workflow-primary-slot th:if="${!progress.ended && progress.step != null && progress.step.action != null}">
+    <a class="button" data-workflow-primary th:href="@{${progress.step.action.href}}" th:text="${progress.step.action.label}"></a>
   </div>
   <div class="workflow-parallel" th:unless="${progress.parallel.empty}">
     <h3>相关待办</h3>

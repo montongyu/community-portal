@@ -44,7 +44,10 @@ public record ListContext(String root, String current, String back) {
           "status",
           "filter",
           "tab",
-          "archived");
+          "archived",
+          "work",
+          "focus",
+          "confirmOnly");
 
   static ListContext capture(HttpServletRequest request) {
     String path = request.getServletPath();

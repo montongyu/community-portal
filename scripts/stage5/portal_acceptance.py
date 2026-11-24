@@ -84,9 +84,11 @@ class Portal:
         response, payload = self.request(path, expected, data, headers)
         return response.get("Location", ""), payload
 
-    def login(self, account, role, accepted=True):
-        url, _ = self.action("/login", {"username": account, "identity": role, "password": PASSWORD},
-                             referer="/login")
+    def login(self, account, role, accepted=True, submitted_identity=None):
+        fields = {"username": account, "password": PASSWORD}
+        if submitted_identity is not None or 'name="identity"' in self.page("/login"):
+            fields["identity"] = submitted_identity or role
+        url, _ = self.action("/login", fields, referer="/login")
         if accepted:
             assert urlsplit(url).path == "/"
             landing = ROLES[role][1]
@@ -119,10 +121,16 @@ def roles(base):
         for other, (_, entry) in ROLES.items():
             if other != role:
                 user.page(entry, 403)
-        Portal(base).login(ROLES[role][0], next(key for key in ROLES if key != role), accepted=False)
+        forged = next(key for key in ROLES if key != role)
+        probe = Portal(base)
+        if 'name="identity"' in probe.page("/login"):
+            probe.login(ROLES[role][0], role, accepted=False, submitted_identity=forged)
+        else:
+            probe.login(ROLES[role][0], role, submitted_identity=forged)
+            probe.page(ROLES[forged][1], 403)
     users["RESIDENT"].page("/roles", 403)
     users["RESIDENT"].action("/logout", expected=403, csrf=False)
-    print("PASS six identities, 30 wrong workspaces, six wrong identity logins, legacy route and CSRF")
+    print("PASS six identities, 30 wrong workspaces, six forged identity checks, legacy route and CSRF")
     return users
 
 

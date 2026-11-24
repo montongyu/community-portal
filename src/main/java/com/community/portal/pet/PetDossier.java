@@ -13,7 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class PetDossier {
+public class PetDossier {
   public record Qualification(
       long accountId,
       String displayName,
@@ -122,7 +122,7 @@ class PetDossier {
     }
   }
 
-  List<Qualification> managed(Actor actor) {
+  public List<Qualification> managed(Actor actor) {
     actor.requireRole(Role.ADMIN);
     return jdbc.sql(QUALIFICATIONS + " ORDER BY q.account_id")
         .param("community", actor.communityId())

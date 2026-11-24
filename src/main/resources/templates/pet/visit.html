@@ -1,5 +1,19 @@
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="actions">
-  <section id="pet-keys" class="panel" th:if="${(live && (owner || carer)) || !detail.keys.empty}">
+  <th:block th:replace="~{pet/visit :: keys}"></th:block>
+  <th:block th:replace="~{pet/visit :: receipt}"></th:block>
+  <p class="notice" th:if="${owner && !closed && detail.recurring}">
+    如需调整本次照护，请打开<a th:href="@{/resident/plans}">周期计划</a>。
+  </p>
+  <details class="panel" th:if="${detail.canTerminate}">
+    <summary>取消预约</summary>
+    <form class="stack" method="post" th:action="@{${route + '/cancel'}}">
+      <label>取消原因<textarea name="note" required maxlength="300"></textarea></label>
+      <label class="check"><input type="checkbox" name="confirmed" value="true" required>我已核对原因，确认取消预约</label>
+      <button class="quiet" type="submit">确认取消预约</button>
+    </form>
+  </details>
+</th:block>
+  <section xmlns:th="http://www.thymeleaf.org" th:fragment="keys" id="pet-keys" class="panel" th:if="${(live && (owner || carer)) || !detail.keys.empty}">
     <h2>实体钥匙交接</h2>
     <ul class="record-list">
       <li th:each="record : ${detail.keys}"
@@ -10,9 +24,9 @@
       <button class="quiet" type="submit" name="step" value="RETURN" th:if="${detail.keyProgress.canReturn}">确认归还钥匙</button>
     </form>
   </section>
-  <section id="pet-visit" class="panel" th:if="${!detail.checklist.empty || (live && (owner || carer))}">
+  <section xmlns:th="http://www.thymeleaf.org" th:fragment="receipt" id="pet-visit" class="panel" th:if="${!detail.checklist.empty || (live && (owner || carer))}">
     <h2>照护回执和清单</h2>
-    <form method="post" th:if="${carer && state == 'CONFIRMED'}" th:action="@{${route + '/arrive'}}">
+    <form id="pet-arrive" method="post" data-workflow-direct data-workflow-direct-mirror th:if="${carer && state == 'CONFIRMED'}" th:action="@{${route + '/arrive'}}">
       <button type="submit">登记到达</button>
     </form>
     <ul class="record-list">
@@ -43,15 +57,3 @@
       <button type="submit">确认验收</button>
     </form>
   </section>
-  <p class="notice" th:if="${owner && !closed && detail.recurring}">
-    如需调整本次照护，请打开<a th:href="@{/resident/plans}">周期计划</a>。
-  </p>
-  <details class="panel" th:if="${detail.canTerminate}">
-    <summary>取消预约</summary>
-    <form class="stack" method="post" th:action="@{${route + '/cancel'}}">
-      <label>取消原因<textarea name="note" required maxlength="300"></textarea></label>
-      <label class="check"><input type="checkbox" name="confirmed" value="true" required>我已核对原因，确认取消预约</label>
-      <button class="quiet" type="submit">确认取消预约</button>
-    </form>
-  </details>
-</th:block>

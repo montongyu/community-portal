@@ -1,104 +1,37 @@
 <!doctype html>
-<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout :: frame('首页', ~{::main})}">
-<main th:switch="${currentActor.role.name()}">
-  <div class="page-heading">
-    <h1 th:text="${currentActor.role.label}"></h1>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('工作台', ~{::main})}">
+<main>
+  <header class="page-heading">
+    <h1 th:text="|${currentActor.role.identityName}工作台|"></h1>
     <p class="secondary" th:text="${currentActor.communityName}"></p>
+  </header>
+  <div class="workbench-groups">
+    <th:block th:each="group : ${board.groups}">
+      <section th:replace="~{workbench-parts :: group(${group})}"></section>
+    </th:block>
   </div>
-  <div class="grid" th:case="'ADMIN'">
-    <section class="panel">
-      <h2>社区服务工单</h2>
-      <p>受理报修、派给合作人员、验收处理结果。</p>
-      <p class="status" th:text="|待受理或待社区验收 ${workCount} 笔|"></p>
-      <a class="button" th:href="@{/admin/repairs}">查看工单</a>
+  <th:block th:if="${currentActor.role.name() == 'ADMIN'}">
+    <section class="panel workbench-group">
+      <h2>近期异常</h2>
+      <p th:if="${board.incidents.empty}" class="secondary">暂无需要跟进的异常。</p>
+      <ul th:unless="${board.incidents.empty}" class="record-list">
+        <li th:each="entry : ${board.incidents}">
+          <a th:href="@{/admin/incidents/{id}(id=${entry.id})}" th:text="|#${entry.id} · ${entry.title}|"></a>
+          <p class="secondary" th:text="|${#temporals.format(entry.at.atZoneSameInstant(@portalZone), 'MM-dd HH:mm')} · ${entry.progress}|"></p>
+        </li>
+      </ul>
     </section>
-    <section class="panel">
-      <h2>异常中心</h2>
-      <p>分派、核查及跟进本社区的异常。</p>
-      <a class="button" th:href="@{/admin/incidents}">管理异常</a>
+    <section class="panel workbench-group">
+      <h2>最近办理记录</h2>
+      <p class="secondary" th:if="${board.history.empty}">暂无办理记录。</p>
+      <ul class="workbench-links" th:unless="${board.history.empty}">
+        <li th:each="entry : ${board.history}">
+          <a th:href="@{${entry.href}}"><span th:text="${entry.label}"></span>
+            <time class="secondary" th:datetime="${entry.at}" th:text="${#temporals.format(entry.at.atZoneSameInstant(@portalZone), 'MM-dd HH:mm')}"></time>
+          </a>
+        </li>
+      </ul>
     </section>
-    <section class="panel">
-      <h2>社区基础资料</h2>
-      <p>设置便民检查费，登记餐厅与设施，分配餐厅人员。</p>
-      <a class="button" th:href="@{/admin/community-catalog}">管理基础资料</a>
-    </section>
-    <section class="panel">
-      <h2>邻里广场审核</h2>
-      <a class="button" th:href="@{/admin/square/reviews}">查看帖子审核</a>
-      <a class="button quiet" th:href="@{/admin/square/reports}">处理广场举报</a>
-      <a class="button quiet" th:href="@{/admin/square/events}">活动管理</a>
-      <a class="button quiet" th:href="@{/admin/square/wishlist}">处理愿望清单</a>
-    </section>
-    <section class="panel">
-      <h2>家庭业务交接</h2>
-      <a class="button quiet" th:href="@{/admin/household-handoffs}">查看本社区交接</a>
-      <a class="button quiet" th:href="@{/admin/household-membership-conflicts}">家庭归属核对</a>
-    </section>
-    <section class="panel">
-      <h2>水电管理</h2>
-      <p>管理账单、人工提醒和户号关联。</p>
-      <a class="button" th:href="@{/admin/utilities}">水电管理</a>
-    </section>
-    <section class="panel">
-      <h2>宠物照护审核</h2>
-      <p>登记住户核验依据，审核照护者的接单资格。</p>
-      <a class="button" th:href="@{/admin/pet-qualifications}">审核照护资格</a>
-    </section>
-    <section class="panel">
-      <h2>账号审核</h2>
-      <p>审核本社区工作人员的注册申请，管理管理员邀请。</p>
-      <a class="button" th:href="@{/admin/registrations}">管理注册申请</a>
-    </section>
-    <section class="panel">
-      <h2>合作人员</h2>
-      <p>维护档案、服务类别、服务时段和合作状态。</p>
-      <a class="button" th:href="@{/admin/repair-partners}">管理合作人员</a>
-    </section>
-  </div>
-  <div class="grid" th:case="'PARTNER'">
-    <section class="panel">
-      <h2>我的派单</h2>
-      <p>查看获分派的工单并提交处理结果。</p>
-      <p class="status" th:text="|已派单待处理 ${workCount} 笔|"></p>
-      <a class="button" th:href="@{/partner/repairs}">查看派单</a>
-    </section>
-  </div>
-  <div class="grid" th:case="'RESTAURANT'">
-    <section class="panel">
-      <h2>助餐订单</h2>
-      <p>接单、备餐、到店登记或分配配送员。</p>
-      <p class="status" th:text="|待接单 ${workCount} 笔|"></p>
-      <a class="button" th:href="@{/staff/restaurant/meals/orders}">查看助餐订单</a>
-    </section>
-    <section class="panel">
-      <h2>周期订单变更</h2>
-      <a class="button" th:href="@{/staff/restaurant/plan-changes}">处理改约和取消</a>
-    </section>
-    <section class="panel">
-      <h2>菜单和供餐</h2>
-      <p>维护分配给本账号的餐厅菜单。</p>
-      <a class="button" th:href="@{/staff/restaurant/meals}">管理餐厅菜单</a>
-    </section>
-  </div>
-  <div class="grid" th:case="'COURIER'">
-    <section class="panel">
-      <h2>我的配送</h2>
-      <p>查看本人配送任务并登记取餐和送达。</p>
-      <p class="status" th:text="|待取餐或送达 ${workCount} 笔|"></p>
-      <a class="button" th:href="@{/staff/courier/meals/orders}">查看配送订单</a>
-    </section>
-  </div>
-  <div class="grid" th:case="'CARER'">
-    <section class="panel">
-      <h2>同社区照护需求</h2>
-      <p class="status" th:text="|已选定待办理 ${workCount} 笔|"></p>
-      <a class="button" th:href="@{/staff/carer/pets}">查看照护需求与任务</a>
-    </section>
-    <section class="panel">
-      <h2>周期到访变更</h2>
-      <a class="button" th:href="@{/staff/carer/plan-changes}">处理改约和取消</a>
-    </section>
-  </div>
+  </th:block>
 </main>
 </html>

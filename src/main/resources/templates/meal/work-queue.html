@@ -6,6 +6,9 @@
   <h1>助餐订单</h1>
   <section class="panel">
     <form method="get" class="business-filter" th:action="@{/staff/restaurant/meals/orders}">
+      <input th:if="${orderFilter.focus != null}" type="hidden" name="focus" th:value="${orderFilter.focus}">
+      <p class="secondary" th:if="${orderFilter.focus != null}"
+         th:text="${orderFilter.focus.name() == 'ASSIGN' ? '待分配配送订单' : '待配送员取餐订单'}"></p>
       <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{/staff/restaurant/meals/orders})}"></th:block>
       <details class="business-more-filters" data-more-filters>
         <summary>更多筛选</summary>
@@ -29,7 +32,7 @@
     <ul class="record-list" th:unless="${work.empty}">
       <li th:each="item : ${work}" th:id="|meal-order-${item.id}|">
         <a data-meal-work-link th:href="@{/staff/restaurant/meals/orders/{id}(id=${item.id},
-              stage=${orderFilter.stage},date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode},returnTo=${listContext.current})}"
+              stage=${orderFilter.stage},date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode},focus=${orderFilter.focus},returnTo=${listContext.current})}"
            th:text="|#${item.id} · ${item.restaurantName} · ${item.fulfillmentLabel()}|"></a>
         <span class="status" th:text="${item.status.labelFor(item.mode)}"></span>
         <p class="secondary" th:text="|${item.serviceDate} ${item.startTime}–${item.endTime} · ${item.stage.label}|"></p>

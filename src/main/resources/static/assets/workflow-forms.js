@@ -1,12 +1,12 @@
 (() => {
   const main = document.querySelector("main[data-workflow-actions]");
   if (!main) return;
-  const path = location.pathname + location.search;
   const formControls = form => [...form.querySelectorAll("button, input[type=hidden], select")]
     .map(control => [control.name, control instanceof HTMLSelectElement ? "" : control.value, control.disabled,
       control instanceof HTMLSelectElement ? [...control.options].map(option => [option.value,option.disabled]) : null]);
   const availableActions = root => [...root.querySelectorAll('form[method="post"]')]
-    .map(form => [form.getAttribute("action"), formControls(form).filter(([name]) => name !== "_csrf")]);
+    .map(form => JSON.stringify([form.getAttribute("action"),
+      formControls(form).filter(([name]) => name !== "_csrf")])).sort();
   const signature = root => JSON.stringify([
     root.querySelector(".workflow-facts")?.textContent,
     root.querySelector(".workflow-progress .status")?.textContent,
@@ -17,6 +17,34 @@
     const url = new URL(href, location.href);
     return url.origin === location.origin ? url : null;
   };
+
+  const primary = main.querySelector("[data-workflow-primary]");
+  if (primary?.hash && primary.pathname === location.pathname) {
+    const target = document.getElementById(primary.hash.slice(1));
+    const direct = target?.matches("form[data-workflow-direct]") ? target :
+      target?.querySelector("form[data-workflow-direct]");
+    const submitter = direct?.querySelector('button[type="submit"]');
+    if (submitter) {
+      const caption = primary.textContent.trim().replace(/^前往/, "");
+      if (direct.hasAttribute("data-workflow-direct-mirror") && direct.id) {
+        const button = submitter.cloneNode(true);
+        button.textContent = caption;
+        button.setAttribute("form", direct.id);
+        primary.replaceWith(button);
+      } else {
+        submitter.textContent = caption;
+        primary.replaceWith(direct);
+      }
+    } else if (target) {
+      primary.addEventListener("click", () => {
+        for (let node = target; node; node = node.parentElement) {
+          if (node instanceof HTMLDetailsElement) node.open = true;
+        }
+        const field = target.querySelector('textarea, input:not([type="hidden"]), select');
+        if (field && !field.closest("[hidden]")) requestAnimationFrame(() => field.focus({preventScroll: true}));
+      });
+    }
+  }
 
   function feedback(target, text, error, field) {
     const control = field && [...target.querySelectorAll("[name]")].find(item => item.name === field);
@@ -55,7 +83,7 @@
 
   function carry(url, text, error) {
     window.portalFeedback.remember(url.href, text, error);
-    if (url.pathname + url.search === path) {
+    if (url.pathname + url.search === location.pathname + location.search) {
       history.replaceState(null, "", url.href);
       location.reload();
     } else {
@@ -81,6 +109,7 @@
       if (result.ok && href) {
         const url = destination(href);
         if (url) {
+          main.querySelector("[data-pet-tabs]")?.dispatchEvent(new CustomEvent("workflow:destination", {detail: url}));
           carry(preserveList(url), "操作已保存。", false);
           return;
         }
@@ -105,6 +134,7 @@
         .map(label => label.control ? [label.firstChild?.textContent?.trim(), label.control.name] : [])
         .find(([name]) => name && (message.startsWith("请填写" + name) || message.startsWith(name + "内容无效")))?.[1];
       if (field) feedback(form, message, true, field);
+      else if (form.closest("[data-pet-panel]")) feedback(form, message, true);
       else window.portalFeedback.show(message, true);
     } catch {
       const message = "暂时无法确认操作结果，请先刷新详情查看最新进度。";

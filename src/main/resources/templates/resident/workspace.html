@@ -1,11 +1,10 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout :: screen('工作台', ~{::main}, ~{::aside})}">
+      th:replace="~{layout :: frame('工作台', ~{::main})}">
 <main>
-  <section class="panel workspace-intro">
+  <header class="page-heading">
     <p class="eyebrow" th:text="${currentActor.communityName}"></p>
     <h1>居民工作台</h1>
-    <p>预约社区服务，查看家庭日程和办理进度。</p>
     <div class="action-row">
       <a class="button" th:href="@{/resident/calendar}">打开家庭日历</a>
       <a class="button quiet" th:href="@{/resident/messages}">
@@ -13,55 +12,33 @@
       </a>
       <a class="button quiet" th:href="@{/resident/incidents}">异常查询</a>
     </div>
-  </section>
-  <h2 class="section-heading">社区服务</h2>
-  <div class="workspace-services">
-    <section class="panel service-card">
-      <span class="service-icon"><svg th:replace="~{portal-nav :: icon('meal')}"></svg></span>
-      <h3>社区助餐</h3><p>查看供餐菜单，预约到店或送餐到家。</p>
-      <a class="button quiet" th:href="@{/resident/meals}">进入社区助餐</a>
-    </section>
-    <section class="panel service-card">
-      <span class="service-icon"><svg th:replace="~{portal-nav :: icon('pet')}"></svg></span>
-      <h3>宠物照护</h3><p>发布短期照护需求，跟进申请和回执。</p>
-      <a class="button quiet" th:href="@{/resident/pets}">进入宠物照护</a>
-    </section>
-    <section class="panel service-card">
-      <span class="service-icon"><svg th:replace="~{portal-nav :: icon('repair')}"></svg></span>
-      <h3>报修与便民</h3><p>提交公共报修，预约送水或住户疏通。</p>
-      <a class="button quiet" th:href="@{/resident/repairs}">进入报修与便民</a>
-    </section>
-    <section class="panel service-card">
-      <span class="service-icon"><svg th:replace="~{portal-nav :: icon('bill')}"></svg></span>
-      <h3>水电账单</h3><p>按户号查询账单和社区核对进度。</p>
-      <a class="button quiet" th:href="@{/resident/bills}">查看水电账单</a>
-    </section>
-    <section class="panel service-card">
-      <span class="service-icon"><svg th:replace="~{portal-nav :: icon('calendar')}"></svg></span>
-      <h3>家庭日历</h3><p>按月查看预约、宠物到访和账单截止日。</p>
-      <a class="button quiet" th:href="@{/resident/calendar}">查看家庭日历</a>
-    </section>
-    <section class="panel service-card">
-      <span class="service-icon"><svg th:replace="~{portal-nav :: icon('repeat')}"></svg></span>
-      <h3>周期计划</h3><p>安排每周助餐或照护，调整单次任务。</p>
-      <a class="button quiet" th:href="@{/resident/plans}">管理周期计划</a>
-    </section>
+  </header>
+  <div class="workbench-groups">
+    <th:block th:each="group : ${board.groups}">
+      <section th:replace="~{workbench-parts :: group(${group})}"></section>
+    </th:block>
   </div>
-</main>
-<aside class="portal-rail" aria-label="工作台快捷入口">
-  <section class="panel resident-card">
-    <div class="resident-cover" aria-hidden="true"></div>
-    <div class="resident-card-body">
-      <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
-      <h2 th:text="${currentActor.displayName}"></h2>
-      <p th:text="${currentActor.communityName}"></p>
-      <a class="button quiet" th:href="@{/resident/profile}">查看个人信息</a>
+  <section class="panel workbench-group">
+    <h2>近期预约与账单提醒</h2>
+    <p class="secondary" th:if="${board.upcoming.empty}">未来两周暂无预约或到期账单。</p>
+    <ul class="workbench-links" th:unless="${board.upcoming.empty}">
+      <li th:each="entry : ${board.upcoming}">
+        <a th:href="@{${entry.href()}}">
+          <span th:text="|${entry.category.label} · ${entry.title} · ${entry.status}|"></span>
+          <time class="secondary" th:datetime="${entry.startsAt}" th:text="${#temporals.format(entry.startsAt, entry.allDay() ? 'MM-dd' : 'MM-dd HH:mm')}"></time>
+        </a>
+      </li>
+    </ul>
+  </section>
+  <section class="panel workbench-group">
+    <h2>社区服务</h2>
+    <div class="action-row">
+      <a class="button quiet" th:href="@{/resident/meals}">社区助餐</a>
+      <a class="button quiet" th:href="@{/resident/pets}">宠物照护</a>
+      <a class="button quiet" th:href="@{/resident/repairs}">报修与便民</a>
+      <a class="button quiet" th:href="@{/resident/bills}">水电账单</a>
+      <a class="button quiet" th:href="@{/resident/plans}">周期计划</a>
     </div>
   </section>
-  <section class="panel">
-    <h2>邻里广场</h2>
-    <p class="secondary">浏览社区公告、活动与邻里交流。</p>
-    <a class="button quiet" th:href="@{/resident/square}">浏览广场预览</a>
-  </section>
-</aside>
+</main>
 </html>

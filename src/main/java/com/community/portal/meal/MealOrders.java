@@ -174,9 +174,17 @@ public class MealOrders implements CalendarSource {
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   public BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor) {
+    return list(request, actor, false);
+  }
+
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public BusinessList.Page<Summary> list(
+      BusinessList.Request request, Actor actor, boolean confirmOnly) {
     String scope =
         switch (actor.role()) {
-          case RESIDENT -> RESIDENT_SCOPE;
+          case RESIDENT -> RESIDENT_SCOPE + (confirmOnly ? " AND h.archived_at IS NULL" : "");
           case RESTAURANT ->
               """
           EXISTS (SELECT 1 FROM meal_restaurant_staff s
@@ -202,7 +210,8 @@ public class MealOrders implements CalendarSource {
               jdbc.sql(sql)
                   .param("community", actor.communityId())
                   .param("account", actor.accountId());
-          if (actor.role() == Role.RESIDENT) query.param("action", Action.VIEW_RECORD.name());
+          if (actor.role() == Role.RESIDENT)
+            query.param("action", (confirmOnly ? Action.CONFIRM : Action.VIEW_RECORD).name());
           return query;
         },
         source,

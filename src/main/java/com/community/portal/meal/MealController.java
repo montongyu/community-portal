@@ -266,6 +266,7 @@ public class MealController {
   String orderList(
       @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
       @ModelAttribute BusinessList.Request browse,
+      @RequestParam(defaultValue = "false") boolean confirmOnly,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     if (actor.role() == Role.RESTAURANT) {
@@ -278,7 +279,8 @@ public class MealController {
       model.addAttribute("profilePhone", profiles.profile(actor).phone());
       return "meal/work-queue";
     }
-    var page = orders.list(browse, actor);
+    var page = orders.list(browse, actor, confirmOnly);
+    model.addAttribute("confirmOnly", confirmOnly);
     model.addAttribute("businessPage", page);
     model.addAttribute("orders", page.entries());
     model.addAttribute("mealBase", base(actor));
@@ -511,6 +513,7 @@ public class MealController {
     if (filter.date() != null) redirect.addAttribute("date", filter.date().toString());
     if (filter.restaurantId() != null) redirect.addAttribute("restaurantId", filter.restaurantId());
     if (filter.mode() != null) redirect.addAttribute("mode", filter.mode());
+    if (filter.focus() != null) redirect.addAttribute("focus", filter.focus());
   }
 
   @PostMapping("/staff/restaurant/meals/menu/{restaurant}/dishes/{dish}/variant")

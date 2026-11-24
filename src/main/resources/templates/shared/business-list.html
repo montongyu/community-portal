@@ -41,6 +41,8 @@
     </div>
   </th:block>
   <form th:fragment="filter(page)" method="get" class="panel business-filter" th:action="@{${listContext.root}}">
+    <input th:if="${workFilter != null}" type="hidden" name="work" th:value="${workFilter}">
+    <input th:if="${confirmOnly == true}" type="hidden" name="confirmOnly" value="true">
     <th:block th:replace="~{shared/business-list :: fields(${page}, @{${listContext.root}})}"></th:block>
   </form>
   <div th:fragment="results(page)" class="business-list-results">

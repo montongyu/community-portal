@@ -15,8 +15,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
 @Service
-class MealWorkQueue {
-  enum Stage {
+public class MealWorkQueue {
+  public enum Stage {
     NEW("待接单"),
     PREPARING("制作中"),
     HANDOVER("待到店／待配送"),
@@ -30,13 +30,19 @@ class MealWorkQueue {
     }
   }
 
-  record Filter(
+  public enum Focus {
+    ASSIGN,
+    PICKUP
+  }
+
+  public record Filter(
       Stage stage,
       @DateTimeFormat(iso = ISO.DATE) LocalDate date,
       Long restaurantId,
-      MealMode mode) {}
+      MealMode mode,
+      Focus focus) {}
 
-  record Work(
+  public record Work(
       long id,
       String restaurantName,
       MealMode mode,
@@ -69,7 +75,7 @@ class MealWorkQueue {
   @org.springframework.transaction.annotation.Transactional(
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-  BusinessList.Page<Work> list(Filter filter, BusinessList.Request request, Actor actor) {
+  public BusinessList.Page<Work> list(Filter filter, BusinessList.Request request, Actor actor) {
     actor.requireRole(Role.RESTAURANT);
     var sql =
         """
@@ -102,10 +108,16 @@ class MealWorkQueue {
                     "stage", filter.stage() == null ? null : filter.stage().name(), Types.VARCHAR)
                 .param("date", filter.date(), Types.DATE)
                 .param("restaurant", filter.restaurantId(), Types.BIGINT)
-                .param("mode", filter.mode() == null ? null : filter.mode().name(), Types.VARCHAR),
+                .param("mode", filter.mode() == null ? null : filter.mode().name(), Types.VARCHAR)
+                .param(
+                    "focus", filter.focus() == null ? null : filter.focus().name(), Types.VARCHAR),
         sql,
         "(:stage IS NULL OR stage=:stage) AND (:date IS NULL OR service_date=:date)"
-            + " AND (:restaurant IS NULL OR restaurant_id=:restaurant) AND (:mode IS NULL OR mode=:mode)",
+            + " AND (:restaurant IS NULL OR restaurant_id=:restaurant) AND (:mode IS NULL OR mode=:mode)"
+            + """
+              AND (:focus IS NULL OR (stage='HANDOVER' AND status='READY' AND mode='DELIVERY'
+                AND ((:focus='ASSIGN' AND courier_id IS NULL) OR (:focus='PICKUP' AND courier_id IS NOT NULL))))
+              """,
         new BusinessList.Fields(
             "concat(id,' ',restaurant_name)",
             "service_date",

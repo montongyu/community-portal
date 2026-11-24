@@ -23,7 +23,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
 
 @Repository
-class BillQueries {
+public class BillQueries {
   private static final String ACCOUNT_SCOPE =
       "u.community_id = :community AND (:admin OR " + residentScope(":actor", ":permission") + ")";
 
@@ -142,6 +142,16 @@ class BillQueries {
             "搜索账单编号、户号或地址"),
         browse,
         Summary.class);
+  }
+
+  @org.springframework.transaction.annotation.Transactional(readOnly = true)
+  public long pendingReviews(Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return list(
+            new Filter(null, null, null, BillTypes.Status.PENDING),
+            new BusinessList.Request(null, null, null, null, null, 1, 1),
+            actor)
+        .matches();
   }
 
   Summary current(long id, Actor actor) {

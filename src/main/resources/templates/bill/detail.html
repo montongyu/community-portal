@@ -21,8 +21,8 @@
     <p class="secondary">请在原有渠道缴费。缴费反馈由居民提供，核对结论由本社区工作人员依据资料登记。</p>
   </section>
 
-  <section id="bill-payment" class="panel" th:if="${detail.canFeedback && bill.acceptsPaymentFeedback()}">
-    <h2 th:text="${bill.status.name() == 'RETURNED' ? '补充缴费反馈' : '我已缴费'}"></h2>
+  <details id="bill-payment" class="panel" th:if="${detail.canFeedback && bill.acceptsPaymentFeedback()}">
+    <summary th:text="${bill.status.name() == 'RETURNED' ? '补充缴费反馈' : '我已缴费'}"></summary>
     <form class="stack" method="post" enctype="multipart/form-data"
           th:action="@{${billBase + '/' + bill.id + '/payments'}}">
       <input type="hidden" name="version" th:value="${bill.versionNo}">
@@ -41,7 +41,7 @@
       <label>补充说明（可选）<textarea name="note" maxlength="400" rows="3"></textarea></label>
       <button type="submit">提交缴费反馈</button>
     </form>
-  </section>
+  </details>
 
   <section class="panel" th:if="${detail.canFeedback}">
     <details>
@@ -54,8 +54,8 @@
     </details>
   </section>
 
-  <section id="bill-review" class="panel" th:if="${admin && bill.status.name() == 'PENDING' && bill.latestFeedback != null}">
-    <h2>核对本版最新反馈</h2>
+  <details id="bill-review" class="panel" th:if="${admin && bill.status.name() == 'PENDING' && bill.latestFeedback != null}">
+    <summary>核对本版最新反馈</summary>
     <p>请先查看下方反馈与凭证。确认或退回后，将留下本次核对记录。</p>
     <form class="stack" method="post" th:action="@{${billBase + '/' + bill.id + '/review'}}">
       <input type="hidden" name="version" th:value="${bill.versionNo}">
@@ -66,11 +66,11 @@
         <button type="submit" class="quiet" name="decision" value="RETURNED">退回补充</button>
       </div>
     </form>
-  </section>
+  </details>
 
   <section class="panel" th:if="${admin}">
     <details>
-      <summary>更正账单</summary>
+      <summary>更多操作 · 更正账单</summary>
       <p>户号和账期固定。保存后会增加一个版本。</p>
       <form class="stack" method="post" th:action="@{${billBase + '/' + bill.id + '/corrections'}}">
         <input type="hidden" name="version" th:value="${bill.versionNo}">

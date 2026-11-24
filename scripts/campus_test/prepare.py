@@ -216,10 +216,10 @@ class Campus:
             return self.clients[account]
         user = self.accounts[account]
         client = Portal(self.base)
-        href, _ = client.action(
-            "/login", {"identity": identity or user["identity"], "username": user["username"],
-                       "password": user["password"]}, referer="/login"
-        )
+        fields = {"username": user["username"], "password": user["password"]}
+        if identity is not None or 'name="identity"' in client.page("/login"):
+            fields["identity"] = identity or user["identity"]
+        href, _ = client.action("/login", fields, referer="/login")
         if not expected:
             assert urlsplit(href).query == "error"
             return client

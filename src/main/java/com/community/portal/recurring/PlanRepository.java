@@ -24,7 +24,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.web.server.ResponseStatusException;
 
 @Repository
-class PlanRepository {
+public class PlanRepository {
   private static final String OBJECTS =
       """
       SELECT i.id, h.id AS household_id, h.name AS household_name, i.name,
@@ -311,6 +311,10 @@ class PlanRepository {
         .param("decision", decision.name())
         .param("staff", staff.accountId())
         .update();
+  }
+
+  public long pendingStaffChanges(Actor actor) {
+    return staffChanges(actor).size();
   }
 
   List<StaffChange> staffChanges(Actor staff) {

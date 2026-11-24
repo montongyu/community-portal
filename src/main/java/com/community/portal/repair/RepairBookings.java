@@ -42,6 +42,12 @@ class RepairBookings {
       """
           .formatted(VIEW);
   private static final String CONFIRM = AUTHORIZED.formatted("g.action = 'CONFIRM'");
+  static final String RESIDENT_CONFIRM =
+      """
+      ((b.household_id IS NULL AND r.reporter_account_id = :account)
+      OR (b.household_id IS NOT NULL AND (%s)))
+      """
+          .formatted(CONFIRM);
   private static final String SUBJECTS =
       """
       SELECT h.id AS household_id, b.id AS item_id, h.name AS household_name, b.name AS name
@@ -147,14 +153,7 @@ class RepairBookings {
   }
 
   boolean allowed(RepairOrder order, Actor actor, boolean confirm) {
-    String scope =
-        confirm
-            ? """
-          ((b.household_id IS NULL AND r.reporter_account_id = :account)
-            OR (b.household_id IS NOT NULL AND (%s)))
-          """
-                .formatted(CONFIRM)
-            : RESIDENT_VIEW;
+    String scope = confirm ? RESIDENT_CONFIRM : RESIDENT_VIEW;
     return jdbc.sql(
             """
         SELECT 1 FROM repair_order r

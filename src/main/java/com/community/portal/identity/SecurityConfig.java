@@ -9,15 +9,12 @@ import java.io.IOException;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.ProviderManager;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -31,19 +28,7 @@ public class SecurityConfig {
   @Bean
   SecurityFilterChain webSecurity(
       HttpSecurity http, IdentityService identities, PasswordEncoder encoder) throws Exception {
-    var provider =
-        new DaoAuthenticationProvider(identities) {
-          @Override
-          protected void additionalAuthenticationChecks(
-              UserDetails user, UsernamePasswordAuthenticationToken request) {
-            super.additionalAuthenticationChecks(user, request);
-            if (!(request.getDetails() instanceof String selected)
-                || user.getAuthorities().stream()
-                    .noneMatch(authority -> authority.getAuthority().equals(selected))) {
-              throw new BadCredentialsException("Login details did not match");
-            }
-          }
-        };
+    var provider = new DaoAuthenticationProvider(identities);
     provider.setPasswordEncoder(encoder);
     return http.authorizeHttpRequests(
             rules ->
@@ -70,12 +55,7 @@ public class SecurityConfig {
                     .authenticated())
         .addFilterBefore(new CurrentCredentialFilter(identities), AuthorizationFilter.class)
         .authenticationManager(new ProviderManager(provider))
-        .formLogin(
-            login ->
-                login
-                    .loginPage("/login")
-                    .defaultSuccessUrl("/", true)
-                    .authenticationDetailsSource(request -> request.getParameter("identity")))
+        .formLogin(login -> login.loginPage("/login").defaultSuccessUrl("/", true))
         .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
         .exceptionHandling(errors -> errors.accessDeniedPage("/access-denied"))
         .build();

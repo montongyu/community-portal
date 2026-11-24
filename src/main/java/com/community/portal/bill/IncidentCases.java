@@ -181,6 +181,43 @@ public class IncidentCases {
                     row -> new Reference(row.id(), row.category()), Collectors.toList())));
   }
 
+  public record WorkbenchUpdate(long id, String title, String progress, OffsetDateTime at) {}
+
+  public List<WorkbenchUpdate> openUpdates(Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return scoped(
+            """
+        SELECT item.id, item.category, item.status, event.public_note, event.action,
+          coalesce(event.happened_at, item.detected_at) AS updated
+        FROM (%s) item
+        LEFT JOIN LATERAL (
+          SELECT public_note, action, happened_at FROM incident_event WHERE incident_id=item.id
+          ORDER BY revision DESC LIMIT 1
+        ) event ON true
+        WHERE item.status NOT IN ('RESOLVED','CLOSED')
+        ORDER BY updated DESC, item.id DESC LIMIT 5
+        """
+                .formatted(CASES + SCOPE),
+            actor)
+        .query(
+            (row, index) -> {
+              var action = row.getString("action");
+              var note = row.getString("public_note");
+              String progress =
+                  note != null && !note.isBlank()
+                      ? note
+                      : action != null
+                          ? Action.valueOf(action).label
+                          : Status.valueOf(row.getString("status")).label;
+              return new WorkbenchUpdate(
+                  row.getLong("id"),
+                  Category.valueOf(row.getString("category")).label,
+                  progress,
+                  row.getObject("updated", OffsetDateTime.class));
+            })
+        .list();
+  }
+
   List<Incident> list(Filter filter, Actor actor) {
     if (filter.from() != null
         && filter.through() != null

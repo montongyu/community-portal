@@ -57,15 +57,15 @@
     </div>
   </section>
 
-  <section id="repair-accept" class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'SUBMITTED'}">
-    <h2>受理工单</h2>
+  <details id="repair-accept" class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'SUBMITTED'}">
+    <summary>受理工单</summary>
     <form class="stack" method="post" th:action="@{/admin/repairs/{id}/accept(id=${order.id})}">
       <label>受理说明<textarea name="note" maxlength="1200" required></textarea></label>
       <button type="submit">确认受理</button>
     </form>
-  </section>
-  <section id="repair-assign" class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'ACCEPTED'}">
-    <h2>分派合作人员</h2>
+  </details>
+  <details id="repair-assign" class="panel" th:if="${!archived && actingRole == 'ADMIN' && status == 'ACCEPTED'}">
+    <summary>分派合作人员</summary>
     <p th:if="${detail.partners.empty}">本社区暂无可承接该设施类别的合作人员。</p>
     <form class="stack" method="post" th:unless="${detail.partners.empty}"
           th:action="@{/admin/repairs/{id}/assign(id=${order.id})}">
@@ -78,37 +78,40 @@
       </label>
       <button type="submit">确认派单</button>
     </form>
-  </section>
+  </details>
   <th:block th:replace="~{repair/fees :: section}"></th:block>
   <section id="repair-start" class="panel" th:if="${!archived && detail.canStart}">
     <h2>开始上门服务</h2>
-    <form method="post" th:action="@{/partner/repairs/{id}/begin(id=${order.id})}">
+    <form method="post" data-workflow-direct th:action="@{/partner/repairs/{id}/begin(id=${order.id})}">
       <button type="submit">开始履约</button>
     </form>
   </section>
-  <section id="repair-result" class="panel" th:if="${!archived && detail.canSubmitResult}">
-    <h2>提交处理结果</h2>
+  <details id="repair-result" class="panel" th:if="${!archived && detail.canSubmitResult}">
+    <summary>提交处理结果</summary>
     <form class="stack" method="post" enctype="multipart/form-data"
           th:action="@{/partner/repairs/{id}/result(id=${order.id})}">
       <label>维修措施与结果<textarea name="note" maxlength="1200" required></textarea></label>
       <label>处理照片（选填，JPG 或 PNG）<input type="file" name="photo" accept="image/jpeg,image/png"></label>
       <button type="submit">提交结果待验收</button>
     </form>
-  </section>
-  <section id="repair-inspection" class="panel" th:if="${!archived && detail.canConfirm && status == 'AWAITING_INSPECTION'}">
-    <h2 th:text="${order.category.privateService ? '居民验收' : '社区验收'}"></h2>
+  </details>
+  <details id="repair-inspection" class="panel" th:if="${!archived && detail.canConfirm && status == 'AWAITING_INSPECTION'}">
+    <summary th:text="${order.category.privateService ? '居民验收' : '社区验收'}"></summary>
     <form class="stack" method="post" th:action="@{${repairBase + '/' + order.id + '/inspect'}}">
       <label>验收说明<textarea name="note" maxlength="1200" required></textarea></label>
       <button type="submit">验收通过</button>
     </form>
-  </section>
+  </details>
 
   <th:block th:unless="${archived}">
     <th:block th:replace="~{repair/feedback :: section}"></th:block>
   </th:block>
   <th:block th:replace="~{repair/tracking :: handoffs}"></th:block>
-  <section class="panel">
-    <h2>处理时间线</h2>
+  <section class="panel" th:unless="${detail.history.empty}">
+    <h2>最近进展</h2>
+    <p th:text="${detail.history[detail.history.size() - 1].actionLabel ?: detail.history[detail.history.size() - 1].toStatus.label}"></p>
+    <details>
+      <summary>处理时间线</summary>
     <ol class="timeline">
       <li th:each="event : ${detail.history}">
         <strong th:text="${event.actionLabel ?: event.toStatus.label}"></strong>
@@ -117,6 +120,7 @@
         <p th:text="${event.note}"></p>
       </li>
     </ol>
+    </details>
   </section>
 </main>
 </html>

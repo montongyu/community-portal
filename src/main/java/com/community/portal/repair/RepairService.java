@@ -103,10 +103,54 @@ public class RepairService implements CalendarSource {
       boolean canRequestReopen,
       List<RepairFeedback.Entry> feedback) {}
 
+  public enum Work {
+    ADMIN,
+    RESIDENT_CONFIRM,
+    QUOTE,
+    VISIT,
+    RESULT
+  }
+
+  private record PartnerWork(long id, RepairCategory category, int roundNo) {}
+
+  private List<Long> partnerWork(Actor actor, Work kind) {
+    actor.requireRole(Role.PARTNER);
+    return jdbc
+        .sql(
+            """
+        SELECT r.id,r.service_category AS category,r.round_no FROM repair_order r
+        WHERE r.community_id=:community AND r.assignee_account_id=:account AND r.status='ASSIGNED'
+          AND NOT EXISTS (SELECT 1 FROM repair_public_merge m WHERE m.original_id=r.id)
+        """)
+        .param("community", actor.communityId())
+        .param("account", actor.accountId())
+        .query(PartnerWork.class)
+        .list()
+        .stream()
+        .filter(
+            order -> {
+              var quotes = fees.history(order.id());
+              if (quotes.stream()
+                  .anyMatch(q -> q.roundNo() == order.roundNo() && q.decision() == null))
+                return false;
+              boolean ready = RepairFees.ready(order.category(), quotes);
+              if (kind == Work.QUOTE)
+                return !ready && RepairFees.nextQuote(order.category(), quotes) != null;
+              if (!ready) return false;
+              var booking = bookings.find(order.id());
+              boolean visit =
+                  order.category().privateService
+                      && (booking == null || booking.startedRound() != order.roundNo());
+              return kind == Work.VISIT ? visit : !visit;
+            })
+        .map(PartnerWork::id)
+        .toList();
+  }
+
   @Transactional(
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
-  public BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor) {
+  public BusinessList.Page<Summary> list(BusinessList.Request request, Actor actor, Work work) {
     if (actor.role() != Role.ADMIN
         && actor.role() != Role.RESIDENT
         && actor.role() != Role.PARTNER) {
@@ -128,15 +172,35 @@ public class RepairService implements CalendarSource {
         )
         """
             .formatted(RepairBookings.RESIDENT_VIEW);
+    if (work == Work.ADMIN) actor.requireRole(Role.ADMIN);
+    if (work == Work.RESIDENT_CONFIRM) {
+      actor.requireRole(Role.RESIDENT);
+      sql += " AND b.order_id IS NOT NULL AND (" + RepairBookings.RESIDENT_CONFIRM + ")";
+    }
+    boolean partnerFilter = work != null && work != Work.ADMIN && work != Work.RESIDENT_CONFIRM;
+    var ids = partnerFilter ? partnerWork(actor, work) : List.<Long>of();
+    String filter =
+        switch (work) {
+          case null -> null;
+          case ADMIN ->
+              "merged_into IS NULL AND (status <> 'AWAITING_INSPECTION' OR category IN ('LIGHTING','DRAINAGE'))";
+          case RESIDENT_CONFIRM ->
+              "merged_into IS NULL AND category IN ('WATER_DELIVERY','PRIVATE_DRAINAGE') AND status='AWAITING_INSPECTION'";
+          default -> ids.isEmpty() ? "false" : "id IN (:workIds)";
+        };
     return BusinessList.read(
-        statement ->
-            jdbc.sql(statement)
-                .param("community", actor.communityId())
-                .param("role", actor.role().name())
-                .param("account", actor.accountId())
-                .param("browseZone", portalZone.getId()),
+        statement -> {
+          var query =
+              jdbc.sql(statement)
+                  .param("community", actor.communityId())
+                  .param("role", actor.role().name())
+                  .param("account", actor.accountId())
+                  .param("browseZone", portalZone.getId());
+          if (!ids.isEmpty()) query.param("workIds", ids);
+          return query;
+        },
         sql,
-        null,
+        filter,
         new BusinessList.Fields(
             "concat(id,' ',location)",
             "submitted_date",

@@ -43,10 +43,12 @@ public class RepairController {
   @GetMapping({"/resident/repairs", "/admin/repairs", "/partner/repairs"})
   String list(
       @ModelAttribute BusinessList.Request browse,
+      @RequestParam(required = false) RepairService.Work work,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     model.addAttribute("repairBase", base(actor));
-    var page = repairs.list(browse, actor);
+    model.addAttribute("workFilter", work);
+    var page = repairs.list(browse, actor, work);
     model.addAttribute("businessPage", page);
     model.addAttribute("orders", page.entries());
     model.addAttribute(

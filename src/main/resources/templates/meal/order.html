@@ -27,9 +27,9 @@
       <label th:if="${order.courierAccountId != null}">更换原因<input name="reason" maxlength="70" required></label>
       <div><button type="submit" th:text="${order.courierAccountId == null ? '分配配送员' : '更换配送员'}"></button></div>
     </form>
-    <form id="meal-advance" method="post" th:if="${detail.next != null && detail.preparationBlock.empty}" th:action="@{${path + '/advance'}}">
+    <form id="meal-advance" method="post" data-workflow-direct th:if="${detail.next != null && detail.preparationBlock.empty}" th:action="@{${path + '/advance'}}">
       <th:block th:replace="~{meal/order-context :: fields}"></th:block>
-      <button type="submit" name="status" th:value="${detail.next.name()}"
+      <button type="submit" name="status" th:attr="data-confirm-impact=${detail.next.name() == 'CONFIRMED' ? '确认后将登记本单已收餐。' : null}" th:value="${detail.next.name()}"
               th:text="${detail.next.labelFor(order.mode)}"></button>
     </form>
   </section>
@@ -83,8 +83,11 @@
   <th:block th:if="${currentActor.role.name() == 'RESTAURANT'}">
     <th:block th:replace="~{meal/follow-ups :: panel(${path})}"></th:block>
   </th:block>
-  <section class="panel">
-    <h2>订单进度</h2>
+  <section class="panel" th:unless="${detail.events.empty}">
+    <h2>最近进展</h2>
+    <p th:text="${detail.events[detail.events.size() - 1].note}"></p>
+    <details>
+      <summary>完整订单进度</summary>
     <ol class="timeline">
       <li th:each="event : ${detail.events}">
         <strong th:text="${event.status.labelFor(order.mode)}"></strong>
@@ -92,6 +95,7 @@
         <p th:if="${event.note != event.status.labelFor(order.mode)}" th:text="${event.note}"></p>
       </li>
     </ol>
+    </details>
   </section>
 </main>
 </html>

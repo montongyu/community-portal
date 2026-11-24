@@ -48,9 +48,11 @@ class PetController {
   @GetMapping({"/resident/pets", "/staff/carer/pets"})
   String list(
       @ModelAttribute BusinessList.Request browse,
+      @RequestParam(required = false) String work,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
-    var page = pets.list(browse, actor);
+    var page = pets.list(browse, actor, work);
+    model.addAttribute("workFilter", work);
     model.addAttribute("businessPage", page);
     model.addAttribute("entries", page.entries());
     model.addAttribute("petBase", base(actor));
@@ -74,7 +76,11 @@ class PetController {
   }
 
   @GetMapping({"/resident/pets/{id}", "/staff/carer/pets/{id}"})
-  String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+  String detail(
+      @PathVariable long id,
+      @RequestParam(required = false) String tab,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     var detail = pets.detail(id, actor);
     model.addAttribute("detail", detail);
     var refusalsForTask = refusals.history(detail, actor);
@@ -138,6 +144,25 @@ class PetController {
     model.addAttribute("replacementCandidates", replacements.candidates(detail, actor));
     model.addAttribute("petBase", base(actor));
     model.addAttribute("keySteps", PetTypes.KeyStep.values());
+    if (actor.role() == com.community.portal.identity.Role.CARER) {
+      var focus = (String) model.getAttribute("workflowReference");
+      if (focus == null
+          && model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
+        Long accepted = source.item("pet:accepted:");
+        if (accepted != null
+            && detail.entries().stream().anyMatch(entry -> entry.application().id() == accepted)) {
+          focus = "#pet-applications";
+          model.addAttribute("workflowReference", focus);
+          model.addAttribute("workflowProcessed", true);
+        } else if (source.matches("pet:state:" + id + ":VERIFIED")) {
+          focus = "#pet-visit";
+          model.addAttribute("workflowReference", focus);
+          model.addAttribute("workflowProcessed", true);
+        }
+      }
+      model.addAttribute("petFocus", focus);
+      model.addAttribute("petTab", PetDetailTab.select(tab, focus));
+    }
     return "pet/detail";
   }
 
@@ -246,8 +271,15 @@ class PetController {
   }
 
   @GetMapping("/admin/pet-refusals")
-  String pendingRefusals(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("refs", refusals.managed(actor));
+  String pendingRefusals(
+      @RequestParam(defaultValue = "false") boolean pending,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    model.addAttribute(
+        "refs",
+        refusals.managed(actor).stream()
+            .filter(entry -> !pending || entry.decision() == null)
+            .toList());
     return "pet/refusals-admin";
   }
 
@@ -374,10 +406,14 @@ class PetController {
   }
 
   @GetMapping("/admin/pet-qualifications")
-  String reviews(@ModelAttribute("currentActor") Actor actor, Model model) {
+  String reviews(
+      @RequestParam(defaultValue = "false") boolean pending,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     model.addAttribute(
         "audits",
         dossier.managed(actor).stream()
+            .filter(qualification -> !pending || "PENDING".equals(qualification.status()))
             .map(
                 qualification ->
                     new Audit(

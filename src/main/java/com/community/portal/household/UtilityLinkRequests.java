@@ -13,8 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class UtilityLinkRequests {
-  enum Status {
+public class UtilityLinkRequests {
+  public enum Status {
     PENDING("待审核"),
     APPROVED("已通过"),
     REJECTED("已驳回");
@@ -83,7 +83,7 @@ class UtilityLinkRequests {
         .list();
   }
 
-  List<Request> list(Actor actor, Status status) {
+  public List<Request> list(Actor actor, Status status) {
     var statement = scope(actor, status == null ? "" : " AND q.status = :status", false);
     if (status != null) statement.param("status", status.name());
     return statement.query(Request.class).list();
