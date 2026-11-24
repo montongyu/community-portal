@@ -1,0 +1,50 @@
+import java.net.URI
+import java.util.Properties
+
+plugins {
+    id("com.android.application") version "9.2.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.2.10"
+}
+
+val local = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) }
+}
+val debugUrl = providers.gradleProperty("portal.debugBaseUrl").orNull
+    ?: local.getProperty("portal.debugBaseUrl")
+    ?: "http://10.0.2.2:18090"
+val endpoint = URI(debugUrl)
+require(endpoint.scheme in listOf("http", "https") && endpoint.host != null &&
+    endpoint.rawUserInfo == null && endpoint.rawQuery == null && endpoint.rawFragment == null &&
+    endpoint.rawPath in listOf("", "/")) { "portal.debugBaseUrl must be an HTTP(S) origin" }
+
+android {
+    namespace = "com.community.portal.android"
+    compileSdk = 37
+    defaultConfig {
+        applicationId = "com.community.portal.android"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    buildTypes {
+        debug {
+            buildConfigField("String", "BASE_URL", "\"${endpoint.toASCIIString().trimEnd('/')}\"")
+        }
+        release {
+            buildConfigField("String", "BASE_URL", "\"\"")
+        }
+    }
+}
+dependencies {
+    implementation(platform("androidx.compose:compose-bom:2026.05.00"))
+    implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+}
+

@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">社区一站式服务平台</string>
+    <string name="connection">后端连接</string>
+    <string name="checking">正在检测</string>
+    <string name="connected">连接成功</string>
+    <string name="failed">连接失败</string>
+    <string name="unconfigured">未配置服务器</string>
+    <string name="retry">重试</string>
+</resources>
