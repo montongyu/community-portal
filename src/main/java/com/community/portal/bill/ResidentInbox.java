@@ -274,26 +274,24 @@ public class ResidentInbox {
         .orElseThrow(ResidentInbox::notFound);
   }
 
-  void markRead(long id, Actor actor) {
-    int changed =
-        scoped(
-                """
+  OffsetDateTime markRead(long id, Actor actor) {
+    return scoped(
+            """
                 UPDATE portal_message m SET read_at = COALESCE(m.read_at, clock_timestamp())
                 WHERE m.id = (
                   SELECT m.id
                 """
-                    + INBOX_FROM
-                    + " WHERE m.id = :id AND "
-                    + LIVE
-                    + " AND "
-                    + INBOX_SCOPE
-                    + ") AND m.invalidated_at IS NULL",
-                actor)
-            .param("id", id)
-            .update();
-    if (changed != 1) {
-      throw notFound();
-    }
+                + INBOX_FROM
+                + " WHERE m.id = :id AND "
+                + LIVE
+                + " AND "
+                + INBOX_SCOPE
+                + ") AND m.invalidated_at IS NULL RETURNING m.read_at",
+            actor)
+        .param("id", id)
+        .query(OffsetDateTime.class)
+        .optional()
+        .orElseThrow(ResidentInbox::notFound);
   }
 
   void markAllRead(Actor actor) {

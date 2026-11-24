@@ -90,10 +90,14 @@ public record ListContext(String root, String current, String back) {
     }
   }
 
+  public static String messageListBack(String value) {
+    return validated("/messages", value);
+  }
+
   public String reset() {
     var query = UriComponentsBuilder.fromUriString(current).build(true).getQueryParams();
     var url = UriComponentsBuilder.fromPath(root);
-    for (String scope : List.of("tab", "filter", "archived")) {
+    for (String scope : List.of("tab", "filter", "archived", "restaurantId")) {
       if (query.containsKey(scope)) url.queryParam(scope, query.getFirst(scope));
     }
     return url.build(true).toUriString();

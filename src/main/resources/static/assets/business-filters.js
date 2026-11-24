@@ -12,8 +12,6 @@
         form.requestSubmit();
       });
     }
-    const more = form.querySelector("[data-more-filters]");
-    if (more) more.open = [...more.querySelectorAll("input, select")].some(field => field.value);
     const from = form.elements.from;
     const to = form.elements.to || form.elements.through;
     const dateError = form.querySelector("[data-date-error]");

@@ -55,7 +55,7 @@
       <input type="hidden" name="revision" th:value="${partner.revision}">
       <p>有工单、交接、维护或信誉记录的档案可暂停派单。账号保留。</p>
       <label th:replace="~{catalog/parts :: confirm('确认删除这个无引用的合作档案')}"></label>
-      <div><button class="quiet" type="submit">删除合作档案</button></div>
+      <div><button class="danger" type="submit">删除合作档案</button></div>
     </form>
   </details>
   <section class="panel" th:unless="${changes.empty}">

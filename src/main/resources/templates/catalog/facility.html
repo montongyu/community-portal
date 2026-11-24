@@ -31,7 +31,7 @@
       <input type="hidden" name="revision" th:value="${entry.revision}">
       <input type="hidden" name="enabled" th:value="${!entry.enabled}">
       <label th:replace="~{catalog/parts :: confirm(${entry.enabled ? '已核对关联工单，确认停用' : '已核对设施资料，确认恢复启用'})}"></label>
-      <div><button type="submit" th:text="${entry.enabled ? '停用设施' : '恢复启用'}"></button></div>
+      <div><button type="submit" th:classappend="${entry.enabled ? 'danger' : null}" th:text="${entry.enabled ? '停用设施' : '恢复启用'}"></button></div>
     </form>
     <details>
       <summary>删除无引用设施</summary>
@@ -39,7 +39,7 @@
         <input type="hidden" name="revision" th:value="${entry.revision}">
         <p>已有工单引用的设施可停用。</p>
         <label th:replace="~{catalog/parts :: confirm('确认删除此无引用设施')}"></label>
-        <div><button type="submit" class="quiet">删除设施</button></div>
+        <div><button type="submit" class="danger">删除设施</button></div>
       </form>
     </details>
   </section>

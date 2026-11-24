@@ -761,6 +761,49 @@ body:has(.portal-dialog[open]) { overflow: hidden; }
 .meal-card-price { font-weight: 650; }
 .meal-dialog { width: min(650px, calc(100% - 24px)); }
 .meal-detail-image { display: block; width: 100%; max-height: 48dvh; object-fit: contain; border-radius: 8px; }
+.list-back, .button.list-back { display: inline-flex; align-items: center; min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--subtle-ink); font-weight: 600; }
+.list-back::after { order: -1; }
+.list-back:hover, .filter-reset:hover { color: var(--accent); text-decoration: underline; }
+.filter-reset { display: inline-flex; align-items: center; min-height: 36px; padding-inline: 4px; font-size: .9rem; }
+.business-more-filters summary .status { margin-inline-start: 4px; }
+.header-account { position: relative; }
+.header-account summary { list-style: none; }
+.header-account summary::-webkit-details-marker { display: none; }
+.header-account-actions { position: absolute; z-index: 70; inset: calc(100% + 6px) 0 auto auto; display: grid; width: max-content; min-width: 8rem; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); box-shadow: var(--panel-shadow); }
+.header-account-actions a { display: flex; min-height: 40px; align-items: center; padding: 4px 10px; border-radius: 6px; }
+.header-account-actions a:hover, .header-account-actions a[aria-current] { background: var(--nav-hover); }
+.profile-avatar { display: inline-flex; align-items: center; gap: 8px; margin-block: 0 12px; border-radius: 8px; }
+.meal-card-placeholder { display: grid; place-items: center; width: 100%; aspect-ratio: 16/9; border-radius: 8px; background: var(--surface-soft); color: var(--subtle-ink); font-size: .9rem; }
+.meal-menu-context form > .meal-context-value { flex: 1 1 0; min-width: 0; font-size: .9rem; }
+.meal-context-value { display: grid; gap: 3px; align-self: start; }
+.meal-context-value strong { display: flex; align-items: center; min-height: 36px; font-weight: 600; overflow-wrap: anywhere; }
+.meal-card-controls [hidden], [data-message-read-label][hidden], [data-message-read-time][hidden], [data-message-opened][hidden] { display: none !important; }
+.meal-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-block-end: 10px; }
+.meal-dialog-header h2 { margin: 0; }
+.meal-booking-fields { display: grid; gap: 10px; min-width: 0; padding: 0; margin: 0; border: 0; }
+.meal-booking-times > summary { min-height: 38px; align-content: center; width: fit-content; }
+.meal-booking-times > label { display: block; margin-block-start: 4px; }
+.meal-booking-summary { padding: 10px 12px; border-radius: 8px; background: var(--surface-soft); }
+.meal-booking-summary dl { margin: 0; }
+.meal-booking-summary dd { overflow-wrap: anywhere; }
+.meal-booking-summary p { margin: 6px 0 0; }
+.meal-booking-submit {
+  position: sticky;
+  inset-block-end: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding-block: 8px 2px;
+  background: var(--surface);
+}
+.meal-booking-submit output { flex: 1 1 9rem; min-width: 0; font-weight: 650; }
+.meal-booking-submit button { margin-inline-start: auto; }
+.meal-menu-card .meal-card-name { line-height: 1.24; }
+button.danger, .button.danger { --button-hover: var(--error-bg); color: var(--error-border); background: var(--surface); border-color: var(--error-border); }
+@media (min-width: 760px) {
+  .meal-booking-summary .details { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+}
 @media (max-width: 600px) {
   .message-list-toolbar .square-tabs { gap: 0; }
   .message-list-toolbar .square-tabs .button { padding-inline: 6px; }
@@ -771,6 +814,10 @@ body:has(.portal-dialog[open]) { overflow: hidden; }
   .business-date-range { width: 100%; }
   .business-search button { padding-inline: 7px; }
   .business-search input[type="search"] { padding-inline: 3px; }
+  .business-filter-aux > .business-date-range { order: 2; }
+  .business-filter-aux .filter-reset { min-height: 42px; }
+  .business-more-filters summary, .meal-booking-times > summary { min-height: 44px; }
+  .meal-dialog [data-review-submit] { min-height: 44px; }
 }
 
 

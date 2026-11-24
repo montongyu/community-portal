@@ -17,10 +17,11 @@
     </details>
     <form method="post" th:action="@{${path}}" class="action-row">
       <input type="hidden" name="slotId" th:value="${slotId}">
-      <button type="submit" name="operation" th:value="${entry.enabled ? 'DISABLE' : 'ENABLE'}"
+      <button type="submit" name="operation" th:classappend="${entry.enabled ? 'danger' : null}"
+              th:value="${entry.enabled ? 'DISABLE' : 'ENABLE'}"
               th:text="${kind == 'SLOT' ? (entry.enabled ? '确认关闭' : '确认开放') :
               kind == 'DISH' ? (entry.enabled ? '确认下架' : '确认上架') : (entry.enabled ? '确认停用' : '确认启用')}"></button>
-      <button type="submit" class="quiet" name="operation" value="DELETE" th:unless="${impact.referenced()}">确认删除</button>
+      <button type="submit" class="danger" name="operation" value="DELETE" th:unless="${impact.referenced()}">确认删除</button>
       <a class="button quiet" th:href="@{${back}}">取消</a>
     </form>
   </section>

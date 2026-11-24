@@ -9,7 +9,7 @@
     <form class="stack" method="post" th:action="@{${route + '/cancel'}}">
       <label>取消原因<textarea name="note" required maxlength="300"></textarea></label>
       <label class="check"><input type="checkbox" name="confirmed" value="true" required>我已核对原因，确认取消预约</label>
-      <button class="quiet" type="submit">确认取消预约</button>
+      <button class="danger" type="submit">确认取消预约</button>
     </form>
   </details>
 </th:block>

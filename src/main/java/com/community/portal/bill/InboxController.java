@@ -4,8 +4,10 @@ import com.community.portal.bill.ManualUtilityReminders.Outcome;
 import com.community.portal.bill.ResidentInbox.Filter;
 import com.community.portal.identity.Actor;
 import com.community.portal.web.BusinessList;
+import com.community.portal.web.ListContext;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -13,6 +15,9 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Controller
 class InboxController {
@@ -52,7 +57,20 @@ class InboxController {
     model.addAttribute("filter", filter);
     var message = inbox.detail(id, actor);
     model.addAttribute("message", message);
-    model.addAttribute("progressTarget", WorkflowNotices.target(message));
+    String target = WorkflowNotices.target(message);
+    if (target != null && model.getAttribute("listContext") instanceof ListContext context) {
+      var destination = UriComponentsBuilder.fromUriString(target);
+      if (destination.build().getQueryParams().containsKey("notice")
+          && !context.root().equals(context.back())) {
+        target =
+            destination
+                .queryParam("noticeReturnTo", "{messageList}")
+                .encode()
+                .buildAndExpand(context.back())
+                .toUriString();
+      }
+    }
+    model.addAttribute("progressTarget", target);
     if (message.manual()) {
       model.addAttribute("manualReminder", reminders.residentReminder(message.manualReminderId()));
       model.addAttribute("incidentId", incidents.linked(message.manualReminderId(), actor));
@@ -63,13 +81,31 @@ class InboxController {
     return "messages/detail";
   }
 
-  @PostMapping({"/messages/{id}/read", "/resident/messages/{id}/read"})
+  @PostMapping(
+      value = {"/messages/{id}/read", "/resident/messages/{id}/read"},
+      params = "!opened")
   String read(
       @PathVariable long id,
       @RequestParam(defaultValue = "ALL") Filter filter,
-      @ModelAttribute("currentActor") Actor actor) {
+      @RequestParam(required = false) String returnTo,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     inbox.markRead(id, actor);
-    return "redirect:/messages/" + id + "?filter=" + filter.name();
+    redirect.addAttribute("filter", filter.name());
+    if (returnTo != null) redirect.addAttribute("returnTo", returnTo);
+    return "redirect:/messages/" + id;
+  }
+
+  record Opened(String readAt) {}
+
+  @PostMapping(value = "/messages/{id}/read", params = "opened")
+  @ResponseBody
+  Opened opened(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+    return new Opened(
+        inbox
+            .markRead(id, actor)
+            .atZoneSameInstant(zone)
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
   }
 
   @GetMapping("/messages/unread")

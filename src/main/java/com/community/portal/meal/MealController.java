@@ -125,7 +125,18 @@ public class MealController {
 
   record BookingOption(long id, String label, BigDecimal price, boolean available) {}
 
-  record BookingOptions(List<BookingOption> options, int maximum, String unavailable) {}
+  record BookingOptions(
+      List<BookingOption> options,
+      int maximum,
+      Long remaining,
+      String unavailable,
+      String time,
+      String timing,
+      String pickupAddress) {}
+
+  private static String bookingTime(MealCatalog.Slot slot) {
+    return slot.serviceDate() + " " + slot.startTime() + "–" + slot.endTime();
+  }
 
   @GetMapping("/resident/meals/menu/{id}/booking-options")
   @ResponseBody
@@ -135,21 +146,21 @@ public class MealController {
       @RequestParam long dishId,
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    access.available(id, actor);
+    var restaurant = access.available(id, actor);
     var slot = catalog.slot(id, slotId, false, false);
     var card =
         catalog.cards(id, slot, false).stream()
             .filter(entry -> entry.dish().id() == dishId)
             .findFirst()
             .orElseThrow(() -> MealAccess.notFound("找不到该餐厅的菜品。"));
+    String timing =
+        catalog.serving(slot) ? "IMMEDIATE" : catalog.bookable(slot) ? "SCHEDULED" : null;
     String unavailable =
-        !catalog.bookable(slot) && !catalog.serving(slot)
+        timing == null
             ? "所选时段已不可订。"
             : card.stopped() ? "所选时段已停止供应。" : card.soldOut() ? "所选时段已售罄。" : null;
-    int maximum =
-        card.stock() == null || card.stock().remaining() == null
-            ? 99
-            : (int) Math.clamp(card.stock().remaining(), 0L, 99L);
+    Long remaining = card.stock() == null ? null : card.stock().remaining();
+    int maximum = remaining == null ? 99 : (int) Math.clamp(remaining, 0L, 99L);
     return new BookingOptions(
         card.options().stream()
             .map(
@@ -161,7 +172,11 @@ public class MealController {
                         option.availability() == MealCatalog.Supply.AVAILABLE))
             .toList(),
         maximum,
-        unavailable);
+        remaining,
+        unavailable,
+        bookingTime(slot),
+        timing,
+        restaurant.address());
   }
 
   record BookingQuote(
@@ -194,7 +209,7 @@ public class MealController {
         review.token(),
         preview.lines().getFirst(),
         preview.dinerName(),
-        slot.serviceDate() + " " + slot.startTime() + "–" + slot.endTime(),
+        bookingTime(slot),
         preview.deliveryAddress() == null
             ? preview.restaurant().address()
             : preview.deliveryAddress(),

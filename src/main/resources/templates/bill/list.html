@@ -6,7 +6,7 @@
     <a class="button quiet" th:href="@{/resident/bills/link-requests}">我的关联申请</a>
   </div>
   <th:block th:if="${currentActor.role.name() == 'ADMIN'}"><nav th:replace="~{household/utility-tabs :: tabs('bills')}"></nav></th:block>
-  <p><a class="button quiet back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
+  <p><a class="list-back back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1>水电账单</h1>
   <p class="secondary">水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。</p>
   <p class="page-actions" th:if="${admin}">
@@ -16,35 +16,9 @@
   </p>
   <section class="panel" aria-label="筛选账单">
     <form method="get" th:action="@{${billBase}}" class="business-filter">
-      <th:block th:replace="~{shared/business-list :: fields(${businessPage}, @{${billBase}})}"></th:block>
-      <details class="business-more-filters" data-more-filters>
-        <summary>更多筛选</summary>
-      <div class="form-grid">
-        <label>费用类型
-          <select name="kind">
-            <option value="">全部类型</option>
-            <option th:each="kind : ${kinds}" th:value="${kind}" th:selected="${kind == filter.kind}"
-                    th:text="${kind.label}"></option>
-          </select>
-        </label>
-        <label>户号
-          <select name="accountId">
-            <option value="">全部可查看户号</option>
-            <option th:each="account : ${accounts}" th:value="${account.id}"
-                    th:selected="${account.id == filter.accountId}"
-                    th:text="|${account.kind.label} · ${account.accountNumber}|"></option>
-          </select>
-        </label>
-        <label>账期所在月份<input type="month" name="month" th:value="${filter.month}"></label>
-        <label>状态
-          <select name="status">
-            <option value="">全部状态</option>
-            <option th:each="status : ${statuses}" th:value="${status}" th:selected="${status == filter.status}"
-                    th:text="${status.label}"></option>
-          </select>
-        </label>
-      </div>
-      </details>
+      <th:block th:replace="~{shared/business-list :: controls(${businessPage}, @{${billBase}},
+                   ~{bill/list-filters :: status}, ~{bill/list-filters :: advanced},
+                   ${filter.kind != null || filter.accountId != null || filter.month != null})}"></th:block>
     </form>
   </section>
   <section class="panel" aria-label="账单结果">

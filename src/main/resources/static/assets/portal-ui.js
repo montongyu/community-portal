@@ -61,3 +61,15 @@ if (menu) {
     });
   }
 }
+
+const headerAccount = document.querySelector("[data-header-account]");
+if (headerAccount) {
+  document.addEventListener("pointerdown", event => {
+    if (!headerAccount.contains(event.target)) headerAccount.open = false;
+  });
+  document.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || !headerAccount.open || !headerAccount.contains(document.activeElement)) return;
+    headerAccount.open = false;
+    headerAccount.querySelector("summary").focus();
+  });
+}

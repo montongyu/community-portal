@@ -49,11 +49,17 @@
         </a>
         <script defer th:src="@{/assets/portal-messages.js}"></script>
         <th:block th:replace="~{appearance :: settings}"></th:block>
-        <a class="button account-link" th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
-           th:aria-label="|${currentActor.displayName} · 个人信息|" th:title="|${currentActor.displayName} · 个人信息|"
-           th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">
-          <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
-        </a>
+        <details class="header-account" data-header-account>
+          <summary class="button account-link" th:aria-label="|${currentActor.displayName} · 账号菜单|"
+                   th:title="|${currentActor.displayName} · 账号菜单|">
+            <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
+          </summary>
+          <div class="header-account-actions">
+            <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
+               th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
+            <a th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'">更换头像</a>
+          </div>
+        </details>
       </div>
     </div>
   </header>
@@ -61,6 +67,8 @@
     <th:block th:if="${signedIn}" th:insert="~{portal-nav :: navigation}"></th:block>
     <script th:if="${signedIn}" th:src="@{/assets/portal-ui.js}"></script>
     <div id="portal-content" tabindex="-1" class="portal-content" th:classappend="${rail != null ? 'with-rail' : ''}">
+      <a th:if="${workflowSource != null}" class="back-link list-back"
+         th:href="@{/messages/{id}(id=${workflowSource.id},returnTo=${workflowSource.listBack})}">返回通知</a>
       <th:block th:replace="${content}"></th:block>
       <th:block th:replace="${rail}"></th:block>
     </div>

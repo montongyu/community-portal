@@ -11,7 +11,12 @@
   <th:block th:if="${restaurant != null}" th:with="menuPath=${'/resident/meals/menu/' + restaurant.id}">
     <section class="panel meal-menu-context">
       <form method="get" th:action="@{/resident/meals}" data-meal-context>
-        <label>餐厅
+        <div class="meal-context-value" th:if="${restaurants.size() <= 1 && restaurant.enabled}">
+          <span>餐厅</span>
+          <strong th:text="${restaurant.name}"></strong>
+          <input type="hidden" name="restaurantId" th:value="${restaurant.id}">
+        </div>
+        <label th:unless="${restaurants.size() <= 1 && restaurant.enabled}">餐厅
           <select name="restaurantId" data-restaurant-switch>
             <option th:if="${!restaurant.enabled}" th:value="${restaurant.id}" th:text="|${restaurant.name}（已停用）|" selected></option>
             <option th:each="entry : ${restaurants}" th:value="${entry.id}" th:selected="${restaurant.id == entry.id}"
@@ -38,7 +43,7 @@
         <span data-restaurant-community th:text="|所属社区 · ${currentActor.communityName}|"></span>
         <span aria-hidden="true"> · </span><span th:text="|到店地址 · ${restaurant.address}|"></span>
       </p>
-      <p th:if="${!bookable}" class="notice"
+      <p data-menu-availability th:if="${!bookable}" class="notice"
          th:text="${!restaurant.enabled ? '餐厅已停用，无法新增预约。' : slots.empty ? '暂无开放的供餐安排。' : '当前时段不可预约，请选择其他供餐时段。'}"></p>
       <p th:if="${diners.empty}" class="notice">当前账号没有可代订的就餐人。</p>
       <p th:if="${diner != null && (!diner.preferences.empty || !diner.restrictions.empty)}" class="secondary">
@@ -57,10 +62,14 @@
                 th:aria-label="|查看${dish.name}详情|">
           <img class="meal-photo" loading="lazy" th:src="@{${assetPath + '/PHOTO'}}" th:alt="${dish.name}">
         </button>
+        <div class="meal-card-placeholder" th:unless="${dish.hasPhoto}">暂无菜品图片</div>
         <h2><button type="button" class="meal-card-name quiet" data-dish-details th:text="${dish.name}"></button></h2>
         <div class="meal-card-controls" th:if="${canBook}">
-          <label>规格
-            <select data-card-variant data-native-choice>
+          <div class="meal-context-value" th:if="${choices.size() == 1}">
+            <span>规格</span><strong th:text="|${choices[0].portion} · ${choices[0].texture}|"></strong>
+          </div>
+          <label th:hidden="${choices.size() == 1}">规格
+            <select data-card-variant data-native-choice aria-label="规格">
               <option th:each="option : ${choices}" th:value="${option.id}" th:attr="data-price=${option.price}"
                       th:text="|${option.portion} · ${option.texture}|"></option>
             </select>
@@ -77,6 +86,8 @@
         </div>
         <p th:unless="${canBook}" th:text="|¥${dish.price}／份起|"></p>
         <div class="meal-card-footer">
+          <p class="secondary" th:if="${canBook && card.stock != null && card.stock.remaining != null}"
+             th:text="|本时段余 ${card.stock.remaining} 份|"></p>
           <p class="meal-card-price" th:if="${canBook}" data-card-price aria-live="polite"></p>
           <p class="secondary" th:unless="${canBook}"
              th:text="${!restaurant.enabled ? '餐厅已停用' : !bookable ? '当前时段不可订' : diner == null ? '无可代订就餐人' : card.stopped() ? '当前时段停止供应' : card.soldOut() ? '当前时段已售罄' : '当前时段暂无可订规格'}"></p>
@@ -120,64 +131,69 @@
       <button type="button" class="quiet dialog-close" data-dialog-close>关闭</button>
       <div data-dish-dialog-content></div>
     </dialog>
-    <dialog class="portal-dialog meal-dialog" data-meal-dialog aria-labelledby="meal-dialog-title"
+    <dialog class="portal-dialog meal-dialog meal-booking-dialog" data-meal-dialog aria-labelledby="meal-dialog-title"
             th:if="${diner != null && restaurant.enabled}"
-            th:attr="data-options-url=@{${menuPath + '/booking-options'}},data-restaurant=${restaurant.name}">
-      <button type="button" class="quiet dialog-close" data-dialog-close>关闭</button>
-      <h2 id="meal-dialog-title">助餐预订</h2>
-      <p th:text="${restaurant.name}"></p>
-      <p data-booking-dish></p>
+            th:attr="data-options-url=@{${menuPath + '/booking-options'}},data-pickup=${restaurant.address}">
+      <div class="meal-dialog-header">
+        <h2 id="meal-dialog-title">助餐预订</h2>
+        <button type="button" class="quiet" data-dialog-close>关闭</button>
+      </div>
       <p class="notice error" role="alert" data-booking-error hidden></p>
+      <button type="button" class="quiet" data-booking-refresh hidden>重试更新供应</button>
       <form method="post" class="stack" th:action="@{${menuPath + '/booking-review'}}" data-meal-review>
         <input type="hidden" name="itemId" th:value="${diner.id}">
         <input type="hidden" name="bookingKind">
-        <label>就餐人<input th:value="${diner.name}" readonly></label>
-        <div class="form-grid">
+        <div class="meal-booking-summary" aria-label="预约摘要">
+          <dl class="details">
+            <dt>餐厅</dt><dd th:text="${restaurant.name}"></dd>
+            <dt>就餐人</dt><dd th:text="${diner.name}"></dd>
+            <dt>菜品</dt><dd data-booking-dish></dd>
+            <dt>规格与份数</dt><dd data-booking-spec></dd>
+            <dt>方式</dt><dd data-booking-mode></dd>
+            <dt>供餐时间</dt><dd data-booking-time></dd>
+            <dt>地址</dt><dd data-booking-address></dd>
+            <dt>联系人</dt><dd data-booking-contact></dd>
+          </dl>
+          <p class="secondary" data-booking-stock role="status"></p>
+        </div>
+        <fieldset class="meal-booking-fields" data-booking-fields>
           <label>方式
             <select name="mode" data-native-choice>
               <option value="DINE_IN">到店取餐</option>
               <option value="DELIVERY">送餐到家</option>
             </select>
           </label>
-          <label>时间类型
-            <select data-booking-timing data-native-choice>
-              <option value="SCHEDULED" th:disabled="${futureSlots.empty}">预约时间</option>
-              <option value="IMMEDIATE" th:disabled="${activeSlots.empty}">立即</option>
-            </select>
+          <details class="meal-booking-times" data-booking-times>
+            <summary>修改供餐时间</summary>
+            <label>供餐时段
+              <select name="slotId" required data-native-choice>
+                <option th:each="entry : ${slots}" th:value="${entry.id}" th:selected="${slot?.id == entry.id}"
+                        th:with="active=${activeSlots.contains(entry)},future=${futureSlots.contains(entry)}"
+                        th:disabled="${!active && !future}"
+                        th:attr="data-time=|${entry.serviceDate} ${entry.startTime}–${entry.endTime}|,data-timing=${active ? 'IMMEDIATE' : future ? 'SCHEDULED' : ''}"
+                        th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime} · ${active ? '供餐中' : future ? '可预约' : '不可预约'}|"></option>
+              </select>
+            </label>
+          </details>
+          <div class="form-grid">
+            <label data-booking-variant>规格<select name="variantId" data-native-choice required></select></label>
+            <label>购买份数<input type="number" name="quantity" min="1" step="1" required></label>
+          </div>
+          <label data-delivery-address hidden>配送地址
+            <input name="deliveryAddress" maxlength="250" autocomplete="street-address" th:value="${diner.address}" disabled>
           </label>
+          <div class="form-grid">
+            <label>联系人<input name="contactName" maxlength="80" autocomplete="name" required th:value="${currentActor.displayName}"></label>
+            <label>联系方式<input type="tel" name="contactPhone" maxlength="80" autocomplete="tel" required th:value="${profilePhone ?: diner.contact}"></label>
+          </div>
+        </fieldset>
+        <div class="meal-booking-submit">
+          <output data-booking-price aria-live="polite"></output>
+          <button type="submit" data-review-submit>提交预约</button>
         </div>
-        <p class="secondary" data-booking-timing-note></p>
-        <label>供餐时间
-          <select name="slotId" required data-native-choice></select>
-        </label>
-        <template data-booking-slots>
-          <option th:each="entry : ${activeSlots}" th:value="${entry.id}" data-timing="IMMEDIATE"
-                  th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime}|"></option>
-          <option th:each="entry : ${futureSlots}" th:value="${entry.id}" data-timing="SCHEDULED"
-                  th:text="|${entry.serviceDate} ${entry.startTime}–${entry.endTime}|"></option>
-        </template>
-        <div class="form-grid">
-          <label>规格<select name="variantId" data-native-choice required></select></label>
-          <label>购买份数<input type="number" name="quantity" min="1" step="1" required></label>
-        </div>
-        <output data-booking-price aria-live="polite"></output>
-        <p class="secondary" data-pickup-address th:text="|到店地址 · ${restaurant.address}|"></p>
-        <label data-delivery-address hidden>配送地址
-          <input name="deliveryAddress" maxlength="250" autocomplete="street-address" th:value="${diner.address}" disabled>
-        </label>
-        <div class="form-grid">
-          <label>联系人<input name="contactName" maxlength="80" autocomplete="name" required th:value="${currentActor.displayName}"></label>
-          <label>联系方式<input type="tel" name="contactPhone" maxlength="80" autocomplete="tel" required th:value="${profilePhone ?: diner.contact}"></label>
-        </div>
-        <button type="submit" data-review-submit>核对预约</button>
       </form>
       <form method="post" class="stack" th:action="@{/resident/meals/booking-reserve}" data-meal-confirm hidden>
         <input type="hidden" name="token">
-        <dl class="details" data-booking-summary></dl>
-        <div class="action-row">
-          <button type="button" class="quiet" data-edit-booking>返回修改</button>
-          <button type="submit">确认并提交预约</button>
-        </div>
       </form>
     </dialog>
   </th:block>

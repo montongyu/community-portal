@@ -10,243 +10,284 @@
   });
 
   const money = amount => "¥" + Number(amount).toFixed(2);
-  const quantityText = (price, quantity) => money(price) + "／份 · 合计 " + money(price * quantity);
+  const amountText = (price, quantity) => money(price) + "／份 · 合计 " + money(price * quantity);
   const details = menu.querySelector("[data-dish-dialog]");
   const booking = menu.querySelector("[data-meal-dialog]");
-  for (const card of menu.querySelectorAll("[data-dish]")) {
-    const variant = card.querySelector("[data-card-variant]");
-    const quantity = card.querySelector("[data-card-quantity]");
-    const update = () => {
-      if (!variant) return;
-      const valid = quantity.checkValidity() && !!quantity.value;
-      card.querySelector("[data-book-dish]").disabled = !valid;
-      card.querySelector("[data-card-price]").textContent = valid
-        ? quantityText(variant.selectedOptions[0].dataset.price, Number(quantity.value)) : "请输入有效份数";
-      for (const step of card.querySelectorAll("[data-step]")) {
-        step.disabled = step.dataset.step === "-1"
-          ? Number(quantity.value) <= 1 : Number(quantity.value) >= Number(quantity.max);
+
+  function bindCards(grid) {
+    for (const card of grid?.querySelectorAll("[data-dish]") || []) {
+      const variant = card.querySelector("[data-card-variant]");
+      const quantity = card.querySelector("[data-card-quantity]");
+      const button = card.querySelector("[data-book-dish]");
+      const update = () => {
+        const valid = quantity.checkValidity() && !!quantity.value;
+        button.disabled = !valid;
+        card.querySelector("[data-card-price]").textContent = valid
+          ? amountText(variant.selectedOptions[0].dataset.price, Number(quantity.value)) : "请输入有效份数";
+        for (const step of card.querySelectorAll("[data-step]")) {
+          step.disabled = step.dataset.step === "-1"
+            ? Number(quantity.value) <= 1 : Number(quantity.value) >= Number(quantity.max);
+        }
+      };
+      for (const trigger of card.querySelectorAll("[data-dish-details]")) {
+        trigger.addEventListener("click", () => {
+          details.querySelector("[data-dish-dialog-content]").replaceChildren(
+            card.querySelector("[data-dish-content]").content.cloneNode(true));
+          window.portalDialog.open(details, trigger);
+        });
       }
-    };
-    for (const button of card.querySelectorAll("[data-dish-details]")) {
+      if (!variant) continue;
+      card.addEventListener("input", update);
+      card.addEventListener("change", update);
+      for (const step of card.querySelectorAll("[data-step]")) {
+        step.addEventListener("click", () => {
+          if (step.dataset.step === "-1") quantity.stepDown();
+          else quantity.stepUp();
+          update();
+        });
+      }
       button.addEventListener("click", () => {
-        details.querySelector("[data-dish-dialog-content]").replaceChildren(
-          card.querySelector("[data-dish-content]").content.cloneNode(true));
-        window.portalDialog.open(details, button);
+        if (booking && quantity.reportValidity()) openBooking(card, button, variant, quantity);
       });
+      update();
     }
-    card.addEventListener("input", update);
-    card.addEventListener("change", update);
-    for (const step of card.querySelectorAll("[data-step]")) {
-      step.addEventListener("click", () => {
-        if (step.dataset.step === "-1") quantity.stepDown();
-        else quantity.stepUp();
-        update();
-      });
-    }
-    card.querySelector("[data-book-dish]").addEventListener("click", event => {
-      if (booking && variant && quantity.reportValidity()) openBooking(card, event.currentTarget, variant.value, quantity.value);
-    });
-    update();
   }
+  bindCards(menu.querySelector(".meal-menu-grid"));
   if (!booking) return;
 
-  const review = booking.querySelector("[data-meal-review]");
-  const confirm = booking.querySelector("[data-meal-confirm]");
+  const form = booking.querySelector("[data-meal-review]");
+  const reserve = booking.querySelector("[data-meal-confirm]");
+  const fields = form.querySelector("[data-booking-fields]");
   const error = booking.querySelector("[data-booking-error]");
-  const timing = review.querySelector("[data-booking-timing]");
-  const timingNote = review.querySelector("[data-booking-timing-note]");
-  const slots = [...review.querySelector("[data-booking-slots]").content.children];
-  const slot = review.elements.slotId;
-  const variant = review.elements.variantId;
-  const quantity = review.elements.quantity;
-  const reviewButton = review.querySelector("[data-review-submit]");
-  const address = review.elements.deliveryAddress;
-  const price = review.querySelector("[data-booking-price]");
+  const retry = booking.querySelector("[data-booking-refresh]");
+  const times = form.querySelector("[data-booking-times]");
+  const slot = form.elements.slotId;
+  const variant = form.elements.variantId;
+  const quantity = form.elements.quantity;
+  const address = form.elements.deliveryAddress;
+  const mode = form.elements.mode;
+  const button = form.querySelector("[data-review-submit]");
+  const close = booking.querySelector("[data-dialog-close]");
   let dish;
-  let available = false;
+  let loading = false;
   let busy = false;
+  let supply;
   let refresh;
+  let pendingToken;
 
   function showError(message, field) {
     error.textContent = message || "";
     error.hidden = !message;
-    if (message) review.elements.namedItem(field || "")?.focus();
+    if (message && field) form.elements.namedItem(field)?.focus();
   }
 
-  function modeLabels() {
-    const delivery = review.elements.mode.value === "DELIVERY";
-    timing.options[0].textContent = delivery ? "预约送餐时间" : "预约时间取餐";
-    timing.options[1].textContent = delivery ? "立即送达" : "立即取餐";
-    timingNote.textContent = timing.options[1].disabled ? "当前没有正在供餐的时段，无法立即预订。"
-      : timing.value === "IMMEDIATE" ? (delivery ? "提交后将尽快安排配送。" : "提交后由餐厅接单并备餐。") : "";
+  function render() {
+    const delivery = mode.value === "DELIVERY";
+    const selectedSlot = slot.selectedOptions[0];
+    const timing = supply ? supply.timing : selectedSlot?.dataset.timing;
+    const selectedVariant = variant.selectedOptions[0];
+    const unit = selectedVariant?.dataset.price;
+    const valid = supply?.maximum > 0 && !supply.unavailable && !!timing && unit !== undefined
+      && Number(quantity.value) > 0 && quantity.checkValidity();
     address.disabled = !delivery;
     address.required = delivery;
     address.closest("label").hidden = !delivery;
-    review.querySelector("[data-pickup-address]").hidden = delivery;
-    review.elements.bookingKind.value = (delivery ? "DELIVERY_" : "PICKUP_") + timing.value;
-  }
-
-  function updatePrice() {
-    const unit = variant.selectedOptions[0]?.dataset.price;
-    const valid = available && Number(quantity.value) > 0 && quantity.checkValidity() && unit !== undefined;
-    reviewButton.disabled = busy || !valid;
-    price.textContent = valid ? quantityText(unit, Number(quantity.value)) : "";
+    form.elements.bookingKind.value = timing ? (delivery ? "DELIVERY_" : "PICKUP_") + timing : "";
+    const display = {
+      spec: [selectedVariant?.textContent, quantity.value && quantity.value + " 份"].filter(Boolean).join(" · "),
+      mode: timing ? (timing === "IMMEDIATE" ? "立即" : "预约") + (delivery ? "配送" : "取餐")
+        : (delivery ? "配送" : "取餐"),
+      time: supply?.time || selectedSlot?.dataset.time || "请选择可订时段",
+      address: (delivery ? address.value : supply?.pickupAddress || booking.dataset.pickup) || "请填写配送地址",
+      contact: [form.elements.contactName.value, form.elements.contactPhone.value].filter(Boolean).join(" · "),
+      price: unit !== undefined && Number(quantity.value) > 0 ? amountText(unit, Number(quantity.value)) : "",
+      stock: loading ? "正在更新供应信息…" : supply?.unavailable
+        || (supply?.remaining != null ? "本时段余 " + supply.remaining + " 份"
+          : supply ? "每单最多可订 " + supply.maximum + " 份" : "")
+    };
+    for (const [key, value] of Object.entries(display)) {
+      form.querySelector("[data-booking-" + key + "]").textContent = value;
+    }
+    fields.disabled = busy || !!pendingToken;
+    close.disabled = busy || !!pendingToken;
+    button.disabled = busy || (pendingToken ? false : loading || !valid);
+    button.textContent = pendingToken ? "重试提交预约" : "提交预约";
+    form.setAttribute("aria-busy", String(busy || loading));
   }
 
   async function responseData(response, fallback) {
     if (response.ok && !response.redirected && response.headers.get("content-type")?.includes("application/json")) {
       return response.json();
     }
-    if (response.redirected) throw new Error("请重新登录后再操作。");
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     const problem = page.querySelector("[data-workflow-problem]");
-    const failure = new Error(problem?.textContent.trim() || fallback);
+    const message = response.redirected ? "登录已失效，请重新登录后查看助餐订单。" : problem?.textContent.trim();
+    const failure = new Error(message || fallback);
     failure.field = problem?.dataset.workflowField;
-    failure.status = response.status;
+    failure.status = response.redirected ? 401 : response.status;
     throw failure;
   }
 
-  async function updateOptions(wantedVariant) {
+  async function syncMenu(signal) {
+    const params = new URLSearchParams(new FormData(context));
+    params.set("slotId", slot.value);
+    const url = new URL(context.action);
+    url.search = params;
+    const response = await fetch(url, {signal, cache: "no-store"});
+    if (!response.ok || response.redirected) throw new Error("菜单未能同步，请重试。");
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    const grid = page.querySelector(".meal-menu-grid");
+    if (!grid) throw new Error("菜单未能同步，请重试。");
+    if (signal.aborted) return;
+    menu.querySelector(".meal-menu-grid").replaceWith(grid);
+    bindCards(grid);
+    const currentNotice = menu.querySelector("[data-menu-availability]");
+    const nextNotice = page.querySelector("[data-menu-availability]");
+    if (currentNotice && nextNotice) currentNotice.replaceWith(nextNotice);
+    else if (nextNotice) context.insertAdjacentElement("afterend", nextNotice);
+    else currentNotice?.remove();
+    const menuSlot = context.elements.slotId;
+    menuSlot.replaceChildren(...page.querySelector("[data-meal-context] select[name=slotId]").options);
+    menuSlot.value = slot.value;
+    menuSlot.dispatchEvent(new Event("input"));
+    const modalSlot = page.querySelector("[data-meal-review] select[name=slotId]");
+    if (modalSlot?.querySelector('option[value="' + slot.value + '"]')) {
+      const selected = slot.value;
+      slot.replaceChildren(...modalSlot.options);
+      slot.value = selected;
+    }
+    history.replaceState(history.state, "", url);
+  }
+
+  async function updateOptions(wantedVariant, {sync = false, notice = ""} = {}) {
     refresh?.abort();
     const controller = new AbortController();
     refresh = controller;
-    available = false;
-    variant.replaceChildren();
-    showError();
-    updatePrice();
-    if (!slot.value) {
-      showError("当前没有符合条件的供餐时间。");
-      return;
-    }
+    supply = undefined;
+    loading = true;
+    retry.hidden = true;
+    showError(notice);
+    render();
     const url = new URL(booking.dataset.optionsUrl, location.href);
     url.searchParams.set("slotId", slot.value);
-    url.searchParams.set("dishId", dish.dataset.dish);
+    url.searchParams.set("dishId", dish);
     try {
       const response = await fetch(url, {signal: controller.signal, cache: "no-store"});
       const data = await responseData(response, "无法获取该时段的供应信息，请重试。");
       if (controller.signal.aborted) return;
-      for (const entry of data.options) {
-        const option = new Option(entry.label + " · " + money(entry.price), entry.id);
+      if (sync) await syncMenu(controller.signal);
+      if (controller.signal.aborted) return;
+      supply = data;
+      slot.selectedOptions[0].dataset.time = data.time;
+      slot.selectedOptions[0].dataset.timing = data.timing || "";
+      slot.selectedOptions[0].textContent = data.time + " · "
+        + (data.timing === "IMMEDIATE" ? "供餐中" : data.timing === "SCHEDULED" ? "可预约" : "不可预约");
+      const choices = data.options.filter(entry => entry.available);
+      const options = choices.map(entry => {
+        const option = new Option(entry.label, entry.id);
         option.dataset.price = entry.price;
-        option.disabled = !entry.available;
-        variant.add(option);
-      }
-      const choices = [...variant.options].filter(option => !option.disabled);
-      variant.value = (choices.find(option => option.value === wantedVariant) || choices[0])?.value || "";
+        return option;
+      });
+      const preserved = options.some(option => option.value === wantedVariant);
+      if (!preserved && options.length > 1) options.unshift(new Option("请选择规格", ""));
+      const previousPrice = variant.selectedOptions[0]?.dataset.price;
+      variant.replaceChildren(...options);
+      variant.value = preserved ? wantedVariant : options[0]?.value || "";
+      variant.closest("label").hidden = options.length <= 1;
       quantity.max = Math.max(1, data.maximum);
-      available = !data.unavailable && data.maximum > 0 && choices.length > 0;
-      if (!available) showError(data.unavailable || "所选时段没有可订规格。");
-      else if (Number(quantity.value) > data.maximum) {
-        showError("所选时段最多可订 " + data.maximum + " 份，请调整购买份数。");
-      }
-      updatePrice();
+      const changedPrice = preserved && previousPrice !== undefined
+        && Number(previousPrice) !== Number(variant.selectedOptions[0]?.dataset.price);
+      showError(data.unavailable || (!choices.length && "所选时段没有可订规格。")
+        || (Number(quantity.value) > data.maximum && "所选时段最多可订 " + data.maximum + " 份，请调整购买份数。")
+        || notice || (changedPrice && "该时段价格已更新，请核对摘要。"));
     } catch (failure) {
-      if (!controller.signal.aborted) showError(failure.message || "暂时无法读取供应信息。");
-    }
-  }
-
-  function selectTiming(wantedSlot, wantedVariant) {
-    modeLabels();
-    const offered = slots.filter(option => option.dataset.timing === timing.value);
-    slot.replaceChildren(...offered.map(option => option.cloneNode(true)));
-    if (offered.some(option => option.value === wantedSlot)) slot.value = wantedSlot;
-    updateOptions(wantedVariant);
-  }
-
-  function openBooking(card, button, initialVariant, initialQuantity) {
-    dish = card;
-    review.reset();
-    review.hidden = false;
-    confirm.hidden = true;
-    quantity.value = initialQuantity;
-    booking.querySelector("[data-booking-dish]").textContent = card.dataset.dishName;
-    const currentSlot = context.elements.slotId?.value;
-    timing.value = slots.find(option => option.value === currentSlot)?.dataset.timing
-      || (timing.options[0].disabled ? "IMMEDIATE" : "SCHEDULED");
-    selectTiming(currentSlot, initialVariant);
-    window.portalDialog.open(booking, button);
-  }
-
-  review.elements.mode.addEventListener("change", modeLabels);
-  timing.addEventListener("change", () => selectTiming(slot.value, variant.value));
-  slot.addEventListener("change", () => updateOptions(variant.value));
-  review.addEventListener("input", updatePrice);
-  review.addEventListener("change", updatePrice);
-  booking.addEventListener("close", () => refresh?.abort());
-  confirm.querySelector("[data-edit-booking]").addEventListener("click", () => {
-    confirm.hidden = true;
-    review.hidden = false;
-    showError();
-    reviewButton.focus();
-  });
-
-  function setBusy(form, value) {
-    busy = value;
-    form.setAttribute("aria-busy", String(value));
-    booking.querySelector("[data-dialog-close]").disabled = value;
-    confirm.querySelector("[data-edit-booking]").disabled = value;
-    const button = form.querySelector('button[type="submit"]');
-    button.disabled = value;
-    if (form === review) updatePrice();
-  }
-
-  async function send(form) {
-    const body = new URLSearchParams(new FormData(form));
-    return responseData(await fetch(form.action, {method: "POST", body}),
-      "暂时无法确认操作结果，请查看当前订单，或在此重试。");
-  }
-
-  review.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (busy || !available) return;
-    showError();
-    setBusy(review, true);
-    try {
-      const quote = await send(review);
-      const summary = confirm.querySelector("[data-booking-summary]");
-      const line = quote.line;
-      const rows = [
-        ["餐厅", booking.dataset.restaurant], ["菜品", line.dishName],
-        ["规格", line.portion + " · " + line.texture], ["购买份数", line.quantity],
-        ["金额", quantityText(line.unitPrice, line.quantity)], ["就餐人", quote.diner],
-        ["方式", review.elements.mode.selectedOptions[0].textContent + " · " + timing.selectedOptions[0].textContent],
-        ["供餐时间", quote.time], ["地址", quote.address], ["联系人", quote.contact + " · " + quote.phone],
-        ["饮食偏好", quote.preferences], ["忌口", quote.restrictions]
-      ];
-      summary.replaceChildren();
-      for (const [label, value] of rows) {
-        if (!value) continue;
-        const term = document.createElement("dt");
-        const description = document.createElement("dd");
-        term.textContent = label;
-        description.textContent = value;
-        summary.append(term, description);
+      if (!controller.signal.aborted) {
+        retry.hidden = false;
+        showError(failure.message || "暂时无法读取供应信息。");
       }
-      confirm.elements.token.value = quote.token;
-      review.hidden = true;
-      confirm.hidden = false;
-      booking.scrollTop = 0;
-      confirm.querySelector('[type="submit"]').focus();
-    } catch (failure) {
-      showError(failure.message, failure.field);
     } finally {
-      setBusy(review, false);
+      if (!controller.signal.aborted) {
+        loading = false;
+        render();
+      }
     }
+  }
+
+  function openBooking(card, trigger, initialVariant, initialQuantity) {
+    dish = card.dataset.dish;
+    pendingToken = undefined;
+    form.reset();
+    times.open = false;
+    slot.value = context.elements.slotId.value;
+    variant.replaceChildren(...Array.from(initialVariant.options, entry => entry.cloneNode(true)));
+    variant.value = initialVariant.value;
+    variant.closest("label").hidden = variant.length <= 1;
+    quantity.value = initialQuantity.value;
+    quantity.max = initialQuantity.max;
+    form.querySelector("[data-booking-dish]").textContent = card.dataset.dishName;
+    updateOptions(variant.value);
+    window.portalDialog.open(booking, trigger);
+  }
+
+  slot.addEventListener("change", () => updateOptions(variant.value, {sync: true}));
+  retry.addEventListener("click", () => updateOptions(variant.value, {sync: true}));
+  form.addEventListener("input", render);
+  form.addEventListener("change", render);
+  booking.addEventListener("close", () => {
+    refresh?.abort();
+    if (!menu.contains(document.activeElement)) context.elements.slotId?.focus();
+  });
+  booking.addEventListener("cancel", event => {
+    if (busy || pendingToken) event.preventDefault();
   });
 
-  confirm.addEventListener("submit", async event => {
+  async function send(target, body) {
+    return responseData(await fetch(target.action, {method: "POST", body}),
+      "暂时无法确认操作结果，请重试。");
+  }
+
+  form.addEventListener("submit", async event => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || (!pendingToken && (loading || !supply))) return;
+    const request = new URLSearchParams(new FormData(form));
+    const consent = {
+      variant: variant.value, quantity: Number(quantity.value),
+      price: Number(variant.selectedOptions[0]?.dataset.price), time: supply?.time,
+      address: mode.value === "DELIVERY" ? address.value.trim() : supply?.pickupAddress
+    };
     showError();
-    setBusy(confirm, true);
+    busy = true;
+    render();
     try {
-      const result = await send(confirm);
+      if (!pendingToken) {
+        const quote = await send(form, request);
+        if (quote.time !== consent.time || quote.address !== consent.address || String(quote.line.variantId) !== consent.variant
+          || Number(quote.line.unitPrice) !== consent.price || quote.line.quantity !== consent.quantity) {
+          await updateOptions(consent.variant, {sync: true, notice: "预约条件已变化。请核对更新后的摘要，再提交预约。"});
+          return;
+        }
+        pendingToken = quote.token;
+      }
+      const body = new URLSearchParams(new FormData(reserve));
+      body.set("token", pendingToken);
+      const result = await send(reserve, body);
       window.portalFeedback.remember(location.href, "预约 #" + result.id + " 已提交。", false, result.orderPath);
+      pendingToken = undefined;
       booking.close();
       location.reload();
     } catch (failure) {
-      setBusy(confirm, false);
-      showError(failure.message);
+      if (failure.status >= 400 && failure.status < 500) {
+        pendingToken = undefined;
+        if (failure.status === 409 || failure.status === 400) {
+          await updateOptions(consent.variant, {sync: true, notice: failure.message});
+        } else showError(failure.message, failure.field);
+      } else {
+        showError(pendingToken
+          ? "暂未收到提交结果。请用同一笔预约重试，避免重复下单。" : failure.message);
+      }
+    } finally {
+      busy = false;
+      render();
     }
   });
 })();

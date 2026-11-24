@@ -113,8 +113,9 @@
         <p class="secondary" th:text="|${grant.grantor} 授权|"></p>
         <p class="secondary" th:if="${grant.revokedAt != null}" th:text="|${grant.revoker} 撤销 · ${#temporals.format(grant.revokedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
         <form method="post" th:if="${owner && grant.revokedAt == null}"
-              th:action="@{/resident/households/{id}/grants/{grantId}/revoke(id=${home.id},grantId=${grant.id})}">
-          <button class="quiet" type="submit">撤销这项授权</button>
+              th:action="@{/resident/households/{id}/grants/{grantId}/revoke(id=${home.id},grantId=${grant.id})}"
+              data-confirm-impact="撤销后，对方将失去这项家庭业务权限。请确认要撤销该授权。">
+          <button class="danger" type="submit">撤销这项授权</button>
         </form>
       </li>
     </ul>

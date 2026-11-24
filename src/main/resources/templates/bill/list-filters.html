@@ -1,0 +1,26 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <label th:fragment="status">状态
+    <select name="status">
+      <option value="">全部状态</option>
+      <option th:each="status : ${statuses}" th:value="${status}" th:selected="${status == filter.status}"
+              th:text="${status.label}"></option>
+    </select>
+  </label>
+  <th:block th:fragment="advanced">
+    <label>费用类型
+      <select name="kind">
+        <option value="">全部类型</option>
+        <option th:each="kind : ${kinds}" th:value="${kind}" th:selected="${kind == filter.kind}"
+                th:text="${kind.label}"></option>
+      </select>
+    </label>
+    <label>户号
+      <select name="accountId">
+        <option value="">全部可查看户号</option>
+        <option th:each="account : ${accounts}" th:value="${account.id}" th:selected="${account.id == filter.accountId}"
+                th:text="|${account.kind.label} · ${account.accountNumber}|"></option>
+      </select>
+    </label>
+    <label>账期所在月份<input type="month" name="month" th:value="${filter.month}"></label>
+  </th:block>
+</th:block>

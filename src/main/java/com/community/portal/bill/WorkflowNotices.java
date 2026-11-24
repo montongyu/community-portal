@@ -1,6 +1,7 @@
 package com.community.portal.bill;
 
 import com.community.portal.identity.Actor;
+import com.community.portal.web.ListContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.regex.Pattern;
 import org.springframework.http.HttpStatus;
@@ -22,7 +23,7 @@ public class WorkflowNotices {
     this.inbox = inbox;
   }
 
-  public record Source(long id, String key) {
+  public record Source(long id, String key, String listBack) {
     public boolean matches(String prefix) {
       return key != null && key.startsWith(prefix);
     }
@@ -45,7 +46,10 @@ public class WorkflowNotices {
       if (target == null
           || !path.equals(UriComponentsBuilder.fromUriString(target).build().getPath()))
         return null;
-      return new Source(id, message.progressKey());
+      return new Source(
+          id,
+          message.progressKey(),
+          ListContext.messageListBack(request.getParameter("noticeReturnTo")));
     } catch (ResponseStatusException missing) {
       if (missing.getStatusCode() != HttpStatus.NOT_FOUND) throw missing;
       return null;

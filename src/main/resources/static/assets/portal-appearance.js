@@ -128,7 +128,8 @@
     if (avatarForm) {
       const updateAvatarPreview = () => {
         const choice = avatarForm.querySelector("input:checked").nextElementSibling;
-        document.querySelector(".profile-avatar").replaceChildren(choice.querySelector(".account-avatar").cloneNode(true));
+        document.querySelector(".profile-avatar .account-avatar")
+          .replaceWith(choice.querySelector(".account-avatar").cloneNode(true));
       };
       avatarForm.addEventListener("change", updateAvatarPreview);
       avatarForm.querySelector("[data-reset-avatar]").addEventListener("click", () => {

@@ -1,0 +1,14 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <label th:fragment="stage">待办分组<select name="stage"><option value="">全部分组</option>
+    <option th:each="entry : ${stages}" th:value="${entry}" th:selected="${entry == orderFilter.stage}" th:text="${entry.label}"></option>
+  </select></label>
+  <th:block th:fragment="advanced">
+    <label>供餐日期（精确）<input type="date" name="date" th:value="${orderFilter.date}"></label>
+    <label>餐厅<select name="restaurantId"><option value="">全部餐厅</option>
+      <option th:each="entry : ${restaurants}" th:value="${entry.id}" th:selected="${entry.id == orderFilter.restaurantId}" th:text="${entry.name}"></option>
+    </select></label>
+    <label>就餐方式<select name="mode"><option value="">全部方式</option>
+      <option th:each="entry : ${modes}" th:value="${entry}" th:selected="${entry == orderFilter.mode}" th:text="${entry.label}"></option>
+    </select></label>
+  </th:block>
+</th:block>
