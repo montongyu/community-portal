@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages }
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals }
 
 @Composable
 internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
@@ -121,6 +121,12 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
         }
     }
 
+    if (screen == Screen.Meals) {
+        MealScreen(api, onBack = { navigate(Screen.Workspace) },
+            onExpired = { unbind("会话已失效，请重新登录。") })
+        return
+    }
+
     if (screen == Screen.Repairs || screen == Screen.RepairMessages) {
         RepairScreen(
             api = api,
@@ -168,6 +174,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                         Screen.Workspace -> if (current != null) Workspace(current, bitmap, busy,
                             openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
                             openRepairs = { navigate(Screen.Repairs) },
+                            openMeals = { navigate(Screen.Meals) },
                             openMessages = { navigate(Screen.RepairMessages) },
                             signOut = { call {
                                 api.send("/logout", "POST")
@@ -185,7 +192,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             upload = { upload.launch("image/*") },
                             password = { navigate(Screen.Password) },
                             back = { navigate(Screen.Workspace) })
-                        Screen.Repairs, Screen.RepairMessages -> Unit
+                        Screen.Repairs, Screen.RepairMessages, Screen.Meals -> Unit
                         Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                             call {
                                 api.send("/profile/password", "POST", fields)
@@ -233,10 +240,10 @@ private fun LoginForm(busy: Boolean, onLogin: (String, String) -> Unit,
 private fun obj(vararg fields: Pair<String, Any?>) =
     JSONObject().apply { fields.forEach { (name, value) -> put(name, value ?: JSONObject.NULL) } }
 
-private fun JSONArray.entries(): List<JSONObject> = List(length()) { getJSONObject(it) }
+internal fun JSONArray.entries(): List<JSONObject> = List(length()) { getJSONObject(it) }
 
 @Composable
-private fun ChoiceMenu(label: String, selected: String, choices: List<Pair<String, String>>,
+internal fun ChoiceMenu(label: String, selected: String, choices: List<Pair<String, String>>,
     enabled: Boolean, change: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -313,8 +320,9 @@ private fun Avatar(profile: JSONObject, bitmap: Bitmap?) {
 private data class Group(val title: String, val stage: Int, val items: List<String>)
 private fun entries(role: String): List<Group> = when (role) {
     "RESIDENT" -> listOf(
-        Group("报修", 3, listOf("报修与便民", "站内消息")),
-        Group("社区服务", 4, listOf("社区助餐", "宠物照护", "水电账单", "家庭日历", "周期计划", "家庭档案与授权", "异常中心")),
+        Group("报修与消息", 3, listOf("报修与便民", "站内消息")),
+        Group("助餐", 4, listOf("社区助餐")),
+        Group("社区服务", 4, listOf("宠物照护", "水电账单", "家庭日历", "周期计划", "家庭档案与授权", "异常中心")),
         Group("社区交流", 5, listOf("邻里广场")))
     "ADMIN" -> listOf(
         Group("社区业务", 6, listOf("水电管理", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")),
@@ -329,7 +337,7 @@ private fun entries(role: String): List<Group> = when (role) {
 
 @Composable
 private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
-    openProfile: () -> Unit, openRepairs: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
+    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
     Heading(profile.getString("workspaceTitle"))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Avatar(profile, bitmap)
@@ -347,9 +355,15 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(group.title, style = MaterialTheme.typography.titleMedium)
                 group.items.forEach { item ->
-                    if (profile.getString("role") == "RESIDENT" && group.stage == 3) {
+                    val navigate = if (profile.getString("role") == "RESIDENT") when (item) {
+                        "报修与便民" -> openRepairs
+                        "站内消息" -> openMessages
+                        "社区助餐" -> openMeals
+                        else -> null
+                    } else null
+                    if (navigate != null) {
                         OutlinedButton(
-                            onClick = if (item == "报修与便民") openRepairs else openMessages,
+                            onClick = navigate,
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text(item) }
@@ -365,7 +379,7 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
     }
 }
 
-private fun JSONObject.field(name: String): String = if (isNull(name)) "" else optString(name)
+internal fun JSONObject.field(name: String): String = if (isNull(name)) "" else optString(name)
 
 @Composable
 private fun ProfileForm(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, save: (JSONObject) -> Unit,

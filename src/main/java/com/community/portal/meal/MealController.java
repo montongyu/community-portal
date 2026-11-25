@@ -646,7 +646,7 @@ public class MealController {
         + (slot == null ? "" : "?slotId=" + slot);
   }
 
-  private Reviews reviews(HttpSession session) {
+  static Reviews reviews(HttpSession session) {
     synchronized (session) {
       String key = Reviews.class.getName();
       if (session.getAttribute(key) instanceof Reviews current) {
@@ -658,7 +658,7 @@ public class MealController {
     }
   }
 
-  private static class Reviews {
+  static class Reviews {
     private final LinkedHashMap<UUID, MealCheckout.Review> values = new LinkedHashMap<>();
 
     synchronized void put(MealCheckout.Review review) {

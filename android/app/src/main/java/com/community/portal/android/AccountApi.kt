@@ -114,6 +114,10 @@ internal class AccountApi(private val context: Context, private val endpoint: St
 
     suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) { json(request(path)) }
 
+    suspend fun mealPhoto(restaurant: Long, dish: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/meals/restaurants/$restaurant/dishes/$dish/photo"))
+    }
+
     suspend fun repairPhoto(id: Long, photoId: Long): Bitmap? = withContext(Dispatchers.IO) {
         repairPreview(request("/repairs/$id/photos/$photoId"))
     }
@@ -154,7 +158,7 @@ internal class AccountApi(private val context: Context, private val endpoint: St
             connection.readTimeout = 7000
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
-            connection.setRequestProperty("Accept", if (method == "GET" && (path == "/profile/avatar" || "/photos/" in path)) "image/*" else "application/json")
+            connection.setRequestProperty("Accept", if (method == "GET" && (path.endsWith("/photo") || path == "/profile/avatar" || "/photos/" in path)) "image/*, application/json" else "application/json")
             cookie?.let { connection.setRequestProperty("Cookie", "JSESSIONID=$it") }
             csrf?.let { connection.setRequestProperty(it.getString("header"), it.getString("token")) }
             if (body != null) {

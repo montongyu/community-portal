@@ -1,6 +1,7 @@
 package com.community.portal.web;
 
 import com.community.portal.bill.MobileRepairInboxController;
+import com.community.portal.meal.MobileMealController;
 import com.community.portal.repair.MobileRepairController;
 import java.util.Map;
 import org.springframework.core.Ordered;
@@ -20,6 +21,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice(
     assignableTypes = {
       MobileAccountController.class,
+      MobileMealController.class,
       MobileRepairController.class,
       MobileRepairInboxController.class
     })

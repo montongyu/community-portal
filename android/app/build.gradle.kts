@@ -11,7 +11,7 @@ val local = Properties().apply {
 }
 val debugUrl = providers.gradleProperty("portal.debugBaseUrl").orNull
     ?: local.getProperty("portal.debugBaseUrl")
-    ?: "http://10.0.2.2:18090"
+    ?: "http://10.0.2.2:18101"
 val releaseUrl = providers.gradleProperty("portal.releaseBaseUrl").orNull
     ?: local.getProperty("portal.releaseBaseUrl").orEmpty()
 require(releaseUrl.isEmpty() || URI(releaseUrl).let {
