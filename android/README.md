@@ -37,3 +37,5 @@ adb shell am start -S -n com.community.portal.android/.MainActivity
 第二步的 APK 构建、账号接口和验收结果见 [安卓第二步](PHASE-2.md)。
 
 第三步的居民公共报修、消息接口和跨端验收见 [安卓第三步](PHASE-3.md)。
+
+当前网页集成分支、18101 测试实例、APK 及居民助餐验收见 [安卓第四步 · 居民助餐](PHASE-4-MEALS.md)。前三步记录继续对应原安卓基线。
