@@ -41,3 +41,5 @@ adb shell am start -S -n com.community.portal.android/.MainActivity
 当前网页集成分支、18101 测试实例、APK 及居民助餐验收见 [安卓第四步 · 居民助餐](PHASE-4-MEALS.md)。前三步记录继续对应原安卓基线。
 
 本轮居民宠物照护的接口、V42 和跨端验收见 [安卓第四步 · 居民宠物照护](PHASE-4-PETS.md)。
+
+居民送桶装水与住户疏通的接口、复做步骤和实测见 [安卓第四步 · 居民便民预约](PHASE-4-CONVENIENCE.md)。
