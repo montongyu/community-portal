@@ -109,11 +109,34 @@ internal class AccountApi(private val context: Context, private val endpoint: St
             }
             result.toByteArray()
         } ?: throw ApiError(400, "VALIDATION", "无法读取选中的图片。")
+        multipart("/profile/avatar", emptyMap(), "image", "avatar", bytes)
+    }
+
+    suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) { json(request(path)) }
+
+    suspend fun repairPhoto(id: Long, photoId: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/repairs/$id/photos/$photoId"))
+    }
+
+    suspend fun submitRepair(token: String, location: String, description: String, photo: ByteArray): JSONObject =
+        withContext(Dispatchers.IO) {
+            multipart("/repairs", mapOf("submissionId" to token, "location" to location, "description" to description),
+                "photo", "repair-photo", photo)
+        }
+
+    private fun multipart(path: String, fields: Map<String, String>, part: String, filename: String,
+        bytes: ByteArray): JSONObject {
         val boundary = UUID.randomUUID().toString()
-        val start = "--$boundary\r\nContent-Disposition: form-data; name=\"image\"; filename=\"avatar\"\r\n" +
-            "Content-Type: application/octet-stream\r\n\r\n"
+        val start = buildString {
+            fields.forEach { (name, value) ->
+                append("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n")
+                append("Content-Type: text/plain; charset=UTF-8\r\n\r\n$value\r\n")
+            }
+            append("--$boundary\r\nContent-Disposition: form-data; name=\"$part\"; filename=\"$filename\"\r\n")
+            append("Content-Type: application/octet-stream\r\n\r\n")
+        }
         val end = "\r\n--$boundary--\r\n"
-        json(request("/profile/avatar", "POST", start.toByteArray() + bytes + end.toByteArray(),
+        return json(request(path, "POST", start.toByteArray() + bytes + end.toByteArray(),
             "multipart/form-data; boundary=$boundary"))
     }
 
@@ -131,7 +154,7 @@ internal class AccountApi(private val context: Context, private val endpoint: St
             connection.readTimeout = 7000
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
-            connection.setRequestProperty("Accept", if (method == "GET" && path == "/profile/avatar") "image/*" else "application/json")
+            connection.setRequestProperty("Accept", if (method == "GET" && (path == "/profile/avatar" || "/photos/" in path)) "image/*" else "application/json")
             cookie?.let { connection.setRequestProperty("Cookie", "JSESSIONID=$it") }
             csrf?.let { connection.setRequestProperty(it.getString("header"), it.getString("token")) }
             if (body != null) {

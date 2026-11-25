@@ -16,12 +16,10 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 import org.springframework.security.web.csrf.CsrfToken;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,8 +29,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -189,36 +185,5 @@ class MobileAccountController {
     return identities
         .active(authentication)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "会话已失效，请重新登录。"));
-  }
-
-  @ExceptionHandler(ResponseStatusException.class)
-  ResponseEntity<Map<String, String>> invalid(ResponseStatusException error) {
-    return ResponseEntity.status(error.getStatusCode())
-        .body(
-            Map.of(
-                "code", error.getStatusCode().value() == 401 ? "SESSION_EXPIRED" : "VALIDATION",
-                "message", error.getReason() == null ? "操作失败。" : error.getReason()));
-  }
-
-  @ExceptionHandler(AccessDeniedException.class)
-  @ResponseStatus(HttpStatus.FORBIDDEN)
-  Map<String, String> denied(AccessDeniedException error) {
-    return Map.of("code", "FORBIDDEN", "message", error.getMessage());
-  }
-
-  @ExceptionHandler({
-    HttpMessageNotReadableException.class,
-    MethodArgumentTypeMismatchException.class,
-    org.springframework.web.multipart.support.MissingServletRequestPartException.class
-  })
-  @ResponseStatus(HttpStatus.BAD_REQUEST)
-  Map<String, String> malformed() {
-    return Map.of("code", "VALIDATION", "message", "请核对填写的内容。");
-  }
-
-  @ExceptionHandler(MaxUploadSizeExceededException.class)
-  @ResponseStatus(HttpStatus.BAD_REQUEST)
-  Map<String, String> oversized() {
-    return Map.of("code", "VALIDATION", "message", "照片大小须在 5 MB 以内。");
   }
 }

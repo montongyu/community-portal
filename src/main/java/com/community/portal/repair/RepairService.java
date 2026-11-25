@@ -744,6 +744,10 @@ public class RepairService implements CalendarSource {
     visibleOrder(id, actor, false);
   }
 
+  public void requirePublicProgress(long id, Actor actor) {
+    publicTracking.detail(id, actor);
+  }
+
   public List<Facility> selectableFacilities(RepairCategory category, Actor actor) {
     actor.requireRole(Role.RESIDENT);
     return facilities(category, actor, " ORDER BY code,id").query(Facility.class).list();

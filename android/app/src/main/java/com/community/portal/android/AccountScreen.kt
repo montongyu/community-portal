@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password }
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages }
 
 @Composable
 internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
@@ -121,6 +121,16 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
         }
     }
 
+    if (screen == Screen.Repairs || screen == Screen.RepairMessages) {
+        RepairScreen(
+            api = api,
+            startMessages = screen == Screen.RepairMessages,
+            onBack = { navigate(Screen.Workspace) },
+            onExpired = { unbind("会话已失效，请重新登录。") },
+        )
+        return
+    }
+
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
             Text("社区一站式服务平台", Modifier.padding(vertical = 14.dp),
@@ -157,6 +167,8 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             } })
                         Screen.Workspace -> if (current != null) Workspace(current, bitmap, busy,
                             openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
+                            openRepairs = { navigate(Screen.Repairs) },
+                            openMessages = { navigate(Screen.RepairMessages) },
                             signOut = { call {
                                 api.send("/logout", "POST")
                                 unbind("已退出登录。")
@@ -173,6 +185,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             upload = { upload.launch("image/*") },
                             password = { navigate(Screen.Password) },
                             back = { navigate(Screen.Workspace) })
+                        Screen.Repairs, Screen.RepairMessages -> Unit
                         Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                             call {
                                 api.send("/profile/password", "POST", fields)
@@ -300,8 +313,8 @@ private fun Avatar(profile: JSONObject, bitmap: Bitmap?) {
 private data class Group(val title: String, val stage: Int, val items: List<String>)
 private fun entries(role: String): List<Group> = when (role) {
     "RESIDENT" -> listOf(
-        Group("报修", 3, listOf("报修与便民")),
-        Group("社区服务", 4, listOf("社区助餐", "宠物照护", "水电账单", "家庭日历", "周期计划", "家庭档案与授权", "站内消息", "异常中心")),
+        Group("报修", 3, listOf("报修与便民", "站内消息")),
+        Group("社区服务", 4, listOf("社区助餐", "宠物照护", "水电账单", "家庭日历", "周期计划", "家庭档案与授权", "异常中心")),
         Group("社区交流", 5, listOf("邻里广场")))
     "ADMIN" -> listOf(
         Group("社区业务", 6, listOf("水电管理", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")),
@@ -316,7 +329,7 @@ private fun entries(role: String): List<Group> = when (role) {
 
 @Composable
 private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
-    openProfile: () -> Unit, signOut: () -> Unit) {
+    openProfile: () -> Unit, openRepairs: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
     Heading(profile.getString("workspaceTitle"))
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Avatar(profile, bitmap)
@@ -334,9 +347,17 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(group.title, style = MaterialTheme.typography.titleMedium)
                 group.items.forEach { item ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(item, Modifier.weight(1f))
-                        Text("第 ${group.stage} 步", style = MaterialTheme.typography.bodySmall)
+                    if (profile.getString("role") == "RESIDENT" && group.stage == 3) {
+                        OutlinedButton(
+                            onClick = if (item == "报修与便民") openRepairs else openMessages,
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(item) }
+                    } else {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(item, Modifier.weight(1f))
+                            Text("第 ${group.stage} 步", style = MaterialTheme.typography.bodySmall)
+                        }
                     }
                 }
             }

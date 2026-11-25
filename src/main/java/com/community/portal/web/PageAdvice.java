@@ -2,7 +2,10 @@ package com.community.portal.web;
 
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.IdentityService;
+import com.community.portal.identity.SecurityConfig;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.BindException;
@@ -50,9 +53,17 @@ public class PageAdvice {
   }
 
   @ExceptionHandler(MaxUploadSizeExceededException.class)
-  ModelAndView oversized() {
-    return new ModelAndView("problem", HttpStatus.BAD_REQUEST)
-        .addObject("message", "照片大小须在 5 MB 以内。");
+  ModelAndView oversized(HttpServletRequest request, HttpServletResponse response)
+      throws IOException {
+    String message = "照片大小须在 5 MB 以内。";
+    // Multipart parsing can fail before Spring resolves the target controller.
+    if (request.getServletPath().startsWith(SecurityConfig.MOBILE + "/")) {
+      response.setStatus(HttpStatus.BAD_REQUEST.value());
+      response.setContentType("application/json;charset=UTF-8");
+      response.getWriter().write("{\"code\":\"VALIDATION\",\"message\":\"" + message + "\"}");
+      return null;
+    }
+    return new ModelAndView("problem", HttpStatus.BAD_REQUEST).addObject("message", message);
   }
 
   @ExceptionHandler(BindException.class)

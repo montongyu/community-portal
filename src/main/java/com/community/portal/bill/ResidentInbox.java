@@ -232,12 +232,28 @@ public class ResidentInbox {
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   BusinessList.Page<Message> list(Filter filter, BusinessList.Request browse, Actor actor) {
+    return list(filter, browse, actor, false);
+  }
+
+  @org.springframework.transaction.annotation.Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  BusinessList.Page<Message> list(
+      Filter filter, BusinessList.Request browse, Actor actor, boolean repairOnly) {
     String condition =
         switch (filter) {
           case ALL -> null;
           case UNREAD -> "invalidated_at IS NULL AND read_at IS NULL";
           case READ -> "read_at IS NOT NULL";
         };
+    if (repairOnly) {
+      String repairSource =
+          """
+        (event_url ~ '^/resident/repairs/[0-9]+(/public)?$'
+         OR repair_order_id IS NOT NULL OR service_kind = 'REPAIR_QUOTE')
+        """;
+      condition = condition == null ? repairSource : condition + " AND " + repairSource;
+    }
     return BusinessList.read(
         sql -> scoped(sql, actor).param("browseZone", zone.getId()),
         SELECT_MESSAGE,
