@@ -114,6 +114,10 @@ internal class AccountApi(private val context: Context, private val endpoint: St
 
     suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) { json(request(path)) }
 
+    suspend fun petPhoto(id: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/pets/$id/photo"))
+    }
+
     suspend fun mealPhoto(restaurant: Long, dish: Long): Bitmap? = withContext(Dispatchers.IO) {
         repairPreview(request("/meals/restaurants/$restaurant/dishes/$dish/photo"))
     }
