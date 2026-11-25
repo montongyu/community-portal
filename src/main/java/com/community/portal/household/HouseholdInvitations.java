@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
-class HouseholdInvitations {
+public class HouseholdInvitations {
   private final JdbcClient jdbc;
   private final HouseholdService households;
 
@@ -47,6 +47,10 @@ class HouseholdInvitations {
         .param("community", actor.communityId())
         .query(Incoming.class)
         .list();
+  }
+
+  public long pendingCount(Actor actor) {
+    return incoming(actor).size();
   }
 
   List<Outgoing> outgoing(HouseholdService.Household home, Actor actor) {

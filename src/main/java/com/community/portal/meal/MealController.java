@@ -40,6 +40,7 @@ public class MealController {
   private final IncidentCases incidents;
   private final MealWorkQueue queue;
   private final AccountProfiles profiles;
+  private final com.community.portal.web.ImageThumbnails thumbnails;
 
   public MealController(
       MealAccess access,
@@ -49,7 +50,8 @@ public class MealController {
       MealSubstitutions substitutions,
       IncidentCases incidents,
       MealWorkQueue queue,
-      AccountProfiles profiles) {
+      AccountProfiles profiles,
+      com.community.portal.web.ImageThumbnails thumbnails) {
     this.access = access;
     this.catalog = catalog;
     this.checkout = checkout;
@@ -58,6 +60,7 @@ public class MealController {
     this.incidents = incidents;
     this.queue = queue;
     this.profiles = profiles;
+    this.thumbnails = thumbnails;
   }
 
   @GetMapping("/staff/restaurant/meals")
@@ -132,7 +135,8 @@ public class MealController {
       String unavailable,
       String time,
       String timing,
-      String pickupAddress) {}
+      String pickupAddress,
+      boolean similarBooking) {}
 
   private static String bookingTime(MealCatalog.Slot slot) {
     return slot.serviceDate() + " " + slot.startTime() + "–" + slot.endTime();
@@ -144,10 +148,17 @@ public class MealController {
       @PathVariable long id,
       @RequestParam long slotId,
       @RequestParam long dishId,
+      @RequestParam(required = false) Long dinerId,
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESIDENT);
     var restaurant = access.available(id, actor);
     var slot = catalog.slot(id, slotId, false, false);
+    if (dinerId != null)
+      access.requireDiner(
+          dinerId,
+          com.community.portal.household.FamilyPermission.Action.CREATE_SERVICE,
+          actor,
+          false);
     var card =
         catalog.cards(id, slot, false).stream()
             .filter(entry -> entry.dish().id() == dishId)
@@ -176,7 +187,8 @@ public class MealController {
         unavailable,
         bookingTime(slot),
         timing,
-        restaurant.address());
+        restaurant.address(),
+        dinerId != null && orders.hasSimilar(id, slotId, dinerId, actor));
   }
 
   record BookingQuote(
@@ -282,6 +294,7 @@ public class MealController {
       @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
       @ModelAttribute BusinessList.Request browse,
       @RequestParam(defaultValue = "false") boolean confirmOnly,
+      @RequestParam(defaultValue = "false") boolean substitutionOnly,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     if (actor.role() == Role.RESTAURANT) {
@@ -294,7 +307,8 @@ public class MealController {
       model.addAttribute("profilePhone", profiles.profile(actor).phone());
       return "meal/work-queue";
     }
-    var page = orders.list(browse, actor, confirmOnly);
+    var page = orders.list(browse, actor, confirmOnly, substitutionOnly);
+    model.addAttribute("substitutionOnly", substitutionOnly);
     model.addAttribute("confirmOnly", confirmOnly);
     model.addAttribute("businessPage", page);
     model.addAttribute("orders", page.entries());
@@ -317,6 +331,9 @@ public class MealController {
       var courier = orders.courier(id, actor);
       model.addAttribute("order", courier);
       model.addAttribute("progress", courier.progress());
+      model.addAttribute(
+          "workflowTone",
+          com.community.portal.web.PortalView.classify("meal", courier.status().name()).css());
       markMealNotice(id, courier.status(), model);
       followUps(id, actor, model);
       return "meal/courier";
@@ -326,6 +343,9 @@ public class MealController {
     var history = substitutions.history(id);
     model.addAttribute("substitutions", history);
     model.addAttribute("progress", MealProgress.order(detail, history, actor.role()));
+    model.addAttribute(
+        "workflowTone",
+        com.community.portal.web.PortalView.classify("meal", detail.order().status().name()).css());
     markMealNotice(id, detail.order().status(), model);
     if (model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
       Long proposalId = source.item("meal:substitution-result:");
@@ -354,10 +374,18 @@ public class MealController {
   String advance(
       @PathVariable long id,
       @RequestParam MealStatus status,
+      @RequestParam(required = false) String listAfter,
       @ModelAttribute("orderFilter") MealWorkQueue.Filter filter,
       @ModelAttribute("currentActor") Actor actor,
       RedirectAttributes redirect) {
     orders.advance(id, status, actor);
+    if (listAfter != null && actor.role() == Role.RESTAURANT) {
+      redirect.addFlashAttribute("notice", "已接单。");
+      return "redirect:"
+          + com.community.portal.web.ListContext.restaurantListBack(listAfter)
+          + "#meal-order-"
+          + id;
+    }
     queueContext(filter, actor, redirect);
     return redirectOrder(actor, id);
   }
@@ -585,8 +613,13 @@ public class MealController {
       @PathVariable long restaurant,
       @PathVariable long dish,
       @PathVariable MealCatalog.AssetPurpose purpose,
-      @ModelAttribute("currentActor") Actor actor) {
+      @RequestParam(defaultValue = "false") boolean thumb,
+      @ModelAttribute("currentActor") Actor actor,
+      org.springframework.web.context.request.WebRequest request) {
     var image = catalog.attachment(restaurant, dish, purpose, actor);
+    if (thumb && purpose == MealCatalog.AssetPurpose.PHOTO) {
+      return thumbnails.response(image.content(), image.mediaType(), request);
+    }
     String suffix = image.mediaType().equals("image/png") ? ".png" : ".jpg";
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType(image.mediaType()))

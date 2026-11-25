@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('帮助', ~{::main})}">
+<main>
+  <h1>帮助</h1>
+  <section class="panel" th:each="topic : ${topics}">
+    <h2 th:text="${topic.name}"></h2>
+    <p th:text="${topic.instructions}"></p>
+    <a th:href="@{${topic.href}}">进入此功能</a>
+  </section>
+  <section class="panel">
+    <h2>查找已有记录</h2>
+    <p>可按业务编号或完整水电户号查找当前账号可查看的记录。</p>
+    <a th:href="@{/find}">编号检索</a>
+  </section>
+</main>
+</html>

@@ -1,0 +1,6 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <span th:fragment="badge(domain, code, label)" class="status business-status"
+        th:attr="data-tone=${@portalView.tone(domain, code)}" th:text="${label}"></span>
+  <time th:fragment="time(value)" th:datetime="${value}" th:title="${@portalView.full(value)}"
+        th:text="${@portalView.compact(value)}"></time>
+</th:block>

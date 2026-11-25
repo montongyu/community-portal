@@ -92,6 +92,7 @@
     address.disabled = !delivery;
     address.required = delivery;
     address.closest("label").hidden = !delivery;
+    form.querySelector("[data-booking-similar]").hidden = !supply?.similarBooking;
     form.elements.bookingKind.value = timing ? (delivery ? "DELIVERY_" : "PICKUP_") + timing : "";
     const display = {
       spec: [selectedVariant?.textContent, quantity.value && quantity.value + " 份"].filter(Boolean).join(" · "),
@@ -171,6 +172,7 @@
     const url = new URL(booking.dataset.optionsUrl, location.href);
     url.searchParams.set("slotId", slot.value);
     url.searchParams.set("dishId", dish);
+    url.searchParams.set("dinerId", form.elements.itemId.value);
     try {
       const response = await fetch(url, {signal: controller.signal, cache: "no-store"});
       const data = await responseData(response, "无法获取该时段的供应信息，请重试。");

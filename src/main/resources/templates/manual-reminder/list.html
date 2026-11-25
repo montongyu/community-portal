@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电人工提醒', ~{::main})}">
 <main>
-  <th:block><nav th:replace="~{household/utility-tabs :: tabs('reminders')}"></nav></th:block>
   <p><a class="list-back back-link" th:href="@{/admin}">返回工作台</a></p>
   <h1>水电人工提醒</h1>
+  <nav th:replace="~{household/utility-tabs :: tabs('reminders')}"></nav>
   <section class="panel">
-    <p><a class="button" th:href="@{/admin/utility-reminders/new}">登记人工提醒</a></p>
+    <div class="page-actions"><a class="button" th:href="@{/admin/utility-reminders/new}">登记人工提醒</a>
+      <a class="button quiet" th:href="@{/admin/utility-reminders/batch}">批量生成草稿</a></div>
     <form method="get" th:action="@{/admin/utility-reminders}" class="business-filter">
       <div class="business-filter-aux">
         <label>户号<select name="accountId"><option value="">全部</option>
@@ -24,7 +25,7 @@
       <li th:each="entry : ${reminders}">
         <a th:href="@{/admin/utility-reminders/{id}(id=${entry.id})}"
            th:text="|#${entry.id} · ${entry.category.label} · ${entry.accountNumber}|"></a>
-        <span class="status" th:text="${entry.status.label}"></span>
+        <th:block th:replace="~{shared/status :: badge('reminder', ${entry.status}, ${entry.status.label})}"></th:block>
         <p class="secondary" th:text="|${entry.reason} · 负责人 ${entry.handler}|"></p>
       </li>
     </ul>

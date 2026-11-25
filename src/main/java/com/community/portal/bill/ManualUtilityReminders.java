@@ -188,6 +188,56 @@ class ManualUtilityReminders {
         .list();
   }
 
+  record Draft(long id, boolean created) {}
+
+  @Transactional
+  public Draft batchDraft(
+      java.util.UUID request,
+      com.community.portal.household.HouseholdService.Utility expected,
+      Registration original,
+      Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    var current = bills.batchAccount(expected.id(), actor, true);
+    if (!current.equals(expected)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "确认后户号资料已有更新。");
+    }
+    var prior =
+        jdbc.sql(
+                """
+        SELECT reminder_id FROM utility_reminder_batch_draft
+        WHERE actor_id=:actor AND request_key=:request AND account_id=:account
+        """)
+            .param("actor", actor.accountId())
+            .param("request", request)
+            .param("account", current.id())
+            .query(Long.class)
+            .optional();
+    if (prior.isPresent()) return new Draft(prior.get(), false);
+    var form =
+        new Registration(
+            current.id(),
+            original.category(),
+            original.reason(),
+            original.note(),
+            original.informationAt(),
+            original.source(),
+            original.balance(),
+            original.balanceAt(),
+            original.balanceSource());
+    long id = register(form, actor);
+    jdbc.sql(
+            """
+        INSERT INTO utility_reminder_batch_draft(actor_id, request_key, account_id, reminder_id)
+        VALUES (:actor,:request,:account,:draft)
+        """)
+        .param("actor", actor.accountId())
+        .param("request", request)
+        .param("account", current.id())
+        .param("draft", id)
+        .update();
+    return new Draft(id, true);
+  }
+
   @Transactional
   public long register(Registration form, Actor actor) {
     actor.requireRole(Role.ADMIN);

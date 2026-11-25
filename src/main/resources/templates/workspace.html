@@ -13,11 +13,12 @@
   <th:block th:if="${currentActor.role.name() == 'ADMIN'}">
     <section class="panel workbench-group">
       <h2>近期异常</h2>
+      <p><a th:href="@{/admin/operations}">查看运营概览</a></p>
       <p th:if="${board.incidents.empty}" class="secondary">暂无需要跟进的异常。</p>
       <ul th:unless="${board.incidents.empty}" class="record-list">
         <li th:each="entry : ${board.incidents}">
           <a th:href="@{/admin/incidents/{id}(id=${entry.id})}" th:text="|#${entry.id} · ${entry.title}|"></a>
-          <p class="secondary" th:text="|${#temporals.format(entry.at.atZoneSameInstant(@portalZone), 'MM-dd HH:mm')} · ${entry.progress}|"></p>
+          <p class="secondary" th:title="${@portalView.full(entry.at)}" th:text="|${@portalView.compact(entry.at)} · ${entry.progress}|"></p>
         </li>
       </ul>
     </section>
@@ -27,7 +28,7 @@
       <ul class="workbench-links" th:unless="${board.history.empty}">
         <li th:each="entry : ${board.history}">
           <a th:href="@{${entry.href}}"><span th:text="${entry.label}"></span>
-            <time class="secondary" th:datetime="${entry.at}" th:text="${#temporals.format(entry.at.atZoneSameInstant(@portalZone), 'MM-dd HH:mm')}"></time>
+            <time class="secondary" th:datetime="${entry.at}" th:title="${@portalView.full(entry.at)}" th:text="${@portalView.compact(entry.at)}"></time>
           </a>
         </li>
       </ul>

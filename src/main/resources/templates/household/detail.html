@@ -5,7 +5,7 @@
   <p><a class="button quiet back-link" th:href="@{/resident/households}">返回家庭档案</a></p>
   <h1 th:text="${home.name}"></h1>
   <p><a class="button quiet" th:href="@{/resident/households#invitations}">家庭邀请</a></p>
-  <p th:if="${owner}"><a class="button quiet" th:href="@{/resident/households/{id}/handoffs(id=${home.id})}">撤权后的业务交接</a></p>
+  <p th:if="${owner}"><a class="button quiet" th:href="@{/resident/households/{id}/handoffs(id=${home.id})}" th:text="${@portalView.words('handoff')}"></a></p>
 
   <div class="grid">
     <section class="panel">

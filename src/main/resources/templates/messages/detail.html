@@ -38,7 +38,7 @@
     <p th:if="${message.business()}" th:text="${message.summary()}"></p>
     <dl class="details">
       <dt>生成时间</dt><dd th:text="${#temporals.format(message.generatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
-      <dt>入站时间</dt><dd th:text="${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
+      <dt th:text="${@portalView.words('received')}">收到时间</dt><dd th:text="${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>
       <dt data-message-read-label th:hidden="${message.readAt == null}">已读时间</dt>
       <dd data-message-read-time th:hidden="${message.readAt == null}"
           th:text="${message.readAt == null ? '' : #temporals.format(message.readAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')}"></dd>

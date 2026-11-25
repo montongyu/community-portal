@@ -2,21 +2,20 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单', ~{::main})}">
 <main th:with="admin=${currentActor.role.name() == 'ADMIN'}">
   <div class="action-row" th:if="${currentActor.role.name() == 'RESIDENT'}">
-    <a class="button" th:href="@{/resident/bills/link-requests/new}">申请关联户号</a>
+    <a class="button" th:href="@{/resident/bills/link-requests/new}" th:text="${@portalView.words('bindUtility')}"></a>
     <a class="button quiet" th:href="@{/resident/bills/link-requests}">我的关联申请</a>
   </div>
-  <th:block th:if="${currentActor.role.name() == 'ADMIN'}"><nav th:replace="~{household/utility-tabs :: tabs('bills')}"></nav></th:block>
   <p><a class="list-back back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1>水电账单</h1>
   <p class="secondary">水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。</p>
+  <th:block th:if="${admin}"><nav th:replace="~{household/utility-tabs :: tabs('bills')}"></nav></th:block>
   <p class="page-actions" th:if="${admin}">
     <a class="button" th:href="@{/admin/bills/new}">录入账单</a>
-    <a class="button quiet" th:href="@{/admin/bills(status='PENDING')}">待核对列表</a>
-    <a class="button quiet" th:href="@{/admin/bills(status='RECHECK')}">更正后待复核</a>
   </p>
   <section class="panel" aria-label="筛选账单">
     <form method="get" th:action="@{${billBase}}" class="business-filter">
-      <th:block th:replace="~{shared/business-list :: controls(${businessPage}, @{${billBase}},
+      <input th:if="${feedbackOnly}" type="hidden" name="feedbackOnly" value="true">
+      <th:block th:replace="~{shared/business-list :: controls(${businessPage}, @{${listContext.reset()}},
                    ~{bill/list-filters :: status}, ~{bill/list-filters :: advanced},
                    ${filter.kind != null || filter.accountId != null || filter.month != null})}"></th:block>
     </form>
@@ -24,13 +23,18 @@
   <section class="panel" aria-label="账单结果">
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list">
-      <li th:each="bill : ${bills}">
+      <li th:each="bill : ${bills}" th:with="progress=${bill.rowProgress(currentActor.role)},target=${billBase + '/' + bill.id}">
         <a th:href="@{${billBase + '/' + bill.id}(returnTo=${listContext.current})}"
            th:text="|账单 #${bill.id} · ${bill.kind.label} · ${bill.accountNumber}|"></a>
-        <span class="status" th:text="${bill.status.label}"></span>
+        <th:block th:replace="~{shared/status :: badge('bill', ${bill.status}, ${bill.status.label})}"></th:block>
         <p th:text="|${bill.periodStart} 至 ${bill.periodEnd} · 应缴 ¥${bill.amountDue}|"></p>
         <p class="secondary" th:text="|截止日期 ${bill.dueDate == null ? '未提供' : bill.dueDate}|"></p>
-        <p th:if="${bill.overdue(today)}">已过截止日期，缴费情况待确认</p>
+        <div class="row-detail" th:if="${progress.step != null}">
+          <p th:text="|${progress.step.owner} · ${progress.step.next}|"></p>
+          <a class="button quiet" th:if="${progress.step.action != null}"
+             th:href="@{${target}(returnTo=${listContext.current})} + ${progress.step.action.href}" th:text="${progress.step.action.label}"></a>
+        </div>
+        <p th:if="${bill.overdue(today)}" class="status business-status" data-tone="alert">已过截止日期，缴费情况待确认</p>
       </li>
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>

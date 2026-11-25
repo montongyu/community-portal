@@ -26,20 +26,33 @@ class CalendarController {
   @GetMapping("/resident/calendar")
   String month(
       @RequestParam(required = false) YearMonth month,
+      @RequestParam(required = false) LocalDate date,
       @RequestParam(required = false) Category category,
       @RequestParam(required = false) String subject,
       @RequestParam(required = false) String status,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     LocalDate today = LocalDate.now(zone);
-    YearMonth selected = month == null ? YearMonth.from(today) : month;
+    YearMonth selected = month == null ? YearMonth.from(date == null ? today : date) : month;
     if (selected.getYear() < 1 || selected.getYear() > 9999) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择有效的年月。");
     }
     var filters = new ResidentCalendar.Filters(category, emptyToNull(subject), emptyToNull(status));
+    LocalDate day =
+        date != null && YearMonth.from(date).equals(selected)
+            ? date
+            : YearMonth.from(today).equals(selected) ? today : selected.atDay(1);
+    var view = calendar.load(new CalendarMonth(selected, zone), filters, actor);
     model.addAttribute("month", selected);
+    model.addAttribute("monthView", view);
+    model.addAttribute("selectedDate", day);
     model.addAttribute(
-        "monthView", calendar.load(new CalendarMonth(selected, zone), filters, actor));
+        "agenda",
+        view.days().stream()
+            .filter(item -> item.date().equals(day))
+            .findFirst()
+            .orElseThrow()
+            .entries());
     model.addAttribute("filters", filters);
     model.addAttribute(
         "previous",
@@ -50,8 +63,7 @@ class CalendarController {
             ? null
             : selected.plusMonths(1));
     model.addAttribute("today", today);
-    model.addAttribute(
-        "memoDefaultDate", YearMonth.from(today).equals(selected) ? today : selected.atDay(1));
+    model.addAttribute("memoDefaultDate", day);
     model.addAttribute("memoOnly", category == Category.MEMO);
     return "calendar/month";
   }

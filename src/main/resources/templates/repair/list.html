@@ -17,11 +17,40 @@
   <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
   <section class="panel">
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
+    <details class="batch-tools" th:if="${currentActor.role.name() == 'ADMIN' && !orders.empty}">
+      <summary>批量处理工单</summary>
+      <form id="repair-batch" class="stack" method="post" th:action="@{/admin/repairs/batch/preview}">
+        <p class="secondary">先勾选最多 20 条待受理或待派单工单，再预览。批量受理需填写受理说明。</p>
+        <div class="form-grid">
+          <label>操作<select name="operation"><option value="ACCEPT">受理</option><option value="ASSIGN">派单</option></select></label>
+          <label>受理说明<input name="note" maxlength="1200"></label>
+        </div>
+        <div><button type="submit" class="quiet">预览并核对</button></div>
+      </form>
+    </details>
     <ul class="record-list" th:unless="${orders.empty}">
-      <li th:each="order : ${orders}">
+      <li th:each="order : ${orders}" th:with="step=${order.rowProgress(currentActor.role)}, url=${repairBase + '/' + order.id}">
+        <label class="check" th:if="${currentActor.role.name() == 'ADMIN' && order.mergedInto == null && (order.status.name() == 'SUBMITTED' || order.status.name() == 'ACCEPTED')}">
+          <input form="repair-batch" type="checkbox" name="ids" th:value="${order.id}"><span class="sr-only" th:text="|选择工单 #${order.id}|"></span>
+        </label>
         <a th:href="@{${repairBase + '/' + order.id}(returnTo=${listContext.current})}" th:text="|#${order.id} · ${order.location ?: order.category.label}|"></a>
-        <span class="status" th:text="${order.mergedInto == null ? order.status.label : '已并入 #' + order.mergedInto}"></span>
-        <p class="secondary" th:text="|更新于 ${#temporals.format(order.updatedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+        <th:block th:replace="~{shared/status :: badge('repair', ${order.mergedInto == null ? order.status : 'MERGED'}, ${step.state})}"></th:block>
+        <p class="secondary" th:text="${order.category.label}"></p>
+        <div class="row-detail" th:if="${step.step != null}">
+          <p th:text="|${step.step.owner} · ${step.step.next}|"></p>
+          <p class="secondary" th:text="${order.stageSince == null ? '暂无可核实时间' : '本阶段已过 ' + @portalView.waiting(order.stageSince)}"
+             th:title="${@portalView.full(order.stageSince)}"></p>
+        </div>
+        <div class="row-actions" th:if="${workFilter != null && workFilter.name() == 'RESIDENT_REVIEW'}">
+          <a class="button quiet" th:href="@{${url}(returnTo=${listContext.current})} + '#repair-feedback'">评价服务</a>
+        </div>
+        <div class="row-actions" th:if="${step.step != null && step.step.action != null}">
+          <a class="button quiet" th:href="@{${url}(returnTo=${listContext.current})} + ${step.step.action.href}" th:text="${step.step.action.label}"></a>
+        </div>
+        <div class="row-actions" th:if="${workFilter != null && (workFilter.name() == 'RESIDENT_CONFIRM' || workFilter.name() == 'RESIDENT_REVIEW')}">
+          <a class="button quiet" th:href="@{${url}(returnTo=${listContext.current})} + ${workFilter.name() == 'RESIDENT_CONFIRM' ? '#repair-inspection' : '#repair-feedback'}"
+             th:text="${workFilter.name() == 'RESIDENT_CONFIRM' ? '前往验收' : '前往评价'}"></a>
+        </div>
       </li>
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>

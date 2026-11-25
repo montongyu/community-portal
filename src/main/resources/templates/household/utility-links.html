@@ -2,9 +2,9 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('水电户号关联', ~{::main})}">
 <main>
-  <th:block><nav th:replace="~{household/utility-tabs :: tabs('accounts')}"></nav></th:block>
   <p><a th:href="@{/admin}">社区管理后台</a></p>
-  <h1>水电户号关联</h1>
+  <h1>水电户号管理</h1>
+  <nav th:replace="~{household/utility-tabs :: tabs('accounts')}"></nav>
   <p class="notice" data-operation-result="success" data-result-param="linked" th:if="${param.linked}">户号已关联。家属仍需单独获得权限。</p>
   <p class="notice" th:if="${households.empty}">本社区暂无家庭档案。</p>
   <section class="panel" th:unless="${households.empty}">
@@ -36,7 +36,7 @@
       <li th:each="entry : ${requests}">
         <a th:href="@{/admin/utility-links/requests/{id}(id=${entry.id})}"
            th:text="|${entry.kind.label} · ${entry.householdName} · ${entry.requesterName}|"></a>
-        <span class="status" th:text="${entry.status.label}"></span>
+        <th:block th:replace="~{shared/status :: badge('approval', ${entry.status}, ${entry.status.label})}"></th:block>
         <p th:text="${#temporals.format(entry.submittedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></p>
       </li>
     </ul>

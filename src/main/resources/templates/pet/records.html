@@ -10,7 +10,7 @@
     <a th:if="${recordPage.hasReceiptPhoto}" th:href="@{${admin ? recordBase + '/receipt' : returnUrl + '/photo'}}">查看原回执照片</a>
   </section>
   <section class="panel stack">
-    <h2>验收评价</h2>
+    <h2 id="pet-evaluation">验收评价</h2>
     <p class="secondary" th:if="${recordPage.reviews.empty && !recordPage.canReview}">暂无评价。</p>
     <form class="stack" method="post" th:if="${recordPage.canReview}" th:action="@{${recordBase + '/review'}}">
       <label>评价分数<select name="rating" required>

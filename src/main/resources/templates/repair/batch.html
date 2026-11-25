@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('确认批量工单操作', ~{::main})}">
+<main>
+  <a class="list-back back-link" th:href="@{/admin/repairs}">返回工单列表</a>
+  <h1 th:text="|确认${batch.operation.label}|"></h1>
+  <section class="panel">
+    <h2 th:text="|本次可处理 ${batch.rows.size()} 条|"></h2>
+    <p th:if="${!batch.note.empty}" th:text="|受理说明 · ${batch.note}|"></p>
+    <ul class="record-list">
+      <li th:each="row : ${batch.rows}" th:text="|工单 #${row.id} · ${row.label}|"></li>
+      <li th:each="row : ${batch.skipped}" th:text="|#${row.id} · ${row.outcome} · ${row.reason}|"></li>
+    </ul>
+    <p class="notice" th:if="${batch.operation.name() == 'ASSIGN' && batch.partners.empty}">
+      没有同时满足这批工单条件的接手人。请按类别或时段分批选择。
+    </p>
+    <form class="stack" method="post" th:action="@{/admin/repairs/batch}"
+          th:if="${!batch.rows.empty && (batch.operation.name() == 'ACCEPT' || !batch.partners.empty)}">
+      <input type="hidden" name="key" th:value="${batch.key}">
+      <label th:if="${batch.operation.name() == 'ASSIGN'}">接手人
+        <select required name="assignee"><option value="">选择合作人员</option>
+          <option th:each="person : ${batch.partners}" th:value="${person.id}" th:text="${person.displayName}"></option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" name="confirmed" value="true" required>
+        确认按上述范围逐条执行。每条工单按原规则更新待办、处理记录和通知。
+      </label>
+      <button type="submit" th:text="${batch.operation.label}"></button>
+    </form>
+  </section>
+</main>
+</html>

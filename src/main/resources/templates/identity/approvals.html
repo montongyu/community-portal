@@ -17,7 +17,7 @@
       <li th:each="entry : ${applications}">
         <h3 th:text="|${entry.displayName} · ${entry.username}|"></h3>
         <p><span th:text="${entry.role.identityName}"></span>
-          <span class="status" th:text="${entry.accountStatus == 'PENDING' ? '待审核' : entry.accountStatus == 'ENABLED' ? '已批准' : entry.accountStatus == 'REVIEW_REQUIRED' ? '待身份复核' : '已拒绝'}"></span>
+          <th:block th:replace="~{shared/status :: badge('approval', ${entry.accountStatus}, ${entry.accountStatus == 'PENDING' ? '待审核' : entry.accountStatus == 'ENABLED' ? '已批准' : entry.accountStatus == 'REVIEW_REQUIRED' ? '待身份复核' : '已拒绝'})}"></th:block>
         </p>
         <p th:if="${entry.registeredAt}" th:text="|申请于 ${#temporals.format(entry.registeredAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></p>
         <form method="post" class="stack" th:if="${entry.accountStatus == 'PENDING'}"

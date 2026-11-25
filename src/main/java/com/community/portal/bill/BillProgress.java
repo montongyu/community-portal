@@ -11,12 +11,16 @@ final class BillProgress {
 
   static WorkflowProgress detail(BillTypes.Detail detail, Role role) {
     var bill = detail.bill();
+    return forRow(bill, role, detail.canFeedback());
+  }
+
+  static WorkflowProgress forRow(BillTypes.Summary bill, Role role, boolean mayFeedback) {
     var time = bill.updatedAt();
     boolean canReview =
         role == Role.ADMIN
             && bill.status() == BillTypes.Status.PENDING
             && bill.latestFeedback() != null;
-    boolean canFeedback = detail.canFeedback() && bill.acceptsPaymentFeedback();
+    boolean canFeedback = mayFeedback && bill.acceptsPaymentFeedback();
     String resident = "有缴费反馈权限的居民";
     return switch (bill.status()) {
       case WAITING ->

@@ -21,9 +21,15 @@
         <a data-meal-work-link th:href="@{/staff/restaurant/meals/orders/{id}(id=${item.id},
               stage=${orderFilter.stage},date=${orderFilter.date},restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode},focus=${orderFilter.focus},returnTo=${listContext.current})}"
            th:text="|#${item.id} · ${item.restaurantName} · ${item.fulfillmentLabel()}|"></a>
-        <span class="status" th:text="${item.status.labelFor(item.mode)}"></span>
+        <th:block th:replace="~{shared/status :: badge('meal', ${item.status}, ${item.status.labelFor(item.mode)})}"></th:block>
         <p class="secondary" th:text="|${item.serviceDate} ${item.startTime}–${item.endTime} · ${item.stage.label}|"></p>
         <p th:text="|下一步 · ${item.nextStep()}|"></p>
+        <form class="row-actions" method="post" th:if="${item.status.name() == 'RESERVED' && !item.shortSupply}"
+              th:action="@{/staff/restaurant/meals/orders/{id}/advance(id=${item.id})}">
+          <input type="hidden" name="status" value="ACCEPTED">
+          <input type="hidden" name="listAfter" th:value="${listContext.current}">
+          <button type="submit" class="quiet">接单</button>
+        </form>
       </li>
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>

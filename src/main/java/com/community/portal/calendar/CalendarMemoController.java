@@ -114,7 +114,8 @@ class CalendarMemoController {
     return "/resident/calendar?month="
         + YearMonth.from(date)
         + (memoOnly ? "&category=MEMO" : "")
-        + "#day-"
-        + date;
+        + "&date="
+        + date
+        + "#agenda";
   }
 }

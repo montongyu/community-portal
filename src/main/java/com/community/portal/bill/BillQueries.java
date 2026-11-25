@@ -74,9 +74,10 @@ public class BillQueries {
       SELECT b.id, b.utility_account_id, u.kind, u.account_number, u.address, b.period_start, b.period_end,
              v.version_no, v.due_date, v.amount_due, v.sample, %s,
              p.id AS latest_feedback,
-             COALESCE(p.reviewed_at, p.submitted_at, v.recorded_at) AS updated_at
+             COALESCE(p.reviewed_at, p.submitted_at, v.recorded_at) AS updated_at,
+             (NOT :admin AND %s) AS feedback_allowed
       """
-              .formatted(STATUS)
+              .formatted(STATUS, residentScope(":actor", "'PAYMENT_FEEDBACK'"))
           + JOIN_CURRENT_VERSION
           + " WHERE ";
 
@@ -97,6 +98,20 @@ public class BillQueries {
         .list();
   }
 
+  Utility batchAccount(long id, Actor actor, boolean lock) {
+    actor.requireRole(Role.ADMIN);
+    return scoped(
+            "SELECT u.id, u.kind, u.account_number, u.address FROM utility_account u WHERE u.id=:id AND "
+                + ACCOUNT_SCOPE
+                + (lock ? " FOR UPDATE OF u" : ""),
+            actor,
+            Action.VIEW_BILL)
+        .param("id", id)
+        .query(Utility.class)
+        .optional()
+        .orElseThrow(BillQueries::notFound);
+  }
+
   void requireAccount(long id, Actor actor) {
     scoped(
             "SELECT u.id FROM utility_account u WHERE u.id = :id AND " + ACCOUNT_SCOPE,
@@ -112,6 +127,12 @@ public class BillQueries {
       readOnly = true,
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   BusinessList.Page<Summary> list(Filter filter, BusinessList.Request browse, Actor actor) {
+    return list(filter, browse, actor, false);
+  }
+
+  public BusinessList.Page<Summary> list(
+      Filter filter, BusinessList.Request browse, Actor actor, boolean feedbackOnly) {
+    if (feedbackOnly) actor.requireRole(Role.RESIDENT);
     var month = filter.month();
     var sql = CURRENT_BILL + ACCOUNT_SCOPE;
     return BusinessList.read(
@@ -128,7 +149,10 @@ public class BillQueries {
         sql,
         "(:kind IS NULL OR kind=:kind) AND (:account IS NULL OR utility_account_id=:account)"
             + " AND (:start IS NULL OR period_end>=:start) AND (:end IS NULL OR period_start<=:end)"
-            + " AND (:status IS NULL OR status=:status)",
+            + " AND (:status IS NULL OR status=:status)"
+            + (feedbackOnly
+                ? " AND feedback_allowed AND status IN ('WAITING','RETURNED','RECHECK')"
+                : ""),
         new BusinessList.Fields(
             "concat(id,' ',account_number,' ',address)",
             "period_start",
@@ -152,6 +176,52 @@ public class BillQueries {
             new BusinessList.Request(null, null, null, null, null, 1, 1),
             actor)
         .matches();
+  }
+
+  public record PaymentWork(long total, Long singleId, LocalDate deadline) {}
+
+  public PaymentWork paymentWork(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return scoped(
+            "SELECT count(*) AS total,min(id) AS single_id,min(due_date) AS deadline FROM ("
+                + CURRENT_BILL
+                + ACCOUNT_SCOPE
+                + ") bills WHERE feedback_allowed AND status IN ('WAITING','RETURNED','RECHECK')",
+            actor,
+            Action.VIEW_BILL)
+        .query(PaymentWork.class)
+        .single();
+  }
+
+  public record Identifier(long id, UtilityKind kind, String accountNumber) {}
+
+  public List<Identifier> findAccounts(String accountNumber, Actor actor) {
+    return scoped(
+            "SELECT u.id,u.kind,u.account_number FROM utility_account u WHERE "
+                + ACCOUNT_SCOPE
+                + " AND u.account_number=:number ORDER BY u.kind,u.id LIMIT 10",
+            actor,
+            Action.VIEW_BILL)
+        .param("number", accountNumber)
+        .query(Identifier.class)
+        .list();
+  }
+
+  public List<Identifier> findExact(String accountNumber, Long id, int page, Actor actor) {
+    return scoped(
+            "SELECT b.id,u.kind,u.account_number "
+                + JOIN_CURRENT_VERSION
+                + " WHERE "
+                + ACCOUNT_SCOPE
+                + " AND (u.account_number = :number OR b.id = :id)"
+                + " ORDER BY b.period_start DESC, b.id DESC LIMIT 11 OFFSET :offset",
+            actor,
+            Action.VIEW_BILL)
+        .param("number", accountNumber)
+        .param("id", id, Types.BIGINT)
+        .param("offset", (page - 1) * 10)
+        .query(Identifier.class)
+        .list();
   }
 
   Summary current(long id, Actor actor) {
@@ -184,6 +254,7 @@ public class BillQueries {
           kind.label + "截止",
           new CalendarEntry.Subject("utility-" + utilityId, accountNumber),
           status.label,
+          com.community.portal.web.PortalView.classify("bill", status.name()),
           next,
           dueDate.atStartOfDay(),
           null);

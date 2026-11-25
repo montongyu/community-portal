@@ -25,7 +25,7 @@
       <th:block th:if="${topic.post.published()}">
         <th:block th:replace="~{square/activity :: reportForm(${topic.post},${null})}"></th:block>
       </th:block>
-      <a th:if="${owner}" class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}">编辑并重审</a>
+      <a th:if="${owner}" class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${topic.slug})}" th:text="${@portalView.words('resubmitReview')}"></a>
       <th:block th:if="${owner}">
         <th:block th:replace="~{square/activity :: remove(${topic.post},false)}"></th:block>
       </th:block>

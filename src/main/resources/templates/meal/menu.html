@@ -60,7 +60,8 @@
                th:attr="data-dish=${dish.id},data-dish-name=${dish.name}">
         <button type="button" class="meal-card-photo quiet" th:if="${dish.hasPhoto}" data-dish-details
                 th:aria-label="|查看${dish.name}详情|">
-          <img class="meal-photo" loading="lazy" th:src="@{${assetPath + '/PHOTO'}}" th:alt="${dish.name}">
+          <img class="meal-photo" width="480" height="270" loading="lazy" decoding="async"
+               th:src="@{${assetPath + '/PHOTO'}(thumb=true)}" th:alt="${dish.name}">
         </button>
         <div class="meal-card-placeholder" th:unless="${dish.hasPhoto}">暂无菜品图片</div>
         <h2><button type="button" class="meal-card-name quiet" data-dish-details th:text="${dish.name}"></button></h2>
@@ -155,6 +156,7 @@
             <dt>联系人</dt><dd data-booking-contact></dd>
           </dl>
           <p class="secondary" data-booking-stock role="status"></p>
+          <p class="secondary" data-booking-similar aria-live="polite" hidden>此就餐人在该时段已有助餐订单。请核对后按需继续预约。</p>
         </div>
         <fieldset class="meal-booking-fields" data-booking-fields>
           <label>方式

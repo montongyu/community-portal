@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('编号检索', ~{::main})}">
+<main>
+  <h1>编号检索</h1>
+  <form class="panel search-identifier" th:action="@{/find}" method="get">
+    <label>业务编号或完整水电户号
+      <input type="search" name="code" th:value="${code}" maxlength="80" required>
+    </label>
+    <button type="submit">查找</button>
+  </form>
+  <p th:if="${!code.empty && results.empty}" class="secondary">未找到当前账号可查看的匹配记录，请核对编号。</p>
+  <section class="panel" th:each="group : ${results}">
+    <h2 th:text="${group.key}"></h2>
+    <ul class="record-list">
+      <li th:each="item : ${group.value}"><a th:href="@{${item.href}}" th:text="${item.label}"></a></li>
+    </ul>
+  </section>
+  <nav class="page-actions" aria-label="检索分页" th:if="${hasNext || resultPage > 1}">
+    <a th:if="${resultPage > 1}" th:href="@{/find(code=${code},page=${resultPage - 1})}">上一页</a>
+    <a th:if="${hasNext}" th:href="@{/find(code=${code},page=${resultPage + 1})}">下一页</a>
+  </nav>
+</main>
+</html>

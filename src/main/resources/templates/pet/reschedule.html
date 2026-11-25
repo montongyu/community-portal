@@ -1,11 +1,13 @@
 <section xmlns:th="http://www.thymeleaf.org" th:fragment="panel" class="panel stack"
-         th:if="${rescheduling.canPropose || !rescheduling.history.empty}" th:with="path=${route + '/reschedule'}">
+         id="pet-reschedule" th:if="${rescheduling.canPropose || !rescheduling.history.empty}" th:with="path=${route + '/reschedule'}">
   <h2>单次照护改约</h2>
-  <form class="stack" method="post" th:if="${rescheduling.canPropose}" th:action="@{${path}}">
+  <form class="stack" method="post" th:if="${rescheduling.canPropose}" th:action="@{${path}}"
+        th:attr="data-schedule-check=@{${path + '-check'}}" data-schedule-fields="start end">
     <div class="form-grid">
       <label>新到访开始<input name="start" type="datetime-local" required></label>
       <label>新窗口结束<input name="end" type="datetime-local" required></label>
     </div>
+    <p class="secondary" data-schedule-warning role="status" hidden></p>
     <label>改约原因<textarea name="reason" required maxlength="300"></textarea></label>
     <button type="submit">提出单次改约</button>
   </form>

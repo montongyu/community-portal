@@ -22,6 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class MealOrders implements CalendarSource {
@@ -89,7 +90,10 @@ public class MealOrders implements CalendarSource {
       LocalDate serviceDate,
       LocalTime startTime,
       LocalTime endTime,
-      MealBooking bookingKind) {
+      MealBooking bookingKind,
+      String dishNames,
+      Long substitutionId,
+      boolean canConfirm) {
     public String fulfillmentLabel() {
       return bookingKind == null ? mode.label : bookingKind.fulfillmentLabel();
     }
@@ -182,9 +186,19 @@ public class MealOrders implements CalendarSource {
       isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
   public BusinessList.Page<Summary> list(
       BusinessList.Request request, Actor actor, boolean confirmOnly) {
+    return list(request, actor, confirmOnly, false);
+  }
+
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public BusinessList.Page<Summary> list(
+      BusinessList.Request request, Actor actor, boolean confirmOnly, boolean substitutionOnly) {
+    if (confirmOnly || substitutionOnly) actor.requireRole(Role.RESIDENT);
+    boolean resident = actor.role() == Role.RESIDENT;
     String scope =
         switch (actor.role()) {
-          case RESIDENT -> RESIDENT_SCOPE + (confirmOnly ? " AND h.archived_at IS NULL" : "");
+          case RESIDENT -> RESIDENT_SCOPE;
           case RESTAURANT ->
               """
           EXISTS (SELECT 1 FROM meal_restaurant_staff s
@@ -195,11 +209,22 @@ public class MealOrders implements CalendarSource {
         };
     var source =
         """
-        SELECT o.id, o.restaurant_name, o.mode, o.status, o.service_date, o.start_time, o.end_time, o.booking_kind
+        SELECT o.id,o.restaurant_name,o.mode,o.status,o.service_date,o.start_time,o.end_time,o.booking_kind,
+          (SELECT string_agg(distinct l.dish_name, '、' ORDER BY l.dish_name)
+             FROM meal_order_line l WHERE l.order_id=o.id) AS dish_names,
+          (SELECT s.id FROM meal_substitution s WHERE s.order_id=o.id AND s.decision='PENDING'
+             ORDER BY s.id DESC LIMIT 1) AS substitution_id,
+          (%s) AS can_confirm
         FROM meal_order o JOIN household h ON h.id = o.household_id
         WHERE o.community_id = :community AND %s
         """
-            .formatted(scope);
+            .formatted(
+                resident
+                    ? "h.archived_at IS NULL AND ("
+                        + RESIDENT_SCOPE.replace(":action", "'CONFIRM'")
+                        + ")"
+                    : "false",
+                scope);
     var options =
         java.util.Arrays.stream(MealStatus.values())
             .map(s -> new BusinessList.Option(s.name(), s.label))
@@ -210,12 +235,13 @@ public class MealOrders implements CalendarSource {
               jdbc.sql(sql)
                   .param("community", actor.communityId())
                   .param("account", actor.accountId());
-          if (actor.role() == Role.RESIDENT)
-            query.param("action", (confirmOnly ? Action.CONFIRM : Action.VIEW_RECORD).name());
+          if (actor.role() == Role.RESIDENT) query.param("action", Action.VIEW_RECORD.name());
           return query;
         },
         source,
-        null,
+        substitutionOnly
+            ? "can_confirm AND substitution_id IS NOT NULL"
+            : confirmOnly ? "can_confirm" : null,
         new BusinessList.Fields(
             "concat(id,' ',restaurant_name)",
             "service_date",
@@ -227,6 +253,24 @@ public class MealOrders implements CalendarSource {
             "搜索订单编号或餐厅"),
         request,
         Summary.class);
+  }
+
+  boolean hasSimilar(long restaurant, long slot, long diner, Actor actor) {
+    return jdbc.sql(
+            """
+        SELECT EXISTS (SELECT 1 FROM meal_order o JOIN household h ON h.id=o.household_id
+        WHERE o.community_id=:community AND o.restaurant_id=:restaurant AND o.slot_id=:slot
+          AND o.diner_id=:diner AND o.status NOT IN ('CANCELLED') AND %s)
+        """
+                .formatted(RESIDENT_SCOPE))
+        .param("community", actor.communityId())
+        .param("account", actor.accountId())
+        .param("action", Action.VIEW_RECORD.name())
+        .param("restaurant", restaurant)
+        .param("slot", slot)
+        .param("diner", diner)
+        .query(Boolean.class)
+        .single();
   }
 
   private record CalendarRow(
@@ -253,6 +297,7 @@ public class MealOrders implements CalendarSource {
           bookingKind == null ? mode.label : bookingKind.label,
           new CalendarEntry.Subject("member-" + dinerId, dinerName),
           status.labelFor(mode),
+          com.community.portal.web.PortalView.classify("meal", status.name()),
           next,
           serviceDate.atTime(startTime),
           serviceDate.atTime(endTime));
@@ -370,6 +415,9 @@ public class MealOrders implements CalendarSource {
       return true;
     } catch (AccessDeniedException denied) {
       return false;
+    } catch (ResponseStatusException missing) {
+      if (missing.getStatusCode().value() == 404) return false;
+      throw missing;
     }
   }
 

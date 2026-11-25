@@ -83,6 +83,9 @@ class PetController {
       Model model) {
     var detail = pets.detail(id, actor);
     model.addAttribute("detail", detail);
+    model.addAttribute(
+        "workflowTone",
+        com.community.portal.web.PortalView.classify("pet", detail.task().state().name()).css());
     var refusalsForTask = refusals.history(detail, actor);
     var reschedulingForTask = rescheduling.panel(detail, actor);
     model.addAttribute("refusals", refusalsForTask);
@@ -227,6 +230,36 @@ class PetController {
       @ModelAttribute("currentActor") Actor actor) {
     replacements.recordHandover(id, replacement, note, actor);
     return redirect(id, actor);
+  }
+
+  record ScheduleWarning(String message) {}
+
+  @GetMapping("/staff/carer/pets/{id}/apply-check")
+  @org.springframework.web.bind.annotation.ResponseBody
+  ScheduleWarning applyCheck(
+      @PathVariable long id,
+      @RequestParam java.time.LocalTime startTime,
+      @ModelAttribute("currentActor") Actor actor) {
+    return warning(() -> pets.applicationWarning(id, startTime, actor));
+  }
+
+  @GetMapping({"/resident/pets/{id}/reschedule-check", "/staff/carer/pets/{id}/reschedule-check"})
+  @org.springframework.web.bind.annotation.ResponseBody
+  ScheduleWarning changeCheck(
+      @PathVariable long id,
+      PetRescheduling.Form form,
+      @ModelAttribute("currentActor") Actor actor) {
+    return warning(() -> rescheduling.warning(id, form, actor));
+  }
+
+  private static ScheduleWarning warning(java.util.function.Supplier<String> check) {
+    try {
+      return new ScheduleWarning(check.get());
+    } catch (org.springframework.web.server.ResponseStatusException failure) {
+      int code = failure.getStatusCode().value();
+      if (code != 400 && code != 409) throw failure;
+      return new ScheduleWarning(failure.getReason());
+    }
   }
 
   @PostMapping("/staff/carer/pets/{id}/apply")

@@ -5,7 +5,7 @@
   <p><a class="button quiet back-link" th:href="@{${reviewing ? '/admin/utility-links' : '/resident/bills/link-requests'}}">返回申请列表</a></p>
   <section class="panel">
     <h1 th:text="|户号关联申请 #${request.id}|"></h1>
-    <span class="status" th:text="${request.status.label}"></span>
+    <th:block th:replace="~{shared/status :: badge('approval', ${request.status}, ${request.status.label})}"></th:block>
     <dl class="details">
       <dt>申请居民</dt><dd th:text="${request.requesterName}"></dd>
       <dt>家庭</dt><dd th:text="${request.householdName}"></dd>

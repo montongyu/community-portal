@@ -39,6 +39,37 @@ final class RepairProgress {
         detail.canSubmitResult());
   }
 
+  static WorkflowProgress list(RepairService.Summary order, Role role) {
+    if (order.mergedInto() != null)
+      return WorkflowProgress.ended("原工单已归档", null, order.stageSince());
+    if (order.status() == RepairStatus.ASSIGNED) {
+      return new WorkflowProgress(
+          order.status().label, new Step("已分派的合作人员", "查看工单确认当前履约步骤。"), null, order.stageSince());
+    }
+    boolean admin = role == Role.ADMIN;
+    if (order.status() == RepairStatus.ACCEPTED && admin) {
+      return new WorkflowProgress(
+          "等待分派合作人员",
+          new Step("本社区管理员", "按工单类别核对可选合作人员。", link(true, "查看派单条件", "#workflow-progress")),
+          null,
+          order.stageSince());
+    }
+    return stage(
+        order.status(),
+        order.category(),
+        0,
+        role,
+        order.stageSince(),
+        List.of(),
+        false,
+        false,
+        false,
+        admin && !order.category().privateService,
+        false,
+        false,
+        false);
+  }
+
   static WorkflowProgress publicDetail(PublicRepairTracking.Detail detail) {
     var time = detail.order().updatedAt();
     for (var event : detail.progress()) time = latest(time, event.occurredAt());

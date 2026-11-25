@@ -87,7 +87,7 @@
       if (item.dataset.resultParam) url.searchParams.delete(item.dataset.resultParam);
     }
     if (url.href !== location.href) history.replaceState(history.state, "", url.href);
-  } else if (saved?.account === account && saved.path === location.pathname + location.search) {
+  } else if (saved && saved.account === account && saved.path === location.pathname + location.search) {
     show(saved.text, saved.error, saved.link);
   }
 

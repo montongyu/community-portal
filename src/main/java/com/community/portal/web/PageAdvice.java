@@ -38,6 +38,11 @@ public class PageAdvice {
     return "GET".equals(request.getMethod()) ? ListContext.capture(request) : null;
   }
 
+  @ModelAttribute("calendarBack")
+  String calendarBack(HttpServletRequest request) {
+    return ListContext.calendarBack(request.getParameter("calendarBack"));
+  }
+
   @ExceptionHandler(ResponseStatusException.class)
   ModelAndView problem(ResponseStatusException exception) {
     return new ModelAndView("problem", exception.getStatusCode())

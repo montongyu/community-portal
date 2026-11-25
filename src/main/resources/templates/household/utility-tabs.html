@@ -1,5 +1,5 @@
-<nav xmlns:th="http://www.thymeleaf.org" th:fragment="tabs(active)" class="square-tabs" aria-label="水电管理">
-  <a class="button quiet" th:href="@{/admin/bills}" th:aria-current="${active == 'bills' ? 'page' : null}">账单管理</a>
-  <a class="button quiet" th:href="@{/admin/utility-reminders}" th:aria-current="${active == 'reminders' ? 'page' : null}">提醒管理</a>
-  <a class="button quiet" th:href="@{/admin/utility-links}" th:aria-current="${active == 'accounts' ? 'page' : null}">户号管理</a>
+<nav xmlns:th="http://www.thymeleaf.org" th:fragment="tabs(active)" class="utility-section-tabs" aria-label="水电管理">
+  <a th:href="@{/admin/bills}" th:aria-current="${active == 'bills' ? 'page' : null}">账单管理</a>
+  <a th:href="@{/admin/utility-reminders}" th:aria-current="${active == 'reminders' ? 'page' : null}">提醒管理</a>
+  <a th:href="@{/admin/utility-links}" th:aria-current="${active == 'accounts' ? 'page' : null}">户号管理</a>
 </nav>

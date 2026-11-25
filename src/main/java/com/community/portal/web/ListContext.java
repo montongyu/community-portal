@@ -41,13 +41,17 @@ public record ListContext(String root, String current, String back) {
           "kind",
           "accountId",
           "month",
+          "category",
+          "subject",
           "status",
           "filter",
           "tab",
           "archived",
           "work",
           "focus",
-          "confirmOnly");
+          "confirmOnly",
+          "feedbackOnly",
+          "substitutionOnly");
 
   static ListContext capture(HttpServletRequest request) {
     String path = request.getServletPath();
@@ -90,14 +94,33 @@ public record ListContext(String root, String current, String back) {
     }
   }
 
+  public static String restaurantListBack(String value) {
+    return validated("/staff/restaurant/meals/orders", value);
+  }
+
   public static String messageListBack(String value) {
     return validated("/messages", value);
+  }
+
+  static String calendarBack(String value) {
+    String root = "/resident/calendar";
+    String safe = validated(root, value);
+    return safe.equals(root) && !root.equals(value) ? null : safe;
   }
 
   public String reset() {
     var query = UriComponentsBuilder.fromUriString(current).build(true).getQueryParams();
     var url = UriComponentsBuilder.fromPath(root);
-    for (String scope : List.of("tab", "filter", "archived", "restaurantId")) {
+    for (String scope :
+        List.of(
+            "tab",
+            "filter",
+            "archived",
+            "restaurantId",
+            "feedbackOnly",
+            "substitutionOnly",
+            "work",
+            "confirmOnly")) {
       if (query.containsKey(scope)) url.queryParam(scope, query.getFirst(scope));
     }
     return url.build(true).toUriString();

@@ -7,7 +7,7 @@
   <p class="notice error" role="alert" th:if="${reviewError != null && (post.deleted() || post.status.name() != 'PENDING' || post.version != post.latestVersion)}" th:text="${reviewError}"></p>
   <section class="panel">
     <p class="secondary" th:text="|${post.author} · ${post.category} · ${#temporals.format(post.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
-    <span class="status" th:text="${post.status.label()}"></span>
+    <th:block th:replace="~{shared/status :: badge('approval', ${post.status}, ${post.status.label()})}"></th:block>
     <span th:text="|第 ${post.version} 版|"></span>
     <p class="secondary" th:unless="${post.tags.empty}" th:text="${post.tags}"></p>
     <p class="square-body" th:text="${post.body}"></p>
@@ -64,7 +64,7 @@
     <ul class="record-list">
       <li th:each="entry : ${versions}">
         <a th:href="@{/admin/square/reviews/{id}(id=${post.id},version=${entry.version})}" th:text="|第 ${entry.version} 版 · ${entry.title}|"></a>
-        <span class="status" th:text="${entry.status.label()}"></span>
+        <th:block th:replace="~{shared/status :: badge('approval', ${entry.status}, ${entry.status.label()})}"></th:block>
       </li>
     </ul>
   </section>

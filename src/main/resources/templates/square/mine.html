@@ -21,7 +21,7 @@
         <a class="topic-title-link" th:href="@{/resident/square/topics/{slug}(slug=${post.slug()},draft=true)}" th:text="${post.title}"></a>
         <span class="status" th:text="${post.status.label()}"></span>
         <small th:text="|第 ${post.version} 版|"></small>
-        <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${post.slug()})}">编辑并重审</a>
+        <a class="button quiet" th:href="@{/resident/square/topics/{slug}/edit(slug=${post.slug()})}" th:text="${@portalView.words('resubmitReview')}"></a>
         <th:block th:replace="~{square/activity :: remove(${post},false)}"></th:block>
         <p class="secondary" th:if="${post.status.name() == 'REJECTED'}" th:text="|驳回原因 · ${post.reason}|"></p>
       </li>

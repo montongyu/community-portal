@@ -8,7 +8,7 @@
     <a class="button quiet" th:href="@{/admin/incidents/{id}/pet-records(id=${incident.id})}">照护回执、举报资料与申诉</a>
   </p>
   <section class="panel">
-    <p><span class="status" th:text="${incident.status.label}"></span></p>
+    <p><th:block th:replace="~{shared/status :: badge('incident', ${incident.status}, ${incident.status.label})}"></th:block></p>
     <dl class="details">
       <dt>来源</dt>
       <dd th:if="${origin == null}">

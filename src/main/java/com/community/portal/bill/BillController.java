@@ -52,12 +52,14 @@ class BillController {
   @GetMapping({"/resident/bills", "/admin/bills"})
   String list(
       Filter filter,
+      @RequestParam(defaultValue = "false") boolean feedbackOnly,
       @ModelAttribute BusinessList.Request browse,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     model.addAttribute("filter", filter);
     model.addAttribute("accounts", queries.accounts(actor));
-    var page = queries.list(filter, browse, actor);
+    model.addAttribute("feedbackOnly", feedbackOnly);
+    var page = queries.list(filter, browse, actor, feedbackOnly);
     model.addAttribute("businessPage", page);
     model.addAttribute("bills", page.entries());
     model.addAttribute("kinds", UtilityKind.values());
@@ -87,6 +89,9 @@ class BillController {
     var detail = bills.detail(id, actor);
     model.addAttribute("detail", detail);
     model.addAttribute("progress", BillProgress.detail(detail, actor.role()));
+    model.addAttribute(
+        "workflowTone",
+        com.community.portal.web.PortalView.classify("bill", detail.bill().status().name()).css());
     if (model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
       Long item = source.item("payment:submitted:");
       if (item == null) item = source.item("payment:reviewed:");

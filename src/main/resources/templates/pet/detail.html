@@ -5,8 +5,9 @@
   live=${state == 'CONFIRMED' || state == 'ARRIVED' || state == 'LEFT'}, closed=${state == 'VERIFIED' || state == 'TERMINATED'}">
   <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回宠物照护</a></p>
   <h1 th:text="|照护 #${task.id} · ${task.petType.label}|"></h1>
+  <script defer th:src="@{/assets/schedule-check.js}"></script>
   <th:block th:if="${petTab != null}">
-    <p class="status" th:text="${progress.state}"></p>
+    <p class="status business-status" th:attr="data-tone=${workflowTone}" th:text="${progress.state}"></p>
     <div data-pet-tabs th:attr="data-pet-focus=${petFocus}">
       <nav class="square-tabs catalog-tabs" aria-label="照护详情">
         <span class="square-tab-indicator" aria-hidden="true"></span>

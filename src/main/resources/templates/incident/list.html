@@ -44,7 +44,7 @@
     <ul class="record-list" th:unless="${incidents.empty}">
       <li th:each="entry : ${incidents}">
         <a th:href="@{${base + '/' + entry.id}}" th:text="|#${entry.id} · ${entry.category.label}|"></a>
-        <span class="status" th:text="${entry.status.label}"></span>
+        <th:block th:replace="~{shared/status :: badge('incident', ${entry.status}, ${entry.status.label})}"></th:block>
         <p th:text="|${entry.source.label} #${entry.sourceId} · ${entry.severity.label}|"></p>
         <p class="secondary" th:text="|发现 ${#temporals.format(entry.detectedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · 负责人 ${entry.handler == null ? '待分派' : entry.handler}|"></p>
       </li>

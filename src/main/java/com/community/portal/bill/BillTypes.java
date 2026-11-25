@@ -75,7 +75,13 @@ final class BillTypes {
       boolean sample,
       Status status,
       Long latestFeedback,
-      OffsetDateTime updatedAt) {
+      OffsetDateTime updatedAt,
+      boolean feedbackAllowed) {
+    public com.community.portal.web.WorkflowProgress rowProgress(
+        com.community.portal.identity.Role role) {
+      return BillProgress.forRow(this, role, feedbackAllowed);
+    }
+
     public boolean acceptsPaymentFeedback() {
       return status == Status.WAITING || status == Status.RETURNED || status == Status.RECHECK;
     }

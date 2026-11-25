@@ -1,92 +1,99 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('家庭日历', ~{::main})}">
-<main>
-  <p><a class="button quiet back-link" th:href="@{/resident}">居民服务区</a></p>
+<main class="agenda-page">
   <div class="calendar-heading">
     <h1>家庭日历</h1>
-    <nav class="calendar-navigation" aria-label="日历操作">
-      <a class="button" th:href="@{/resident/calendar/memos/new(date=${memoDefaultDate},memoOnly=${memoOnly})}">添加备忘录</a>
-      <a th:href="@{/resident/plans}">周期计划</a>
-      <a class="button quiet" th:if="${previous != null}" th:href="@{/resident/calendar(month=${previous})}">上一月</a>
-      <a class="button quiet" th:href="@{/resident/calendar}">本月</a>
-      <a class="button quiet" th:if="${next != null}" th:href="@{/resident/calendar(month=${next})}">下一月</a>
-    </nav>
+    <a class="button" th:href="@{/resident/calendar/memos/new(date=${memoDefaultDate},memoOnly=${memoOnly})}">添加备忘录</a>
   </div>
-  <section class="panel" aria-label="筛选日历">
+  <section class="panel" aria-label="选择日期与筛选">
+    <nav class="calendar-navigation" aria-label="切换月份">
+      <a class="button quiet" th:if="${previous != null}" th:href="@{/resident/calendar(month=${previous},category=${filters.category},subject=${filters.subject},status=${filters.status})}">上一月</a>
+      <a class="button quiet" th:href="@{/resident/calendar(category=${filters.category},subject=${filters.subject},status=${filters.status})}">本月</a>
+      <a class="button quiet" th:if="${next != null}" th:href="@{/resident/calendar(month=${next},category=${filters.category},subject=${filters.subject},status=${filters.status})}">下一月</a>
+      <a th:href="@{/resident/plans}">周期计划</a>
+    </nav>
     <form class="stack" method="get" th:action="@{/resident/calendar}">
+      <input type="hidden" name="date" th:value="${selectedDate}">
       <div class="calendar-filters">
         <label>年月<input type="month" name="month" min="0001-01" max="9999-12" th:value="${month}" required></label>
         <label>类别
           <select name="category">
-            <option value="">全部可见类别</option>
+            <option value="">全部类别</option>
             <option th:each="category : ${monthView.categories}" th:value="${category}"
                     th:text="${category.label}" th:selected="${category == filters.category}"></option>
           </select>
         </label>
         <label>对象
           <select name="subject">
-            <option value="">全部可见对象</option>
+            <option value="">全部对象</option>
             <option th:each="subject : ${monthView.subjects}" th:value="${subject.key}"
                     th:text="${subject.label}" th:selected="${subject.key == filters.subject}"></option>
           </select>
         </label>
         <label>当前状态
           <select name="status">
-            <option value="">全部可见状态</option>
+            <option value="">全部状态</option>
             <option th:each="status : ${monthView.statuses}" th:value="${status}"
                     th:text="${status}" th:selected="${status == filters.status}"></option>
           </select>
         </label>
       </div>
       <div class="calendar-navigation">
-        <button type="submit">应用筛选</button>
-        <a class="button quiet" th:href="@{/resident/calendar(month=${month})}">清除筛选</a>
+        <button type="submit">应用</button>
+        <a th:href="@{/resident/calendar(month=${month},date=${selectedDate})}">清除筛选</a>
       </div>
     </form>
   </section>
-  <section aria-labelledby="calendar-month">
-    <div class="calendar-heading">
-      <h2 id="calendar-month" th:text="|${month.year} 年 ${month.monthValue} 月|"></h2>
-      <span class="secondary" th:text="|${monthView.count} 项 · ${@portalZone.id}|"></span>
-    </div>
-    <p th:if="${monthView.count == 0}" class="secondary">本月暂无符合条件的事项。</p>
-    <div class="calendar-grid">
-      <div class="calendar-weekday">周一</div>
-      <div class="calendar-weekday">周二</div>
-      <div class="calendar-weekday">周三</div>
-      <div class="calendar-weekday">周四</div>
-      <div class="calendar-weekday">周五</div>
-      <div class="calendar-weekday">周六</div>
-      <div class="calendar-weekday">周日</div>
-      <th:block th:each="day : ${monthView.days}">
-        <div th:unless="${day.inMonth}" class="calendar-day outside" aria-hidden="true"></div>
-        <div th:if="${day.inMonth}" th:id="|day-${day.date}|" class="calendar-day"
-             th:classappend="${day.entries.empty ? 'no-entries' : ''}">
-          <h3 class="calendar-day-number">
-            <time th:datetime="${day.date}" th:aria-current="${day.date == today ? 'date' : null}">
-              <span class="calendar-date-prefix" th:text="|${month.monthValue} 月 |"></span>
-              <span th:text="${day.date.dayOfMonth}"></span><span class="calendar-date-prefix"> 日</span>
-            </time>
-          </h3>
-          <ul class="calendar-items" th:unless="${day.entries.empty}">
-            <li th:each="entry : ${day.entries}">
-              <a class="calendar-item" th:classappend="|calendar-${entry.category.name().toLowerCase()}|"
-                 th:with="memo=${entry.category.name() == 'MEMO'}"
-                 th:href="${memo and memoOnly} ? @{${entry.href()}(memoOnly=true)} : @{${entry.href()}}">
-                <span class="calendar-time" th:unless="${memo}" th:text="${entry.timeLabel()}"></span>
-                <strong th:text="${entry.title}"></strong>
-                <span class="calendar-memo-label" th:if="${memo}">备忘录</span>
-                <th:block th:unless="${memo}">
-                  <span class="calendar-subject" th:text="${entry.subject.label}"></span>
-                  <span class="calendar-state" th:text="${entry.status}"></span>
-                  <span class="secondary" th:unless="${entry.nextStep.empty}" th:text="${entry.nextStep}"></span>
-                </th:block>
-              </a>
-            </li>
-          </ul>
-        </div>
-      </th:block>
-    </div>
-  </section>
+  <div class="agenda-layout">
+    <section aria-labelledby="calendar-month">
+      <div class="calendar-heading">
+        <h2 id="calendar-month" th:text="|${month.year} 年 ${month.monthValue} 月|"></h2>
+        <span class="secondary" th:text="|${monthView.count} 项|"></span>
+      </div>
+      <div class="calendar-grid">
+        <div class="calendar-weekday" th:each="weekday : ${ {'一','二','三','四','五','六','日'} }"
+             th:text="|周${weekday}|"></div>
+        <th:block th:each="day : ${monthView.days}">
+          <div th:unless="${day.inMonth}" class="calendar-day outside" aria-hidden="true"></div>
+          <div th:if="${day.inMonth}" th:id="|day-${day.date}|" class="calendar-day"
+               th:classappend="${day.date == selectedDate ? 'selected-day' : ''}">
+            <a class="calendar-day-link"
+               th:href="@{/resident/calendar(month=${month},date=${day.date},category=${filters.category},subject=${filters.subject},status=${filters.status})} + '#agenda'"
+               th:aria-current="${day.date == selectedDate ? 'date' : null}"
+               th:aria-label="|${day.date}，${day.entries.size()} 项|">
+              <time th:datetime="${day.date}" th:classappend="${day.date == today ? 'today' : ''}" th:text="${day.date.dayOfMonth}"></time>
+              <span class="calendar-mobile-count" th:if="${!day.entries.empty}" th:text="${day.entries.size()}"></span>
+            </a>
+            <ul class="calendar-items" th:unless="${day.entries.empty}" aria-hidden="true">
+              <li th:each="entry, index : ${day.entries}" th:if="${index.index < 2}">
+                <span class="calendar-item compact-calendar-item" th:classappend="|calendar-${entry.category.name().toLowerCase()}|"
+                      th:title="|${entry.category.label} · ${entry.title}|">
+                  <span th:text="${entry.cellTime()}"></span>
+                  <span th:text="${entry.title}"></span>
+                </span>
+              </li>
+            </ul>
+            <span class="calendar-overflow secondary" th:if="${day.entries.size() > 2}" th:text="|还有 ${day.entries.size() - 2} 项|"></span>
+          </div>
+        </th:block>
+      </div>
+    </section>
+    <section class="panel day-agenda" id="agenda" tabindex="-1"
+             th:with="back=@{/resident/calendar(month=${month},date=${selectedDate},category=${filters.category},subject=${filters.subject},status=${filters.status})}">
+      <h2 th:text="|${selectedDate.monthValue} 月 ${selectedDate.dayOfMonth} 日议程|"></h2>
+      <p th:if="${agenda.empty}" class="secondary">这天没有符合条件的事项。</p>
+      <ul class="record-list" th:unless="${agenda.empty}">
+        <li th:each="entry : ${agenda}" th:with="memo=${entry.category.name() == 'MEMO'}">
+          <span class="secondary" th:text="|${entry.cellTime()} · ${entry.category.label}|"></span>
+          <a class="agenda-title" th:href="@{${entry.href()}(memoOnly=${memo && memoOnly ? true : null},calendarBack=${back})}"
+             th:text="${entry.title}"></a>
+          <p th:unless="${memo}"><span th:text="${entry.subject.label}"></span>
+            <span class="status business-status" th:attr="data-tone=${entry.tone.css()}" th:text="${entry.status}"></span>
+          </p>
+          <p class="secondary" th:if="${!memo && !entry.nextStep.empty}" th:text="${entry.nextStep}"></p>
+        </li>
+      </ul>
+    </section>
+  </div>
 </main>
 </html>

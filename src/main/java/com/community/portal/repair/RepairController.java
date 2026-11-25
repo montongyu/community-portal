@@ -136,6 +136,11 @@ public class RepairController {
     var detail = repairs.detail(id, actor);
     var order = detail.order();
     long primary = tracking.canonical(id);
+    model.addAttribute(
+        "workflowTone",
+        com.community.portal.web.PortalView.classify(
+                "repair", primary == id ? order.getStatus().name() : "MERGED")
+            .css());
     boolean admin = actor.role() == Role.ADMIN;
     model.addAttribute("detail", detail);
     model.addAttribute(

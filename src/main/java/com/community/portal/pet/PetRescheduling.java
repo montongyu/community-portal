@@ -105,17 +105,11 @@ class PetRescheduling {
 
   @Transactional
   public void propose(long id, Form form, Actor actor) {
-    var task = authorized(id, actor);
-    var agreement = editable(task);
-    if (form.start() == null || form.end() == null) {
-      throw PetCare.conflict("请提供新预约起止时间。");
-    }
-    var start = pets.zoned(form.start());
-    var end = start.plusMinutes(task.durationMinutes());
-    var window = pets.zoned(form.end());
-    if (end.isAfter(window) || start.isEqual(agreement.startsAt())) {
-      throw PetCare.conflict("请选择不同时间，且新窗口应容纳原服务时长。");
-    }
+    var task = authorized(id, actor, true);
+    var slot = slot(task, form);
+    var start = slot.start();
+    var end = slot.end();
+    var window = slot.windowEnd();
     var worker = pets.application(task, task.selectedId());
     pets.checkAppointment(task, worker.carerId(), start, end, actor);
     if (jdbc.sql(
@@ -141,7 +135,7 @@ class PetRescheduling {
 
   @Transactional
   public void decide(long id, long changeId, Decision decision, String note, Actor actor) {
-    var task = authorized(id, actor);
+    var task = authorized(id, actor, true);
     var change =
         jdbc.sql(HISTORY + " AND q.id = :id")
             .param("task", id)
@@ -182,9 +176,31 @@ class PetRescheduling {
     pets.event(id, actor, "单次改约 #" + changeId + "：" + decision.label + "。");
   }
 
-  private PetCare.Task authorized(long id, Actor actor) {
-    var task = pets.task(id, actor, true);
-    if (actor.role() == Role.RESIDENT) {
+  private record Slot(OffsetDateTime start, OffsetDateTime end, OffsetDateTime windowEnd) {}
+
+  private Slot slot(PetCare.Task task, Form form) {
+    var agreement = editable(task);
+    if (form.start() == null || form.end() == null) throw PetCare.conflict("请提供新预约起止时间。");
+    var start = pets.zoned(form.start());
+    var end = start.plusMinutes(task.durationMinutes());
+    var window = pets.zoned(form.end());
+    if (end.isAfter(window) || start.isEqual(agreement.startsAt())) {
+      throw PetCare.conflict("请选择不同时间，且新窗口应容纳原服务时长。");
+    }
+    return new Slot(start, end, window);
+  }
+
+  @Transactional(readOnly = true)
+  public String warning(long id, Form form, Actor actor) {
+    var task = authorized(id, actor, false);
+    var slot = slot(task, form);
+    var worker = pets.application(task, task.selectedId());
+    return pets.appointmentBlock(task, worker.carerId(), slot.start(), slot.end(), actor);
+  }
+
+  private PetCare.Task authorized(long id, Actor actor, boolean lock) {
+    var task = pets.task(id, actor, lock);
+    if (lock && actor.role() == Role.RESIDENT) {
       lockResidentGrants(task.id(), actor.accountId());
     }
     if (!pets.caseParticipant(id, actor)

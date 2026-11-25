@@ -25,7 +25,7 @@
               th:text="${message.title()}"></a>
           <span class="status" th:unless="${message.expired()}" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
         <p th:text="${message.summary()}"></p>
-        <p class="secondary" th:text="|入站 ${#temporals.format(message.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+        <p class="secondary">收到 <time th:replace="~{shared/status :: time(${message.deliveredAt})}"></time></p>
       </li>
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>

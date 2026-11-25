@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('家庭业务交接', ~{::main})}">
 <main>
   <p><a class="button quiet back-link" th:href="@{${back}}">返回</a></p>
-  <h1>撤权后的业务交接</h1>
+  <h1 th:text="${@portalView.words('handoff')}"></h1>
   <p class="secondary">后续操作请从原业务办理，确认后的安排继续沿用业务变更流程。</p>
   <p class="empty-state" th:if="${handoffs.empty}">暂无交接事项。</p>
   <section class="panel stack" th:each="item : ${handoffs}" th:id="|handoff-${item.id}|"

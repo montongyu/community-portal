@@ -8,6 +8,7 @@ import com.community.portal.identity.Role;
 import com.community.portal.web.BusinessList;
 import com.community.portal.web.FormText;
 import com.community.portal.web.ImageStorage;
+import com.community.portal.web.WorkflowProgress;
 import java.math.BigDecimal;
 import java.sql.Types;
 import java.time.Instant;
@@ -71,7 +72,13 @@ public class RepairService implements CalendarSource {
       RepairCategory category,
       RepairStatus status,
       OffsetDateTime updatedAt,
-      Long mergedInto) {}
+      Long mergedInto,
+      long version,
+      OffsetDateTime stageSince) {
+    public WorkflowProgress rowProgress(Role role) {
+      return RepairProgress.list(this, role);
+    }
+  }
 
   public record Event(
       String actorName,
@@ -106,6 +113,7 @@ public class RepairService implements CalendarSource {
   public enum Work {
     ADMIN,
     RESIDENT_CONFIRM,
+    RESIDENT_REVIEW,
     QUOTE,
     VISIT,
     RESULT
@@ -160,7 +168,10 @@ public class RepairService implements CalendarSource {
         """
         SELECT r.id, CASE WHEN r.service_category IN ('LIGHTING','DRAINAGE')
           THEN coalesce(r.facility_location_snapshot, r.location_details) END AS location,
-          r.service_category AS category, r.status, r.updated_at, m.primary_id AS merged_into,
+          r.service_category AS category, r.status, r.updated_at, r.version, m.primary_id AS merged_into,
+          (SELECT e.occurred_at FROM repair_event e WHERE e.order_id=r.id
+             AND e.to_status=r.status AND e.from_status IS DISTINCT FROM e.to_status
+             ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1) AS stage_since,
           timezone(:browseZone,r.created_at)::date AS submitted_date
         FROM repair_order r
         LEFT JOIN repair_public_merge m ON m.original_id = r.id
@@ -177,7 +188,17 @@ public class RepairService implements CalendarSource {
       actor.requireRole(Role.RESIDENT);
       sql += " AND b.order_id IS NOT NULL AND (" + RepairBookings.RESIDENT_CONFIRM + ")";
     }
-    boolean partnerFilter = work != null && work != Work.ADMIN && work != Work.RESIDENT_CONFIRM;
+    if (work == Work.RESIDENT_REVIEW) {
+      actor.requireRole(Role.RESIDENT);
+      sql +=
+          """
+          AND r.reporter_account_id = :account AND NOT EXISTS (
+            SELECT 1 FROM repair_feedback f WHERE f.order_id = r.id
+              AND f.round_no = r.round_no AND f.author_account_id = :account
+              AND f.kind = 'REVIEW' AND f.superseded_at IS NULL)
+          """;
+    }
+    boolean partnerFilter = work == Work.QUOTE || work == Work.VISIT || work == Work.RESULT;
     var ids = partnerFilter ? partnerWork(actor, work) : List.<Long>of();
     String filter =
         switch (work) {
@@ -186,6 +207,7 @@ public class RepairService implements CalendarSource {
               "merged_into IS NULL AND (status <> 'AWAITING_INSPECTION' OR category IN ('LIGHTING','DRAINAGE'))";
           case RESIDENT_CONFIRM ->
               "merged_into IS NULL AND category IN ('WATER_DELIVERY','PRIVATE_DRAINAGE') AND status='AWAITING_INSPECTION'";
+          case RESIDENT_REVIEW -> "merged_into IS NULL AND status='COMPLETED'";
           default -> ids.isEmpty() ? "false" : "id IN (:workIds)";
         };
     return BusinessList.read(
@@ -249,6 +271,7 @@ public class RepairService implements CalendarSource {
           category.label,
           subject,
           status.label,
+          com.community.portal.web.PortalView.classify("repair", status.name()),
           next,
           startsAt.atZoneSameInstant(zone).toLocalDateTime(),
           endsAt.atZoneSameInstant(zone).toLocalDateTime());
@@ -466,13 +489,50 @@ public class RepairService implements CalendarSource {
   @Transactional
   public void assign(long id, long assigneeId, Actor actor) {
     actor.requireRole(Role.ADMIN);
-    RepairOrder order = visibleOrder(id, actor, true);
+    assign(visibleOrder(id, actor, true), assigneeId, actor);
+  }
+
+  private void assign(RepairOrder order, long assigneeId, Actor actor) {
     RepairStatus previous = order.getStatus();
     order.requireStatus(RepairStatus.ACCEPTED);
     var assignee = directory.lockCandidate(order, assigneeId, actor);
     order.assignTo(assignee.id(), Instant.now());
     handoffs.record(order, assignee.id(), null, "社区派单。", actor);
     event(order, previous, actor, "派给 " + assignee.displayName() + "。");
+  }
+
+  record BatchCandidate(
+      long id, String label, long version, List<PartnerDirectory.Partner> partners) {}
+
+  @Transactional(readOnly = true)
+  BatchCandidate batchCandidate(long id, RepairStatus expected, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    var order = visibleOrder(id, actor, false);
+    order.requireStatus(expected);
+    if (publicTracking.canonical(id) != id) throw PublicRepairTracking.conflict("工单已合并。");
+    String location =
+        order.getCategory().privateService ? order.getCategory().label : order.getLocationDetails();
+    return new BatchCandidate(
+        id,
+        location,
+        order.version(),
+        expected == RepairStatus.ACCEPTED ? directory.candidates(order, actor) : List.of());
+  }
+
+  @Transactional
+  public void applyBatch(
+      long id, long version, RepairStatus expected, String note, Long assignee, Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    var order = visibleOrder(id, actor, true);
+    order.requireStatus(expected);
+    if (version != order.version()) throw PublicRepairTracking.conflict("确认后工单内容已有更新。");
+    if (expected == RepairStatus.SUBMITTED) {
+      update(order, RepairStatus.ACCEPTED, actor, FormText.required(note, "受理说明", 1200));
+    } else if (expected == RepairStatus.ACCEPTED && assignee != null) {
+      assign(order, assignee, actor);
+    } else {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不支持此批量操作。");
+    }
   }
 
   @Transactional

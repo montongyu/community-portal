@@ -199,6 +199,10 @@ public class RepairOrder {
     return createdAt;
   }
 
+  long version() {
+    return version;
+  }
+
   public Instant getUpdatedAt() {
     return updatedAt;
   }

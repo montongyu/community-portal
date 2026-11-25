@@ -1,0 +1,6 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+  <p class="business-print" th:fragment="control"><button type="button" class="quiet" data-print-business>打印或另存 PDF</button>
+    <script defer th:src="@{/assets/business-print.js}"></script></p>
+  <p class="business-print" th:fragment="receipt"><button type="button" class="quiet" data-print-business="receipt">打印照护回执</button>
+    <script defer th:src="@{/assets/business-print.js}"></script></p>
+</th:block>

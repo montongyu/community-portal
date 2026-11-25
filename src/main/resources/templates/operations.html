@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('运营概览', ~{::main})}">
+<main>
+  <h1 th:text="${metric == null ? '运营概览' : metric.label}"></h1>
+  <p class="secondary" th:text="|本社区 · 查询于 ${@portalView.full(computedAt)}|"></p>
+  <div class="page-actions">
+    <a class="button quiet" th:if="${metric != null}" th:href="@{/admin/operations(from=${period.from},to=${period.to})}">返回运营概览</a>
+    <a class="button quiet" th:href="@{/admin/operations/export.csv(from=${period.from},to=${period.to},metric=${metric})}">导出期间明细 CSV</a>
+  </div>
+  <form method="get" th:action="@{/admin/operations}" class="panel business-filter">
+    <input th:if="${metric != null}" type="hidden" name="metric" th:value="${metric}">
+    <div class="calendar-filters">
+      <label>开始日期<input type="date" name="from" th:value="${period.from}" required></label>
+      <label>结束日期<input type="date" name="to" th:value="${period.to}" required></label>
+    </div>
+    <div><button type="submit">查询期间</button></div>
+  </form>
+  <th:block th:if="${metric == null}">
+    <h2>当前待办</h2>
+    <p class="secondary">按当前状态统计，与各待办列表使用同一范围。</p>
+    <div class="operations-metrics">
+      <th:block th:each="group : ${work}">
+        <section class="panel">
+          <h3 th:text="${group.label}"></h3>
+          <ul class="record-list">
+            <li th:each="item : ${group.items}">
+              <a th:href="@{${item.href}}" th:text="${item.label}"></a>
+              <span class="status" th:text="${item.count}"></span>
+            </li>
+          </ul>
+        </section>
+      </th:block>
+    </div>
+    <h2>期间记录</h2>
+    <div class="operations-metrics">
+      <section class="panel" th:each="item : ${summaries}">
+        <h3 th:text="${item.metric.label}"></h3>
+        <a class="metric-value" th:text="${item.counts.amount}"
+           th:href="@{/admin/operations(from=${period.from},to=${period.to},metric=${item.metric})}"></a>
+        <p th:if="${item.metric.name() == 'REPAIR_DONE'}"
+           th:text="${item.counts.average == null ? '平均处理时长 · 数据不足' : '平均处理时长 ' + #numbers.formatDecimal(item.counts.average, 1, 1) + ' 小时（' + item.counts.timed + ' 条有效样本）'}"></p>
+        <p class="secondary" th:text="${item.metric.definition}"></p>
+      </section>
+    </div>
+  </th:block>
+  <section th:if="${metric != null}" class="panel">
+    <p th:text="${metric.definition}"></p>
+    <p th:if="${rows.empty}" class="secondary">所选期间暂无记录。</p>
+    <ul class="record-list">
+      <li th:each="row : ${rows}">
+        <a th:href="@{${metric.path + row.id}}" th:text="|业务 #${row.id}|"></a>
+        <span class="secondary" th:text="${@portalView.full(row.happened)}"></span>
+        <span class="secondary" th:if="${metric.name() == 'REPAIR_DONE'}"
+              th:text="${row.hours == null ? '起点未记录' : #numbers.formatDecimal(row.hours, 1, 1) + ' 小时'}"></span>
+      </li>
+    </ul>
+    <nav class="page-actions" aria-label="明细分页" th:if="${page > 1 || hasNext}">
+      <a th:if="${page > 1}" th:href="@{/admin/operations(from=${period.from},to=${period.to},metric=${metric},page=${page - 1})}">上一页</a>
+      <a th:if="${hasNext}" th:href="@{/admin/operations(from=${period.from},to=${period.to},metric=${metric},page=${page + 1})}">下一页</a>
+    </nav>
+  </section>
+</main>
+</html>

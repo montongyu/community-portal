@@ -3,11 +3,19 @@
 <main>
   <th:block><nav th:replace="~{household/utility-tabs :: tabs('reminders')}"></nav></th:block>
   <p><a class="button quiet back-link" th:href="@{/admin/utility-reminders}">返回人工提醒</a></p>
-  <h1>登记人工提醒</h1>
+  <h1 th:text="${batchMode == true ? '批量生成提醒草稿' : '登记人工提醒'}"></h1>
   <section class="panel">
-    <form method="post" th:action="@{/admin/utility-reminders}" class="stack">
+    <form method="post" th:action="${batchMode == true} ? @{/admin/utility-reminders/batch/preview} : @{/admin/utility-reminders}" class="stack">
+      <fieldset th:if="${batchMode == true}">
+        <legend>选择本社区户号（最多 20 个）</legend>
+        <input type="hidden" name="accountId" value="0">
+        <label class="check" th:each="account : ${accounts}">
+          <input type="checkbox" name="ids" th:value="${account.id}">
+          <span th:text="|${account.kind.label} · ${account.accountNumber}|"></span>
+        </label>
+      </fieldset>
       <div class="form-grid">
-        <label>户号<select name="accountId" required><option value="">请选择本社区户号</option>
+        <label th:unless="${batchMode == true}">户号<select name="accountId" required><option value="">请选择本社区户号</option>
           <option th:each="account : ${accounts}" th:value="${account.id}"
                   th:text="|${account.kind.label} · ${account.accountNumber}|"></option></select></label>
         <label>提醒类型<select name="category" required><option value="">请选择</option>
@@ -23,7 +31,7 @@
         <label>余额时点<input name="balanceAt" type="datetime-local"></label>
       </div>
       <label>余额来源<input name="balanceSource" maxlength="400"></label>
-      <button type="submit">登记并预览接收范围</button>
+      <button type="submit" th:text="${batchMode == true ? '预览草稿' : '登记并预览接收范围'}"></button>
     </form>
   </section>
 </main>

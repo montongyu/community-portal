@@ -53,16 +53,17 @@
   <form th:fragment="filter(page)" method="get" class="panel business-filter" th:action="@{${listContext.root}}">
     <input th:if="${workFilter != null}" type="hidden" name="work" th:value="${workFilter}">
     <input th:if="${confirmOnly == true}" type="hidden" name="confirmOnly" value="true">
-    <th:block th:replace="~{shared/business-list :: fields(${page}, @{${listContext.root}})}"></th:block>
+    <input th:if="${substitutionOnly == true}" type="hidden" name="substitutionOnly" value="true">
+    <th:block th:replace="~{shared/business-list :: fields(${page}, @{${listContext.reset()}})}"></th:block>
   </form>
   <div th:fragment="results(page)" class="business-list-results">
     <p class="secondary">
       <span th:text="|符合条件 ${page.matches} 条|"></span>
-      <span th:if="${page.pending != null}" th:text="| · 全部可见待办 ${page.pending} 条|"></span>
+      <span th:if="${page.pending != null}" th:text="| · 当前有权查看的待办 ${page.pending} 条|"></span>
     </p>
     <div th:if="${page.matches == 0}" class="empty-state">
       <span th:text="${page.total == 0 ? '暂无可查看的记录。' : '没有符合当前筛选条件的记录。'}"></span>
-      <a th:if="${page.total > 0}" th:href="@{${listContext.reset()}}">查看全部</a>
+      <a th:if="${page.total > 0}" th:href="@{${listContext.reset()}}">清除筛选</a>
     </div>
   </div>
   <nav th:fragment="pages(page)" th:if="${page.lastPage > 1}" class="action-row business-list-pagination" aria-label="分页">

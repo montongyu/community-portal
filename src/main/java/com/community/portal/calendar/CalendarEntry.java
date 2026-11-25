@@ -1,5 +1,6 @@
 package com.community.portal.calendar;
 
+import com.community.portal.web.PortalView;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -10,11 +11,28 @@ public record CalendarEntry(
     String title,
     Subject subject,
     String status,
+    PortalView.Tone tone,
     String nextStep,
     LocalDateTime startsAt,
     LocalDateTime endsAt) {
   private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("MM-dd HH:mm");
   private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+
+  public CalendarEntry(
+      Category category,
+      long id,
+      String title,
+      Subject subject,
+      String status,
+      String nextStep,
+      LocalDateTime startsAt,
+      LocalDateTime endsAt) {
+    this(category, id, title, subject, status, PortalView.Tone.NEUTRAL, nextStep, startsAt, endsAt);
+  }
+
+  public String cellTime() {
+    return allDay() ? "全天" : TIME.format(startsAt);
+  }
 
   public enum Category {
     MEAL("社区助餐", "/resident/meals/orders/"),

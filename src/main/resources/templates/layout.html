@@ -11,6 +11,7 @@
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js}"></script>
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
+  <link rel="stylesheet" th:href="@{/assets/portal-operations.css}">
   <script defer th:src="@{/assets/portal-choices.js}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
   <script th:if="${squareSection || (portalPath != null && (#strings.startsWith(portalPath,'/resident/square/topics/') || portalPath == '/admin/community-catalog' || portalPath == '/admin/repair-partners'))}"
@@ -55,6 +56,8 @@
             <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
           </summary>
           <div class="header-account-actions">
+            <a th:href="@{/find}">编号检索</a>
+            <a th:href="@{/help(module=${portalPath})}">帮助</a>
             <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
                th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
             <a th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'">更换头像</a>
@@ -69,6 +72,7 @@
     <div id="portal-content" tabindex="-1" class="portal-content" th:classappend="${rail != null ? 'with-rail' : ''}">
       <a th:if="${workflowSource != null}" class="back-link list-back"
          th:href="@{/messages/{id}(id=${workflowSource.id},returnTo=${workflowSource.listBack})}">返回通知</a>
+      <a th:if="${calendarBack != null}" class="list-back back-link" th:href="@{${calendarBack}} + '#agenda'">返回当日议程</a>
       <th:block th:replace="${content}"></th:block>
       <th:block th:replace="${rail}"></th:block>
     </div>

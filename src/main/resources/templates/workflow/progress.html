@@ -2,7 +2,7 @@
          class="panel workflow-progress" aria-labelledby="workflow-progress-title" id="workflow-progress">
   <div class="workflow-progress-header">
     <h2 id="workflow-progress-title">办理进度</h2>
-    <span class="status" th:classappend="${progress.ended ? 'workflow-ended' : ''}" th:text="${progress.state}"></span>
+    <span class="status business-status" th:attr="data-tone=${workflowTone}" th:text="${progress.state}"></span>
   </div>
   <p th:if="${workflowSource != null}" class="notice" role="status"
      th:text="${workflowProcessed == true || (workflowProcessed == null && progress.ended) ? '该事项已处理。以下是当前办理进度。' : '以下是该通知对应业务的当前办理进度。'}"></p>

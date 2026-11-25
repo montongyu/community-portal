@@ -4,9 +4,13 @@
     <p class="secondary" th:if="${group.active().empty}">暂无待办。</p>
     <ul class="workbench-links" th:unless="${group.active().empty}">
       <li th:each="item : ${group.active()}">
-        <a th:href="@{${item.href}}">
+        <a th:href="@{${item.target()}}">
           <span th:text="${item.label}"></span><span class="status" th:text="${item.count}"></span>
         </a>
+        <small class="secondary" th:if="${item.context != null}">
+          <span th:text="${item.context}"></span>
+          <span th:if="${item.risk}" class="status business-status" data-tone="alert">已过截止日期</span>
+        </small>
       </li>
     </ul>
   </section>

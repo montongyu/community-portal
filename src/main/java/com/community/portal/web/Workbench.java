@@ -25,7 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class Workbench {
-  public record Item(String label, String href, long count) {}
+  public record Item(
+      String label, String href, long count, String direct, String context, boolean risk) {
+    public Item(String label, String href, long count) {
+      this(label, href, count, null, null, false);
+    }
+
+    public String target() {
+      return count == 1 && direct != null ? direct : href;
+    }
+  }
 
   public record Group(String label, List<Item> items) {
     public List<Item> active() {
@@ -56,6 +65,8 @@ public class Workbench {
   private final IncidentCases incidents;
   private final ResidentCalendar calendar;
   private final PlanRepository plans;
+  private final com.community.portal.household.HouseholdInvitations invitations;
+  private final PortalView view;
 
   Workbench(
       JdbcClient jdbc,
@@ -72,7 +83,9 @@ public class Workbench {
       BillQueries bills,
       IncidentCases incidents,
       ResidentCalendar calendar,
-      PlanRepository plans) {
+      PlanRepository plans,
+      com.community.portal.household.HouseholdInvitations invitations,
+      PortalView view) {
     this.jdbc = jdbc;
     this.zone = zone;
     this.registrations = registrations;
@@ -88,6 +101,8 @@ public class Workbench {
     this.incidents = incidents;
     this.calendar = calendar;
     this.plans = plans;
+    this.invitations = invitations;
+    this.view = view;
   }
 
   @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -126,28 +141,85 @@ public class Workbench {
                   pet("待回应改约", "reschedule", actor),
                   pet("已提交待雇主处理", "applications", actor),
                   planChanges(actor)));
-      case RESIDENT ->
-          new Board(
-              List.of(
-                  new Group(
-                      "待确认事项",
-                      List.of(
-                          new Item(
-                              "待确认收餐",
-                              "/resident/meals/orders?state=DELIVERED&confirmOnly=true",
-                              meals.list(browse("DELIVERED"), actor, true).matches()),
-                          pet("待处理照护申请", "review", actor),
-                          pet("待验收照护回执", "verify", actor),
-                          new Item(
-                              "待验收便民服务",
-                              "/resident/repairs?work=RESIDENT_CONFIRM",
-                              repairs
-                                  .list(browse(null), actor, RepairService.Work.RESIDENT_CONFIRM)
-                                  .matches())))),
-              List.of(),
-              List.of(),
-              calendar.upcoming(LocalDate.now(zone), zone, actor));
+      case RESIDENT -> resident(actor);
     };
+  }
+
+  private Board resident(Actor actor) {
+    var delivery = meals.list(browse("DELIVERED"), actor, true);
+    var replacements = meals.list(browse(null), actor, false, true);
+    var repairWork = repairs.list(browse(null), actor, RepairService.Work.RESIDENT_CONFIRM);
+    var payment = bills.paymentWork(actor);
+    var repairReviews = repairs.list(browse(null), actor, RepairService.Work.RESIDENT_REVIEW);
+    var suggestions =
+        new Group(
+            "可选评价",
+            List.of(
+                pet("评价照护服务", "evaluate", actor),
+                item(
+                    "评价报修或便民服务",
+                    "/resident/repairs?work=RESIDENT_REVIEW",
+                    repairReviews,
+                    row -> "/resident/repairs/" + row.id() + "#repair-feedback")));
+    var today = LocalDate.now(zone);
+    String billNote = payment.deadline() == null ? null : "最近截止 " + payment.deadline();
+    String base = "/resident/meals/orders";
+    var required =
+        new Group(
+            "我的事项",
+            List.of(
+                item(
+                    "售罄替换待确认",
+                    base + "?substitutionOnly=true",
+                    replacements,
+                    row -> base + "/" + row.id() + "/substitutions/" + row.substitutionId()),
+                item(
+                    "待确认收餐",
+                    base + "?state=DELIVERED&confirmOnly=true",
+                    delivery,
+                    row -> base + "/" + row.id() + "#meal-advance"),
+                new Item(
+                    "待填写或补充缴费反馈",
+                    "/resident/bills?feedbackOnly=true",
+                    payment.total(),
+                    payment.singleId() == null
+                        ? null
+                        : "/resident/bills/" + payment.singleId() + "#bill-payment",
+                    billNote,
+                    payment.deadline() != null && payment.deadline().isBefore(today)),
+                new Item(
+                    "待回应家庭邀请", "/resident/households#invitations", invitations.pendingCount(actor)),
+                pet("待处理照护申请", "review", actor),
+                pet("待回应照护改约", "changes", actor),
+                pet("待验收照护回执", "verify", actor),
+                item(
+                    "待验收便民服务",
+                    "/resident/repairs?work=RESIDENT_CONFIRM",
+                    repairWork,
+                    row ->
+                        detailLink(
+                                "/resident/repairs/" + row.id(),
+                                "/resident/repairs?work=RESIDENT_CONFIRM")
+                            + "#repair-inspection")));
+    return new Board(
+        suggestions.active().isEmpty() ? List.of(required) : List.of(required, suggestions),
+        List.of(),
+        List.of(),
+        calendar.upcoming(today, zone, actor));
+  }
+
+  private static <T> Item item(
+      String label,
+      String href,
+      BusinessList.Page<T> page,
+      java.util.function.Function<T, String> direct) {
+    return new Item(
+        label,
+        href,
+        page.matches(),
+        page.matches() == 1 ? direct.apply(page.entries().getFirst()) : null,
+        null,
+        false);
   }
 
   private Board admin(Actor actor) {
@@ -226,10 +298,25 @@ public class Workbench {
   }
 
   private Item repair(String label, String status, Actor actor) {
+    var page = repairs.list(browse(status), actor, RepairService.Work.ADMIN);
+    String list = "/admin/repairs?work=ADMIN&state=" + status;
+    if (page.matches() != 1) return new Item(label, list, page.matches());
+    var first = page.entries().getFirst();
+    String fragment =
+        switch (status) {
+          case "SUBMITTED" -> "#repair-accept";
+          case "ACCEPTED" -> "#repair-assign";
+          default -> "#repair-inspection";
+        };
+    var time = first.stageSince();
+    String elapsed = time == null ? "暂无可核实时间" : "本阶段已过 " + view.waiting(time);
     return new Item(
         label,
-        "/admin/repairs?work=ADMIN&state=" + status,
-        repairs.list(browse(status), actor, RepairService.Work.ADMIN).matches());
+        list,
+        1,
+        detailLink("/admin/repairs/" + first.id(), list) + fragment,
+        elapsed,
+        false);
   }
 
   private Item partner(String label, RepairService.Work kind, Actor actor) {
@@ -258,15 +345,38 @@ public class Workbench {
   }
 
   private Item pet(String label, String work, Actor actor) {
-    return new Item(
+    String base = actor.role().getPath() + "/pets";
+    var page = pets.list(browse(null), actor, work);
+    String list = base + "?work=" + work;
+    return item(
         label,
-        actor.role().getPath() + "/pets?work=" + work,
-        pets.list(browse(null), actor, work).matches());
+        list,
+        page,
+        row -> {
+          String url = detailLink(base + "/" + row.id(), list);
+          return switch (work) {
+            case "review" -> url + "#pet-applications";
+            case "changes" -> url + "#pet-reschedule";
+            case "verify" -> url + "#pet-visit";
+            case "evaluate" -> base + "/" + row.id() + "/records#pet-evaluation";
+            case "reschedule" -> url + "&tab=reschedule#pet-reschedule";
+            case "visits" -> url + "&tab=visit#pet-visit";
+            default -> url + "&tab=applications#pet-applications";
+          };
+        });
   }
 
   private Item planChanges(Actor actor) {
     return new Item(
         "待处理周期变更", actor.role().getPath() + "/plan-changes", plans.pendingStaffChanges(actor));
+  }
+
+  private static String detailLink(String path, String list) {
+    return org.springframework.web.util.UriComponentsBuilder.fromPath(path)
+        .queryParam("returnTo", "{back}")
+        .encode()
+        .buildAndExpand(list)
+        .toUriString();
   }
 
   private static Board tasks(String label, List<Item> items) {

@@ -26,6 +26,7 @@
   </section>
   <section xmlns:th="http://www.thymeleaf.org" th:fragment="receipt" id="pet-visit" class="panel" th:if="${!detail.checklist.empty || (live && (owner || carer))}">
     <h2>照护回执和清单</h2>
+    <th:block th:replace="~{shared/print :: receipt}"></th:block>
     <form id="pet-arrive" method="post" data-workflow-direct data-workflow-direct-mirror th:if="${carer && state == 'CONFIRMED'}" th:action="@{${route + '/arrive'}}">
       <button type="submit">登记到达</button>
     </form>

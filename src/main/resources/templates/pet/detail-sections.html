@@ -33,8 +33,10 @@
   <th:block th:fragment="apply">
     <section id="pet-apply" class="panel" th:if="${detail.canApply}">
       <h2>申请照护</h2>
-      <form class="stack" method="post" th:action="@{${route + '/apply'}}">
+      <form class="stack" method="post" th:action="@{${route + '/apply'}}"
+            th:attr="data-schedule-check=@{${route + '/apply-check'}}" data-schedule-fields="startTime">
         <label>可到访时间<input type="time" name="startTime" required></label>
+        <p class="secondary" data-schedule-warning role="status" hidden></p>
         <label>申请说明<textarea name="note" required maxlength="500"></textarea></label>
         <button type="submit">提交照护申请</button>
       </form>

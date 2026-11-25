@@ -306,9 +306,21 @@ public class PetCare implements CalendarSource {
       scope += " AND EXISTS (" + PETS + " AND i.id = t.pet_id)";
       scope +=
           switch (work) {
+            case "changes" ->
+                """
+          AND t.state='CONFIRMED' AND EXISTS (
+            SELECT 1 FROM pet_agreement a JOIN pet_reschedule q ON q.task_id=a.task_id
+            WHERE a.task_id=t.id AND a.starts_at>CURRENT_TIMESTAMP
+              AND q.decision IS NULL AND q.proposer_role='CARER')
+          AND NOT EXISTS (SELECT 1 FROM recurring_occurrence o WHERE o.pet_task_id=t.id)
+          """;
             case "review" ->
                 """
           AND t.state='OPEN' AND EXISTS (SELECT 1 FROM pet_application p WHERE p.task_id=t.id)
+          """;
+            case "evaluate" ->
+                """
+          AND t.state='VERIFIED' AND NOT EXISTS (SELECT 1 FROM pet_review r WHERE r.task_id=t.id)
           """;
             case "verify" ->
                 """
@@ -329,7 +341,10 @@ public class PetCare implements CalendarSource {
                   .param("account", actor.accountId())
                   .param("browseZone", zone.getId());
           if (residentWork)
-            query.param("actor", actor.accountId()).param("action", Action.CONFIRM.name());
+            query
+                .param("actor", actor.accountId())
+                .param(
+                    "action", ("changes".equals(work) ? Action.RESCHEDULE : Action.CONFIRM).name());
           return query;
         },
         TASKS + scope,
@@ -369,6 +384,7 @@ public class PetCare implements CalendarSource {
           "宠物到访照护",
           new CalendarEntry.Subject("pet-" + petId, petName),
           state.label,
+          com.community.portal.web.PortalView.classify("pet", state.name()),
           next,
           startsAt.atZoneSameInstant(zone).toLocalDateTime(),
           endsAt.atZoneSameInstant(zone).toLocalDateTime());
@@ -588,21 +604,36 @@ public class PetCare implements CalendarSource {
                 .noneMatch(k -> k.step() == KeyStep.RETURN && side.equals(k.side())));
   }
 
+  @Transactional(readOnly = true)
+  public String applicationWarning(long id, LocalTime startTime, Actor actor) {
+    actor.requireRole(Role.CARER);
+    var task = task(id, actor, false);
+    visibleApplications(task, actor);
+    requireState(task, State.OPEN);
+    var start = applicationStart(task, startTime);
+    return appointmentBlock(
+        task, actor.accountId(), start, start.plusMinutes(task.durationMinutes()), actor);
+  }
+
+  private OffsetDateTime applicationStart(Task task, LocalTime requested) {
+    if (requested == null) throw bad("请选择可到访时间。");
+    var start = zoned(task.windowStart().atZoneSameInstant(zone).toLocalDate().atTime(requested));
+    if (start.isBefore(task.windowStart())
+        || start.plusMinutes(task.durationMinutes()).isAfter(task.windowEnd())
+        || !start.isAfter(OffsetDateTime.now(zone))) {
+      throw bad("申请时段必须在需求允许的到访范围内。");
+    }
+    return start;
+  }
+
   @Transactional
   public void apply(long id, LocalTime startTime, String note, Actor actor) {
     actor.requireRole(Role.CARER);
     Task task = task(id, actor, true);
     requireState(task, State.OPEN);
     dossier.requireQualified(actor.accountId(), actor.communityId(), task.petType());
-    if (startTime == null) throw bad("请选择可到访时间。");
-    OffsetDateTime start =
-        zoned(task.windowStart().atZoneSameInstant(zone).toLocalDate().atTime(startTime));
+    OffsetDateTime start = applicationStart(task, startTime);
     OffsetDateTime end = start.plusMinutes(task.durationMinutes());
-    if (start.isBefore(task.windowStart())
-        || end.isAfter(task.windowEnd())
-        || !start.isAfter(OffsetDateTime.now(zone))) {
-      throw bad("申请时段必须在需求允许的到访范围内。");
-    }
     if (jdbc.sql(
                 """
         INSERT INTO pet_application (task_id, carer_id, starts_at, ends_at, note)
@@ -1036,6 +1067,10 @@ public class PetCare implements CalendarSource {
       return new AccessInfo(null, task.privateContact(), null, "联系雇主");
     }
     return null;
+  }
+
+  public void requireVisible(long id, Actor actor) {
+    visibleApplications(task(id, actor, false), actor);
   }
 
   Task task(long id, Actor actor, boolean lock) {

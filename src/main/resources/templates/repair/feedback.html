@@ -1,6 +1,6 @@
 <section xmlns:th="http://www.thymeleaf.org" th:fragment="section" class="panel"
          th:if="${detail.canReport || !detail.feedback.empty}">
-  <h2>评价与问题反馈</h2>
+  <h2 id="repair-feedback">评价与问题反馈</h2>
   <div class="grid" th:if="${detail.canReport}">
     <details th:if="${detail.canReview}">
       <summary>服务评价</summary>
