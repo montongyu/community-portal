@@ -1,6 +1,8 @@
 package com.community.portal.web;
 
+import com.community.portal.bill.MobileBillController;
 import com.community.portal.bill.MobileRepairInboxController;
+import com.community.portal.household.MobileUtilityLinkController;
 import com.community.portal.meal.MobileMealController;
 import com.community.portal.pet.MobilePetController;
 import com.community.portal.repair.MobileRepairController;
@@ -25,6 +27,8 @@ import org.springframework.web.server.ResponseStatusException;
       MobileMealController.class,
       MobilePetController.class,
       MobileRepairController.class,
+      MobileBillController.class,
+      MobileUtilityLinkController.class,
       MobileRepairInboxController.class
     })
 class MobileErrors {
@@ -45,6 +49,7 @@ class MobileErrors {
 
   @ExceptionHandler({
     HttpMessageNotReadableException.class,
+    org.springframework.validation.BindException.class,
     MissingServletRequestParameterException.class,
     MethodArgumentTypeMismatchException.class,
     org.springframework.web.multipart.support.MissingServletRequestPartException.class

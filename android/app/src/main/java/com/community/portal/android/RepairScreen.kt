@@ -45,7 +45,7 @@ private sealed interface RepairDestination {
     data class Notice(val id: Long) : RepairDestination
 }
 
-private data class RepairPicture(val bytes: ByteArray, val preview: Bitmap)
+internal data class RepairPicture(val bytes: ByteArray, val preview: Bitmap)
 private const val MAX_PHOTO = 5 * 1024 * 1024
 
 internal fun repairPreview(bytes: ByteArray): Bitmap? {
@@ -60,7 +60,7 @@ internal fun repairPreview(bytes: ByteArray): Bitmap? {
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }
 
-private suspend fun loadPicture(context: Context, uri: Uri): RepairPicture = withContext(Dispatchers.IO) {
+internal suspend fun loadPicture(context: Context, uri: Uri): RepairPicture = withContext(Dispatchers.IO) {
     val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
         val output = ByteArrayOutputStream()
         val buffer = ByteArray(8192)

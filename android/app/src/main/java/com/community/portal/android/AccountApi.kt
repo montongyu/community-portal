@@ -132,19 +132,28 @@ internal class AccountApi(private val context: Context, private val endpoint: St
                 "photo", "repair-photo", photo)
         }
 
+    suspend fun billReceipt(id: Long, feedback: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/bills/$id/receipts/$feedback"))
+    }
+
+    suspend fun submitBillPayment(id: Long, fields: Map<String, String>, photo: ByteArray?): JSONObject =
+        withContext(Dispatchers.IO) { multipart("/bills/$id/payments", fields, "receipt", "payment-receipt", photo) }
+
     private fun multipart(path: String, fields: Map<String, String>, part: String, filename: String,
-        bytes: ByteArray): JSONObject {
+        bytes: ByteArray?): JSONObject {
         val boundary = UUID.randomUUID().toString()
         val start = buildString {
             fields.forEach { (name, value) ->
                 append("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n")
                 append("Content-Type: text/plain; charset=UTF-8\r\n\r\n$value\r\n")
             }
-            append("--$boundary\r\nContent-Disposition: form-data; name=\"$part\"; filename=\"$filename\"\r\n")
-            append("Content-Type: application/octet-stream\r\n\r\n")
+            if (bytes != null) {
+                append("--$boundary\r\nContent-Disposition: form-data; name=\"$part\"; filename=\"$filename\"\r\n")
+                append("Content-Type: application/octet-stream\r\n\r\n")
+            }
         }
-        val end = "\r\n--$boundary--\r\n"
-        return json(request(path, "POST", start.toByteArray() + bytes + end.toByteArray(),
+        val end = (if (bytes == null) "" else "\r\n") + "--$boundary--\r\n"
+        return json(request(path, "POST", start.toByteArray() + (bytes ?: byteArrayOf()) + end.toByteArray(),
             "multipart/form-data; boundary=$boundary"))
     }
 
