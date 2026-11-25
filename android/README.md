@@ -35,3 +35,5 @@ adb shell am start -S -n com.community.portal.android/.MainActivity
 调试 APK SHA-256 为 4287BB635C4833A076FD705FBFB9B5E115D9E78C473B70F561EDDEB8460D5CD2。
 
 第二步的 APK 构建、账号接口和验收结果见 [安卓第二步](PHASE-2.md)。
+
+第三步的居民公共报修、消息接口和跨端验收见 [安卓第三步](PHASE-3.md)。
