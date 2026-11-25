@@ -2,11 +2,15 @@ package com.community.portal.repair;
 
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
+import java.util.function.LongSupplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
@@ -18,10 +22,12 @@ import org.springframework.web.server.ResponseStatusException;
 public class MobileRepairSubmissions {
   private final JdbcClient jdbc;
   private final RepairService repairs;
+  private final ObjectMapper json;
 
-  MobileRepairSubmissions(JdbcClient jdbc, RepairService repairs) {
+  MobileRepairSubmissions(JdbcClient jdbc, RepairService repairs, ObjectMapper json) {
     this.jdbc = jdbc;
     this.repairs = repairs;
+    this.json = json;
   }
 
   public record Submission(long id, RepairStatus status, String statusLabel) {}
@@ -33,7 +39,52 @@ public class MobileRepairSubmissions {
     if (photo.isEmpty() || photo.getSize() > 5L * 1024 * 1024) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择可读取的 JPG 或 PNG 照片（最大 5 MB）。");
     }
-    byte[] fingerprint = fingerprint(location, description, photo);
+    long id =
+        once(
+            token,
+            fingerprint(location, description, photo),
+            actor,
+            () ->
+                repairs.submit(
+                    RepairCategory.LIGHTING, null, location, description, null, photo, actor));
+    RepairStatus status =
+        jdbc.sql("SELECT status FROM repair_order WHERE id=:order")
+            .param("order", id)
+            .query(RepairStatus.class)
+            .single();
+    return new Submission(id, status, status.label);
+  }
+
+  @Transactional
+  public long book(
+      UUID token,
+      RepairCategory category,
+      RepairBookings.Form form,
+      BigDecimal expected,
+      Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    if (token == null || form == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少预约资料或提交标识。");
+    }
+    byte[] fingerprint;
+    try {
+      var digest = MessageDigest.getInstance("SHA-256");
+      // The public-repair payload begins with two SHA-256 digests. Use a distinct input format
+      // here.
+      digest.update("convenience-booking/v1\0".getBytes(StandardCharsets.UTF_8));
+      digest.update(category.name().getBytes(StandardCharsets.UTF_8));
+      digest.update((byte) 0);
+      digest.update(json.writeValueAsBytes(form));
+      fingerprint =
+          digest.digest(
+              json.writeValueAsBytes(expected == null ? null : expected.stripTrailingZeros()));
+    } catch (NoSuchAlgorithmException | JsonProcessingException failure) {
+      throw new IllegalStateException(failure);
+    }
+    return once(token, fingerprint, actor, () -> repairs.book(category, form, expected, actor));
+  }
+
+  private long once(UUID token, byte[] fingerprint, Actor actor, LongSupplier save) {
     int claimed =
         scope(
                 jdbc.sql(
@@ -64,9 +115,9 @@ public class MobileRepairSubmissions {
               .optional()
               .orElseThrow(
                   () ->
-                      new ResponseStatusException(HttpStatus.CONFLICT, "此提交标识已用于另一份报修，请先刷新工单列表。"));
+                      new ResponseStatusException(HttpStatus.CONFLICT, "此提交标识已用于另一份工单，请先刷新工单列表。"));
     } else {
-      id = repairs.submit(RepairCategory.LIGHTING, null, location, description, null, photo, actor);
+      id = save.getAsLong();
       scope(
               jdbc.sql(
                   """
@@ -78,12 +129,7 @@ public class MobileRepairSubmissions {
           .param("order", id)
           .update();
     }
-    RepairStatus status =
-        jdbc.sql("SELECT status FROM repair_order WHERE id=:order")
-            .param("order", id)
-            .query(RepairStatus.class)
-            .single();
-    return new Submission(id, status, status.label);
+    return id;
   }
 
   private JdbcClient.StatementSpec scope(

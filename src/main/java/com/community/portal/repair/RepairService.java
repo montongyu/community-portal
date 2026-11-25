@@ -740,6 +740,33 @@ public class RepairService implements CalendarSource {
     return order;
   }
 
+  public record QuoteNotice(String label, String disposition) {}
+
+  @Transactional(
+      readOnly = true,
+      isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+  public QuoteNotice quoteNotice(long id, long quoteId, Actor actor) {
+    var order = visibleOrder(id, actor, false);
+    var quote =
+        fees.history(id).stream()
+            .filter(row -> row.id() == quoteId)
+            .findFirst()
+            .orElseThrow(this::missingOrder);
+    String disposition =
+        quote.roundNo() != order.getRoundNo()
+            ? "已过轮次"
+            : quote.decision() != null
+                ? quote.decision().label
+                : !canConfirm(order, actor) || order.getStatus() != RepairStatus.ASSIGNED
+                    ? "已失效"
+                    : null;
+    return new QuoteNotice(quote.kind().label, disposition);
+  }
+
+  RepairCategory visibleCategory(long id, Actor actor) {
+    return visibleOrder(id, actor, false).getCategory();
+  }
+
   public void requireVisible(long id, Actor actor) {
     visibleOrder(id, actor, false);
   }

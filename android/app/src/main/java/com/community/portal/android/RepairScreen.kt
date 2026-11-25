@@ -40,7 +40,8 @@ private sealed interface RepairDestination {
     data object Orders : RepairDestination
     data object New : RepairDestination
     data object Inbox : RepairDestination
-    data class Order(val id: Long, val publicView: Boolean = false) : RepairDestination
+    data class Booking(val type: ConvenienceType) : RepairDestination
+    data class Order(val id: Long, val publicView: Boolean = false, val quoteId: Long? = null) : RepairDestination
     data class Notice(val id: Long) : RepairDestination
 }
 
@@ -115,6 +116,7 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
     var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
+    var bookingSuccess by remember { mutableStateOf("") }
     var draftError by remember { mutableStateOf("") }
     var location by rememberSaveable { mutableStateOf("") }
     var description by rememberSaveable { mutableStateOf("") }
@@ -123,6 +125,7 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
     var loadingPicture by remember { mutableStateOf(false) }
     var submissionId by remember { mutableStateOf<String?>(null) }
     var unknown by remember { mutableStateOf(false) }
+    val bookingDrafts = remember { ConvenienceType.entries.associateWith { ConvenienceDraft() } }
     var cameraName by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun networkError(failure: Exception, fallback: String): String {
@@ -133,13 +136,15 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
 
     fun open(next: RepairDestination) {
         notice = ""
+        bookingSuccess = ""
         routes.add(next)
     }
 
     fun back() {
-        if (submitting || loadingPicture) return
+        if (submitting || loadingPicture || loading) return
         if (routes.size == 1) onBack() else {
             notice = ""
+            bookingSuccess = ""
             routes.removeAt(routes.lastIndex)
         }
     }
@@ -164,7 +169,7 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                     details[route] = api.get("/repairs/${route.id}$suffix")
                 }
                 is RepairDestination.Notice -> details[route] = api.get("/repair-messages/${route.id}")
-                RepairDestination.New -> Unit
+                RepairDestination.New, is RepairDestination.Booking -> Unit
             }
         } catch (failure: Exception) {
             notice = networkError(failure, "暂时无法连接服务器，请重试。")
@@ -266,12 +271,13 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                     Text(if (routes.size == 1) "返回工作台" else "返回")
                 }
                 if (route != RepairDestination.New) TextButton(
-                    onClick = { refresh++ }, enabled = !refreshing,
+                    onClick = { refresh++ }, enabled = !refreshing && !loading,
                 ) { Text("刷新") }
             }
             HorizontalDivider()
             if (refreshing || submitting || loading || loadingPicture) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (notice.isNotBlank()) Text(notice, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error)
+            if (bookingSuccess.isNotBlank()) Text(bookingSuccess, Modifier.padding(vertical = 8.dp))
             when (route) {
                 RepairDestination.Orders, RepairDestination.Inbox -> {
                     val inbox = route == RepairDestination.Inbox
@@ -300,6 +306,11 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                     Button(onClick = { open(RepairDestination.New) }) {
                                         Text(if (unknown) "查看待确认的提交" else "提交公共报修")
                                     }
+                                    ConvenienceType.entries.forEach { type ->
+                                        OutlinedButton(onClick = { open(RepairDestination.Booking(type)) }) {
+                                            Text(type.title)
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -315,7 +326,7 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                     Text(if (inbox) row.getString("title") else "#$id · ${row.getString("category")}",
                                         style = MaterialTheme.typography.titleMedium)
                                     if (inbox) {
-                                        val status = if (row.isNull("readAt")) "未读" else "已读"
+                                        val status = row.field("disposition").ifBlank { if (row.isNull("readAt")) "未读" else "已读" }
                                         Text("$status · ${time(row.text("deliveredAt"))}")
                                     } else {
                                         if (row.text("location").isNotBlank()) Text(row.text("location"))
@@ -371,12 +382,25 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                     Text(if (unknown) "重试同一笔提交" else "提交报修")
                                 }
                             }
+                            is RepairDestination.Booking -> ConvenienceBooking(
+                                api, route.type, bookingDrafts.getValue(route.type), refresh, onExpired,
+                                onWorking = { loading = it },
+                                onBooked = { id, visible ->
+                                    routes.removeAt(routes.lastIndex)
+                                    if (visible) open(RepairDestination.Order(id))
+                                    bookingSuccess = "预约已提交，工单 #$id。"
+                                },
+                            )
                             is RepairDestination.Order -> details[route]?.let { order ->
                                 Text("工单 #${order.getLong("id")}", style = MaterialTheme.typography.headlineSmall)
                                 Text(order.getString("category") + " · " + order.getString("statusLabel"))
                                 if (order.getBoolean("publicView")) Text("公共进度")
                                 if (order.text("location").isNotBlank()) Text("具体位置 · " + order.text("location"))
                                 if (order.text("description").isNotBlank()) Text(order.text("description"))
+                                order.optJSONObject("booking")?.let {
+                                    ConvenienceDetails(api, order, route.quoteId, onExpired,
+                                        onWorking = { loading = it }, onSaved = { refresh++ })
+                                }
                                 Text("处理时间线", style = MaterialTheme.typography.titleMedium)
                                 order.rows("history").forEach { entry ->
                                     OutlinedCard(Modifier.fillMaxWidth()) {
@@ -399,7 +423,8 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                 Text(message.getString("title"), style = MaterialTheme.typography.headlineSmall)
                                 Text(time(message.text("deliveredAt")))
                                 Text(message.getString("summary"))
-                                if (message.isNull("readAt")) {
+                                if (message.field("disposition").isNotBlank()) Text(message.field("disposition"))
+                                if (message.isNull("readAt") && message.optBoolean("canMarkRead", true)) {
                                     Button(onClick = {
                                         if (!loading) {
                                             loading = true
@@ -414,11 +439,15 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                             }
                                         }
                                     }, enabled = !loading && !refreshing) { Text("标为已读") }
-                                } else Text("已读 · " + time(message.text("readAt")))
+                                } else if (!message.isNull("readAt")) Text("已读 · " + time(message.text("readAt")))
                                 val target = message.getJSONObject("target")
                                 OutlinedButton(onClick = {
-                                    open(RepairDestination.Order(target.getLong("id"), target.getBoolean("publicView")))
-                                }, enabled = !loading) { Text("查看工单 #${target.getLong("id")}") }
+                                    open(RepairDestination.Order(target.getLong("id"), target.getBoolean("publicView"),
+                                        if (target.isNull("quoteId")) null else target.getLong("quoteId")))
+                                }, enabled = !loading) {
+                                    Text(if (target.isNull("quoteId")) "查看工单 #${target.getLong("id")}"
+                                        else "查看工单 #${target.getLong("id")} 的报价")
+                                }
                             }
                             else -> Unit
                         }

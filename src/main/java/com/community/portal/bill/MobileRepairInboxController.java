@@ -29,7 +29,7 @@ public class MobileRepairInboxController {
     this.zone = zone;
   }
 
-  record Target(long id, boolean publicView) {}
+  record Target(long id, boolean publicView, Long quoteId) {}
 
   record Message(
       long id,
@@ -37,6 +37,8 @@ public class MobileRepairInboxController {
       String summary,
       OffsetDateTime deliveredAt,
       OffsetDateTime readAt,
+      boolean canMarkRead,
+      String disposition,
       Target target) {}
 
   record Page(List<Message> entries, int page, int lastPage) {}
@@ -55,7 +57,6 @@ public class MobileRepairInboxController {
             true);
     var entries =
         result.entries().stream()
-            .filter(message -> !message.expired())
             .map(
                 message -> {
                   try {
@@ -66,6 +67,7 @@ public class MobileRepairInboxController {
                   }
                 })
             .filter(java.util.Objects::nonNull)
+            .filter(message -> filter != ResidentInbox.Filter.UNREAD || message.canMarkRead())
             .toList();
     return new Page(entries, result.page(), result.lastPage());
   }
@@ -79,6 +81,7 @@ public class MobileRepairInboxController {
   @PostMapping("/{id}/read")
   Message read(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
     var message = detail(id, actor);
+    if (!message.canMarkRead()) return message;
     var readAt = inbox.markRead(id, actor);
     return new Message(
         id,
@@ -86,18 +89,35 @@ public class MobileRepairInboxController {
         message.summary(),
         message.deliveredAt(),
         local(readAt),
+        message.canMarkRead(),
+        message.disposition(),
         message.target());
   }
 
   private Message visible(ResidentInbox.Message message, Actor actor) {
-    if (message.expired()) throw ResidentInbox.notFound();
+    boolean fee = message.serviceKind() == ServiceNoticePolicy.Kind.REPAIR_QUOTE;
+    if (message.expired() && !fee) throw ResidentInbox.notFound();
     String destination = WorkflowNotices.target(message);
     if (destination == null) throw ResidentInbox.notFound();
     var path = REPAIR_PATH.matcher(URI.create(destination).getPath());
     if (!path.matches()) throw ResidentInbox.notFound();
     long repair = Long.parseLong(path.group(1));
     boolean publicView = path.group(2) != null;
-    if (publicView) {
+    Long quoteId = null;
+    String disposition = null;
+    String title = message.title();
+    String summary = message.summary();
+    if (fee) {
+      var key = message.progressKey();
+      if (key == null || !key.matches("REPAIR_QUOTE:[0-9]{1,18}")) throw ResidentInbox.notFound();
+      long origin = Long.parseLong(key.substring("REPAIR_QUOTE:".length()));
+      var quote = repairs.quoteNotice(repair, origin, actor);
+      quoteId = origin;
+      title = quote.label();
+      disposition = quote.disposition();
+      if (message.expired() && disposition == null) disposition = "已失效";
+      summary = disposition == null ? "有费用待确认，请核对本工单报价。" : "此费用通知已结束，可查看原报价及处理记录。";
+    } else if (publicView) {
       try {
         repairs.requireVisible(repair, actor);
         publicView = false;
@@ -110,11 +130,13 @@ public class MobileRepairInboxController {
     }
     return new Message(
         message.id(),
-        message.title(),
-        message.summary(),
+        title,
+        summary,
         local(message.deliveredAt()),
         local(message.readAt()),
-        new Target(repair, publicView));
+        !message.expired() && disposition == null,
+        disposition,
+        new Target(repair, publicView, quoteId));
   }
 
   private OffsetDateTime local(OffsetDateTime value) {

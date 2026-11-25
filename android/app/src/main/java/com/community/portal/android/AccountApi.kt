@@ -22,7 +22,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.net.ssl.HttpsURLConnection
 
-internal class ApiError(val status: Int, val code: String, message: String) : Exception(message)
+internal class ApiError(val status: Int, val code: String, message: String, val response: JSONObject? = null) : Exception(message)
 
 internal class AccountApi(private val context: Context, private val endpoint: String) {
     private val preferences = context.getSharedPreferences("portal_session", Context.MODE_PRIVATE)
@@ -188,7 +188,7 @@ internal class AccountApi(private val context: Context, private val endpoint: St
                     connection.errorStream?.bufferedReader()?.use { JSONObject(it.readText()) }
                 }.getOrNull()
                 throw ApiError(status, problem?.optString("code").orEmpty(),
-                    problem?.optString("message")?.takeIf { it.isNotBlank() } ?: "服务器无法完成操作，请重试。")
+                    problem?.optString("message")?.takeIf { it.isNotBlank() } ?: "服务器无法完成操作，请重试。", problem)
             }
             return if (status == 204) byteArrayOf() else connection.inputStream.use { it.readBytes() }
         } finally {

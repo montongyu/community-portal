@@ -4,6 +4,8 @@ import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.identity.SecurityConfig;
 import com.community.portal.web.BusinessList;
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -15,6 +17,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping(SecurityConfig.MOBILE + "/repairs")
@@ -60,7 +63,110 @@ public class MobileRepairController {
       String statusLabel,
       boolean publicView,
       List<Event> history,
-      List<Photo> photos) {}
+      List<Photo> photos,
+      Booking booking,
+      List<Quote> quotes,
+      boolean canInspect) {}
+
+  record Booking(
+      String address,
+      OffsetDateTime startsAt,
+      OffsetDateTime endsAt,
+      String waterSpec,
+      Integer waterQuantity,
+      boolean exchangeBucket) {}
+
+  record Quote(
+      long id,
+      int round,
+      String label,
+      BigDecimal amount,
+      String note,
+      String proposer,
+      OffsetDateTime proposedAt,
+      String status,
+      String reviewer,
+      OffsetDateTime decidedAt,
+      boolean actionable) {}
+
+  record BookingOptions(
+      List<RepairBookings.Subject> subjects, BigDecimal checkFee, LocalDate today) {}
+
+  record BookingInput(UUID submissionId, RepairBookings.Form form, BigDecimal expectedCheckFee) {}
+
+  record Booked(long id, boolean canView) {}
+
+  record FeeChanged(String code, String message, BigDecimal currentCheckFee) {}
+
+  record Decision(RepairFees.Decision decision) {}
+
+  record Inspection(String note) {}
+
+  @GetMapping("/bookings/options")
+  BookingOptions bookingOptions(@ModelAttribute("currentActor") Actor actor) {
+    return new BookingOptions(
+        repairs.bookingSubjects(actor), repairs.checkFee(actor), LocalDate.now(zone));
+  }
+
+  @PostMapping("/bookings/{category}")
+  @ResponseStatus(HttpStatus.CREATED)
+  Booked book(
+      @PathVariable RepairCategory category,
+      @RequestBody BookingInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    requireConvenience(category);
+    long id =
+        submissions.book(
+            input.submissionId(), category, input.form(), input.expectedCheckFee(), actor);
+    try {
+      repairs.requireVisible(id, actor);
+      return new Booked(id, true);
+    } catch (ResponseStatusException failure) {
+      if (failure.getStatusCode() != HttpStatus.NOT_FOUND) throw failure;
+      return new Booked(id, false);
+    }
+  }
+
+  @ExceptionHandler(RepairFees.CheckFeeChanged.class)
+  @ResponseStatus(HttpStatus.CONFLICT)
+  FeeChanged feeChanged(RepairFees.CheckFeeChanged changed) {
+    return new FeeChanged(
+        "CHECK_FEE_CHANGED",
+        changed.current == null ? "社区暂未开通，请联系社区。" : "检查费已有变更，请核对当前金额后重新提交。",
+        changed.current);
+  }
+
+  @PostMapping("/{id}/quotes/{quote}/decide")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void decide(
+      @PathVariable long id,
+      @PathVariable long quote,
+      @RequestBody Decision input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    requireConvenience(repairs.visibleCategory(id, actor));
+    if (input.decision() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择确认费用或拒绝报价。");
+    }
+    repairs.decideQuote(id, quote, input.decision(), actor);
+  }
+
+  @PostMapping("/{id}/inspect")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void inspect(
+      @PathVariable long id,
+      @RequestBody Inspection input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    requireConvenience(repairs.visibleCategory(id, actor));
+    repairs.inspect(id, input.note(), actor);
+  }
+
+  private static void requireConvenience(RepairCategory category) {
+    if (!category.privateService) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到对应的便民预约。");
+    }
+  }
 
   @GetMapping
   Page list(
@@ -129,7 +235,33 @@ public class MobileRepairController {
                         photo.id(),
                         "REPORT".equals(photo.purpose()) ? "现场照片" : "处理照片",
                         photo.roundNo()))
-            .toList());
+            .toList(),
+        booking(detail.booking()),
+        detail.quotes().stream()
+            .map(
+                quote ->
+                    new Quote(
+                        quote.id(),
+                        quote.roundNo(),
+                        quote.kind().label,
+                        quote.amount(),
+                        quote.note(),
+                        quote.proposer(),
+                        local(quote.proposedAt()),
+                        quote.decision() == null
+                            ? (quote.roundNo() == order.getRoundNo() ? "待确认" : "旧轮次")
+                            : quote.decision().label,
+                        quote.reviewer(),
+                        local(quote.decidedAt()),
+                        order.getCategory().privateService
+                            && detail.canConfirm()
+                            && quote.decision() == null
+                            && quote.roundNo() == order.getRoundNo()
+                            && order.getStatus() == RepairStatus.ASSIGNED))
+            .toList(),
+        order.getCategory().privateService
+            && detail.canConfirm()
+            && order.getStatus() == RepairStatus.AWAITING_INSPECTION);
   }
 
   @GetMapping("/{id}/public")
@@ -155,7 +287,22 @@ public class MobileRepairController {
                         event.status().label,
                         local(event.occurredAt())))
             .toList(),
-        List.of());
+        List.of(),
+        null,
+        List.of(),
+        false);
+  }
+
+  private Booking booking(RepairBookings.Booking value) {
+    return value == null
+        ? null
+        : new Booking(
+            value.address(),
+            local(value.startsAt()),
+            local(value.endsAt()),
+            value.waterSpec(),
+            value.waterQuantity(),
+            value.exchangeBucket());
   }
 
   @GetMapping("/{id}/photos/{photoId}")
@@ -172,6 +319,6 @@ public class MobileRepairController {
   }
 
   private OffsetDateTime local(OffsetDateTime value) {
-    return value.atZoneSameInstant(zone).toOffsetDateTime();
+    return value == null ? null : value.atZoneSameInstant(zone).toOffsetDateTime();
   }
 }
