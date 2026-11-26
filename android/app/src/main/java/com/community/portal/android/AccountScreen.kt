@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills }
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households }
 
 @Composable
 internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
@@ -121,6 +121,12 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
         }
     }
 
+    if (screen == Screen.Households) {
+        HouseholdScreen(api, onBack = { navigate(Screen.Profile) },
+            onExpired = { unbind("会话已失效，请重新登录。") })
+        return
+    }
+
     if (screen == Screen.Bills) {
         BillScreen(api, onBack = { navigate(Screen.Workspace) },
             onExpired = { unbind("会话已失效，请重新登录。") })
@@ -205,8 +211,9 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             } },
                             upload = { upload.launch("image/*") },
                             password = { navigate(Screen.Password) },
+                            households = { navigate(Screen.Households) },
                             back = { navigate(Screen.Workspace) })
-                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills -> Unit
+                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households -> Unit
                         Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                             call {
                                 api.send("/profile/password", "POST", fields)
@@ -336,7 +343,7 @@ private fun entries(role: String): List<Group> = when (role) {
     "RESIDENT" -> listOf(
         Group("报修与消息", 3, listOf("报修与便民", "站内消息")),
         Group("助餐与照护", 4, listOf("社区助餐", "宠物照护")),
-        Group("社区服务", 4, listOf("水电账单", "家庭日历", "周期计划", "家庭档案与授权", "异常中心")),
+        Group("社区服务", 4, listOf("水电账单", "家庭日历", "周期计划", "异常中心")),
         Group("社区交流", 5, listOf("邻里广场")))
     "ADMIN" -> listOf(
         Group("社区业务", 6, listOf("水电管理", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")),
@@ -399,7 +406,7 @@ internal fun JSONObject.field(name: String): String = if (isNull(name)) "" else 
 
 @Composable
 private fun ProfileForm(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, save: (JSONObject) -> Unit,
-    chooseAvatar: (String) -> Unit, upload: () -> Unit, password: () -> Unit, back: () -> Unit) {
+    chooseAvatar: (String) -> Unit, upload: () -> Unit, password: () -> Unit, households: () -> Unit, back: () -> Unit) {
     var name by remember(profile.field("displayName")) { mutableStateOf(profile.field("displayName")) }
     var phone by remember(profile.field("phone")) { mutableStateOf(profile.field("phone")) }
     var email by remember(profile.field("email")) { mutableStateOf(profile.field("email")) }
@@ -409,6 +416,9 @@ private fun ProfileForm(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, sav
     Text("账号 · " + profile.getString("username"))
     Text("所属社区 · " + profile.getString("communityName"))
     Text("身份 · " + profile.getString("roleName"))
+    if (profile.field("role") == "RESIDENT") {
+        OutlinedButton(onClick = households, enabled = !busy) { Text("家庭档案与授权") }
+    }
     Entry("姓名", name, { name = it }, !busy)
     Entry("手机号", phone, { phone = it }, !busy)
     Entry("邮箱", email, { email = it }, !busy)

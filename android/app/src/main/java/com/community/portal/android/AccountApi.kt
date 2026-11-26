@@ -112,6 +112,13 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         multipart("/profile/avatar", emptyMap(), "image", "avatar", bytes)
     }
 
+    fun openFamilyBusiness(path: String) {
+        require(path.matches(Regex("/resident/(?:(?:meals/orders|pets|repairs|plans|bills)/[0-9]+|households/[0-9]+/handoffs)")))
+        val url = URI.create(endpoint).resolve(path).toString()
+        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
     suspend fun get(path: String): JSONObject = withContext(Dispatchers.IO) { json(request(path)) }
 
     suspend fun petPhoto(id: Long): Bitmap? = withContext(Dispatchers.IO) {

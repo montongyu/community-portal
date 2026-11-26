@@ -35,10 +35,10 @@ private data class BillFilter(
 }
 
 @Composable
-internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
+internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialLinks: Boolean = false) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val pages = remember { mutableStateListOf(BillPage.List) }
+    val pages = remember { mutableStateListOf(if (initialLinks) BillPage.Links else BillPage.List) }
     val page = pages.last()
     val listScroll = rememberScrollState()
     var options by remember { mutableStateOf<JSONObject?>(null) }
