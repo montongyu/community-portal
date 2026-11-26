@@ -389,7 +389,7 @@ private fun MemoDialog(draft: MemoDraft, saving: Boolean, uncertain: Boolean, er
             TextButton(enabled = !saving, onClick = { change(draft.copy(mode = MemoMode.Delete)) }) { Text("删除备忘录") }
         }
         TextButton(enabled = !saving, onClick = {
-            if (draft.id != null && draft.mode != MemoMode.Read) change(draft.copy(mode = MemoMode.Read)) else close()
+            if (draft.mode == MemoMode.Delete) change(draft.copy(mode = MemoMode.Read)) else close()
         }) { Text(if (draft.mode == MemoMode.Read) "关闭" else "取消") }
     })
 }
