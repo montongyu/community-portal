@@ -61,26 +61,73 @@ internal fun repairPreview(bytes: ByteArray): Bitmap? {
 }
 
 internal suspend fun loadPicture(context: Context, uri: Uri): RepairPicture = withContext(Dispatchers.IO) {
-    val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8192)
-        while (true) {
-            val count = stream.read(buffer)
-            if (count < 0) break
-            if (output.size() + count > MAX_PHOTO) throw IOException("照片不得超过 5 MB。")
-            output.write(buffer, 0, count)
-        }
-        output.toByteArray()
-    } ?: throw IOException("无法读取照片，请重新选择。")
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-    if (bounds.outMimeType !in listOf("image/jpeg", "image/png")) {
+    val opened = context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, bounds)
+        true
+    } ?: false
+    if (!opened) throw IOException("无法读取照片，请重新选择。")
+    if (bounds.outMimeType !in listOf("image/jpeg", "image/png") || bounds.outWidth <= 0 || bounds.outHeight <= 0) {
         throw IOException("请选择可读取的 JPG 或 PNG 照片。")
     }
-    if (bounds.outWidth.toLong() * bounds.outHeight > 16_000_000L) {
-        throw IOException("请上传不超过 1600 万像素的照片。")
+    val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+    var rawWithinLimit: ByteArray? = null
+    if (pixels <= 16_000_000L) {
+        rawWithinLimit = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var exceeded = false
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > MAX_PHOTO) {
+                    exceeded = true
+                    break
+                }
+                output.write(buffer, 0, count)
+            }
+            if (exceeded) null else output.toByteArray()
+        }
     }
-    RepairPicture(bytes, repairPreview(bytes) ?: throw IOException("无法读取照片，请重新选择。"))
+    if (rawWithinLimit != null) {
+        return@withContext RepairPicture(
+            rawWithinLimit,
+            repairPreview(rawWithinLimit) ?: throw IOException("无法读取照片，请重新选择。"),
+        )
+    }
+    // High-resolution phone camera photo (> 5 MB or > 16 MP): auto-downsample & JPEG-compress within server limits
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2048) sample *= 2
+    val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+    val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+        BitmapFactory.decodeStream(stream, null, decodeOpts)
+    } ?: throw IOException("无法读取照片，请重新选择。")
+    val maxEdge = maxOf(decoded.width, decoded.height)
+    val scaled = if (maxEdge > 2048) {
+        val ratio = 2048f / maxEdge.toFloat()
+        Bitmap.createScaledBitmap(
+            decoded,
+            (decoded.width * ratio).toInt().coerceAtLeast(1),
+            (decoded.height * ratio).toInt().coerceAtLeast(1),
+            true,
+        ).also { if (it !== decoded) decoded.recycle() }
+    } else {
+        decoded
+    }
+    var compressed: ByteArray? = null
+    try {
+        for (quality in listOf(86, 76, 65)) {
+            val out = ByteArrayOutputStream()
+            if (scaled.compress(Bitmap.CompressFormat.JPEG, quality, out) && out.size() <= MAX_PHOTO) {
+                compressed = out.toByteArray()
+                break
+            }
+        }
+    } finally {
+        scaled.recycle()
+    }
+    val finalBytes = compressed ?: throw IOException("照片不得超过 5 MB。")
+    RepairPicture(finalBytes, repairPreview(finalBytes) ?: throw IOException("无法读取照片，请重新选择。"))
 }
 
 private fun JSONObject.rows(name: String): List<JSONObject> {
