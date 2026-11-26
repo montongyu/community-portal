@@ -50,12 +50,17 @@ private fun decisionTone(decision: String): PortalTone = when (decision) {
 }
 
 @Composable
-internal fun RecurringPlanScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
+internal fun RecurringPlanScreen(
+    api: AccountApi,
+    onBack: () -> Unit,
+    onExpired: () -> Unit,
+    initialPlanId: Long? = null,
+) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
-    var page by remember { mutableStateOf(PlanPage.List) }
+    var page by remember { mutableStateOf(if (initialPlanId == null) PlanPage.List else PlanPage.Detail) }
     var plans by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var selectedPlanId by remember { mutableLongStateOf(0L) }
+    var selectedPlanId by remember { mutableLongStateOf(initialPlanId ?: 0L) }
     var detail by remember { mutableStateOf<JSONObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
@@ -118,7 +123,16 @@ internal fun RecurringPlanScreen(api: AccountApi, onBack: () -> Unit, onExpired:
         if (saving) return
         when (page) {
             PlanPage.List -> onBack()
-            PlanPage.Detail, PlanPage.Create -> {
+            PlanPage.Detail -> {
+                if (initialPlanId != null) onBack() else {
+                    page = PlanPage.List
+                    openAction = null
+                    error = ""
+                    notice = ""
+                    reload++
+                }
+            }
+            PlanPage.Create -> {
                 page = PlanPage.List
                 openAction = null
                 error = ""

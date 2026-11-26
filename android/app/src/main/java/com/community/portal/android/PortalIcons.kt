@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class PortalIconKind {
-    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Default
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Default
 }
 
 @Composable
@@ -203,6 +203,41 @@ internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.d
                     style = stroke,
                 )
                 drawCircle(tint, radius = w * 0.07f, center = Offset(w * 0.50f, h * 0.50f))
+            }
+
+            PortalIconKind.Incident -> {
+                val tri = Path().apply {
+                    moveTo(w * 0.50f, h * 0.16f)
+                    lineTo(w * 0.86f, h * 0.80f)
+                    lineTo(w * 0.14f, h * 0.80f)
+                    close()
+                }
+                drawPath(tri, tint, style = stroke)
+                drawLine(tint, Offset(w * 0.50f, h * 0.38f), Offset(w * 0.50f, h * 0.58f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+                drawCircle(tint, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.69f))
+            }
+
+            PortalIconKind.Square -> {
+                drawCircle(tint, radius = w * 0.14f, center = Offset(w * 0.36f, h * 0.36f), style = stroke)
+                drawCircle(tint, radius = w * 0.12f, center = Offset(w * 0.68f, h * 0.40f), style = stroke)
+                drawArc(
+                    color = tint,
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.14f, h * 0.56f),
+                    size = Size(w * 0.44f, h * 0.34f),
+                    style = stroke,
+                )
+                drawArc(
+                    color = tint,
+                    startAngle = 195f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.50f, h * 0.58f),
+                    size = Size(w * 0.36f, h * 0.30f),
+                    style = stroke,
+                )
             }
 
             PortalIconKind.Default -> {

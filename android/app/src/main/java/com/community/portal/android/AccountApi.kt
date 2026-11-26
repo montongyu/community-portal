@@ -143,6 +143,10 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         repairPreview(request("/bills/$id/receipts/$feedback"))
     }
 
+    suspend fun incidentAttachment(id: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/incidents/$id/attachment"))
+    }
+
     suspend fun submitBillPayment(id: Long, fields: Map<String, String>, photo: ByteArray?): JSONObject =
         withContext(Dispatchers.IO) { multipart("/bills/$id/payments", fields, "receipt", "payment-receipt", photo) }
 

@@ -1,6 +1,8 @@
 package com.community.portal.web;
 
 import com.community.portal.bill.MobileBillController;
+import com.community.portal.bill.MobileInboxController;
+import com.community.portal.bill.MobileIncidentController;
 import com.community.portal.bill.MobileRepairInboxController;
 import com.community.portal.calendar.MobileCalendarController;
 import com.community.portal.household.MobileHouseholdController;
@@ -35,6 +37,9 @@ import org.springframework.web.server.ResponseStatusException;
       MobileUtilityLinkController.class,
       MobileHouseholdController.class,
       MobileRepairInboxController.class,
+      MobileInboxController.class,
+      MobileIncidentController.class,
+      MobileSquareController.class,
       MobileRecurringController.class
     })
 class MobileErrors {

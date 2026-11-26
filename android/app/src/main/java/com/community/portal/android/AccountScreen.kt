@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans }
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans, Incidents, Square }
 
 @Composable
 internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
@@ -133,6 +133,24 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
             profile = api.upload(uri)
             message = "头像已保存。"
         }
+    }
+
+    if (screen == Screen.Square) {
+        SquareScreen(api, onBack = { navigate(Screen.Workspace) },
+            onExpired = { unbind("会话已失效，请重新登录。") })
+        return
+    }
+
+    if (screen == Screen.Incidents) {
+        IncidentScreen(api, onBack = { navigate(Screen.Workspace) },
+            onExpired = { unbind("会话已失效，请重新登录。") })
+        return
+    }
+
+    if (screen == Screen.RepairMessages) {
+        InboxScreen(api, onBack = { navigate(Screen.Workspace) },
+            onExpired = { unbind("会话已失效，请重新登录。") })
+        return
     }
 
     if (screen == Screen.Plans) {
@@ -240,6 +258,8 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             openBills = { navigate(Screen.Bills) },
                             openCalendar = { navigate(Screen.Calendar) },
                             openPlans = { navigate(Screen.Plans) },
+                            openIncidents = { navigate(Screen.Incidents) },
+                            openSquare = { navigate(Screen.Square) },
                             openMessages = { navigate(Screen.RepairMessages) },
                             signOut = { call {
                                 api.send("/logout", "POST")
@@ -258,7 +278,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             password = { navigate(Screen.Password) },
                             households = { navigate(Screen.Households) },
                             back = { navigate(Screen.Workspace) })
-                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households, Screen.Calendar, Screen.Plans -> Unit
+                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households, Screen.Calendar, Screen.Plans, Screen.Incidents, Screen.Square -> Unit
                         Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                             call {
                                 api.send("/profile/password", "POST", fields)
@@ -496,12 +516,14 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
     "水电账单" -> ServiceStyle(PortalIconKind.Bill, "缴费反馈与凭证", Color(0xFFE4F4F6), Color(0xFF156570))
     "家庭日历" -> ServiceStyle(PortalIconKind.Calendar, "月历议程 · 备忘录", Color(0xFFECEBFA), Color(0xFF47429A))
     "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color(0xFFDCEEF5), Color(0xFF15455B))
+    "异常中心" -> ServiceStyle(PortalIconKind.Incident, "服务异常跟踪与反馈", Color(0xFFFDECEC), Color(0xFFB3261E))
+    "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color(0xFFE6F4F1), Color(0xFF146356))
     else -> ServiceStyle(PortalIconKind.Default, "即将开放", Color(0xFFEDF1F5), Color(0xFF536574))
 }
 
 @Composable
 private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
-    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit, openPlans: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
+    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit, openPlans: () -> Unit, openIncidents: () -> Unit, openSquare: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
     val role = profile.getString("role")
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -585,6 +607,8 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
                 "水电账单" -> openBills
                 "家庭日历" -> openCalendar
                 "周期计划" -> openPlans
+                "异常中心" -> openIncidents
+                "邻里广场" -> openSquare
                 else -> null
             } else null
             item to target
