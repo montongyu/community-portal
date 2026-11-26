@@ -43,8 +43,11 @@ internal fun StaffWorkScreen(
     onBack: () -> Unit,
     onExpired: () -> Unit,
 ) {
+    if (module == StaffModule.RestaurantMenu) {
+        RestaurantMenuScreen(api, onBack, onExpired)
+        return
+    }
     if (module in setOf(
-            StaffModule.RestaurantMenu,
             StaffModule.AdminBills,
             StaffModule.AdminIncidents,
             StaffModule.AdminPetQualifications,

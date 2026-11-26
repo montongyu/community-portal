@@ -150,6 +150,30 @@ internal class AccountApi(private val context: Context, private val endpoint: St
     suspend fun submitBillPayment(id: Long, fields: Map<String, String>, photo: ByteArray?): JSONObject =
         withContext(Dispatchers.IO) { multipart("/bills/$id/payments", fields, "receipt", "payment-receipt", photo) }
 
+    suspend fun staffDishPhoto(restaurant: Long, dish: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/staff/meals/menu/$restaurant/dishes/$dish/photo"))
+    }
+
+    suspend fun submitStaffDish(path: String, fields: Map<String, String>, photoUri: Uri?): JSONObject =
+        withContext(Dispatchers.IO) {
+            val bytes = photoUri?.let { uri ->
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    val result = java.io.ByteArrayOutputStream()
+                    val chunk = ByteArray(8192)
+                    while (true) {
+                        val count = stream.read(chunk)
+                        if (count < 0) break
+                        if (result.size() + count > 5 * 1024 * 1024) {
+                            throw ApiError(400, "VALIDATION", "照片大小须在 5 MB 以内。")
+                        }
+                        result.write(chunk, 0, count)
+                    }
+                    result.toByteArray()
+                } ?: throw ApiError(400, "VALIDATION", "无法读取选中的图片。")
+            }
+            multipart(path, fields, "photo", "dish-photo.jpg", bytes)
+        }
+
     private fun multipart(path: String, fields: Map<String, String>, part: String, filename: String,
         bytes: ByteArray?): JSONObject {
         val boundary = UUID.randomUUID().toString()

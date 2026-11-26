@@ -9,7 +9,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -19,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -203,16 +208,31 @@ public class MobileStaffMealController {
             .toList());
   }
 
-  record MenuVariant(long id, String portion, String texture, String supply, String supplyLabel) {}
+  record MenuVariant(
+      long id,
+      String portion,
+      String texture,
+      BigDecimal price,
+      String supply,
+      String supplyLabel) {}
 
   record MenuDish(
       long id,
       String name,
+      String description,
       BigDecimal price,
       boolean enabled,
       boolean elderRecommended,
       boolean childRecommended,
       String ingredients,
+      String proofNote,
+      String elderNote,
+      String childNote,
+      boolean hasPhoto,
+      Integer stockTotal,
+      long stockBooked,
+      Long stockRemaining,
+      boolean stockStopped,
       List<MenuVariant> variants) {}
 
   record MenuSlot(long id, String date, String window, boolean open) {}
@@ -234,15 +254,24 @@ public class MobileStaffMealController {
 
   record SupplyInput(long slotId, long variantId, MealCatalog.Supply supply) {}
 
+  record StockInput(long slotId, Integer total, boolean stopped) {}
+
+  record VariantInput(String portion, String texture, BigDecimal price) {}
+
   @GetMapping("/menu")
-  MenuOverview menu(@ModelAttribute("currentActor") Actor actor) {
+  MenuOverview menu(
+      @RequestParam(required = false) Long slotId, @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESTAURANT);
     var list =
         access.restaurants(actor).stream()
             .map(
                 r -> {
                   var slots = catalog.slots(r.id());
-                  var selected = catalog.selectedSlot(r.id(), slots, null);
+                  Long targetSlot =
+                      slotId != null && slots.stream().anyMatch(s -> s.id() == slotId)
+                          ? slotId
+                          : null;
+                  var selected = catalog.selectedSlot(r.id(), slots, targetSlot);
                   var cards = catalog.cards(r.id(), selected, true);
                   return new RestaurantMenu(
                       r.id(),
@@ -267,29 +296,152 @@ public class MobileStaffMealController {
                           .toList(),
                       cards.stream()
                           .map(
-                              c ->
-                                  new MenuDish(
-                                      c.dish().id(),
-                                      c.dish().name(),
-                                      c.dish().price(),
-                                      c.dish().enabled(),
-                                      c.dish().elderRecommended(),
-                                      c.dish().childRecommended(),
-                                      c.dish().ingredients() == null ? "" : c.dish().ingredients(),
-                                      c.options().stream()
-                                          .map(
-                                              o ->
-                                                  new MenuVariant(
-                                                      o.id(),
-                                                      o.portion(),
-                                                      o.texture(),
-                                                      o.supply().name(),
-                                                      o.supply().label))
-                                          .toList()))
+                              c -> {
+                                var d = c.dish();
+                                var st = c.stock();
+                                return new MenuDish(
+                                    d.id(),
+                                    d.name(),
+                                    d.description() == null ? "" : d.description(),
+                                    d.price(),
+                                    d.enabled(),
+                                    d.elderRecommended(),
+                                    d.childRecommended(),
+                                    d.ingredients() == null ? "" : d.ingredients(),
+                                    d.proofNote() == null ? "" : d.proofNote(),
+                                    d.elderNote() == null ? "" : d.elderNote(),
+                                    d.childNote() == null ? "" : d.childNote(),
+                                    d.hasPhoto(),
+                                    st == null ? null : st.total(),
+                                    st == null ? 0L : st.booked(),
+                                    st == null ? null : st.remaining(),
+                                    st != null && st.stopped(),
+                                    c.options().stream()
+                                        .map(
+                                            o ->
+                                                new MenuVariant(
+                                                    o.id(),
+                                                    o.portion(),
+                                                    o.texture(),
+                                                    o.price(),
+                                                    o.supply().name(),
+                                                    o.supply().label))
+                                        .toList());
+                              })
                           .toList());
                 })
             .toList();
     return new MenuOverview(list);
+  }
+
+  @GetMapping("/menu/{restaurant}/dishes/{dish}/photo")
+  ResponseEntity<Resource> dishPhoto(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    var asset = catalog.attachment(restaurant, dish, MealCatalog.AssetPurpose.PHOTO, actor);
+    return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
+        .contentType(MediaType.parseMediaType(asset.mediaType()))
+        .body(asset.content());
+  }
+
+  @PostMapping(path = "/menu/{restaurant}/dishes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  MenuOverview saveDish(
+      @PathVariable long restaurant,
+      @RequestParam(required = false) Long dishId,
+      @RequestParam String name,
+      @RequestParam(defaultValue = "") String description,
+      @RequestParam BigDecimal price,
+      @RequestParam String ingredients,
+      @RequestParam String proofNote,
+      @RequestParam String elderNote,
+      @RequestParam String childNote,
+      @RequestParam(defaultValue = "false") boolean elderRecommended,
+      @RequestParam(defaultValue = "false") boolean childRecommended,
+      @RequestParam(required = false) Long slotId,
+      @RequestParam(required = false) Integer total,
+      @RequestParam(defaultValue = "标准份") String portion,
+      @RequestParam(defaultValue = "适中") String texture,
+      @RequestParam(required = false) MultipartFile photo,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    var form =
+        new MealCatalog.DishForm(
+            name,
+            description,
+            price,
+            ingredients,
+            proofNote,
+            elderNote,
+            childNote,
+            elderRecommended,
+            childRecommended);
+    var initial =
+        dishId == null ? new MealCatalog.InitialSupply(slotId, total, portion, texture) : null;
+    catalog.saveDish(restaurant, dishId, form, photo, null, initial, actor);
+    return menu(slotId, actor);
+  }
+
+  @PostMapping(
+      path = "/menu/{restaurant}/dishes/{dish}/photo",
+      consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  MenuOverview uploadDishPhoto(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @RequestParam(required = false) Long slotId,
+      @RequestParam("photo") MultipartFile photo,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    catalog.upload(restaurant, dish, MealCatalog.AssetPurpose.PHOTO, photo, actor);
+    return menu(slotId, actor);
+  }
+
+  @PostMapping("/menu/{restaurant}/dishes/{dish}/stock")
+  MenuOverview saveStock(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @RequestBody StockInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    if (input == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写库存设置。");
+    }
+    catalog.saveInventory(restaurant, dish, input.slotId(), input.total(), input.stopped(), actor);
+    return menu(input.slotId(), actor);
+  }
+
+  @PostMapping("/menu/{restaurant}/dishes/{dish}/variants")
+  MenuOverview addVariant(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @RequestParam(required = false) Long slotId,
+      @RequestBody VariantInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    if (input == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写规格信息。");
+    }
+    catalog.saveVariant(restaurant, dish, input.portion(), input.texture(), true, actor);
+    return menu(slotId, actor);
+  }
+
+  @PostMapping("/menu/{restaurant}/dishes/{dish}/variants/{variant}")
+  MenuOverview editVariant(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @PathVariable long variant,
+      @RequestParam(required = false) Long slotId,
+      @RequestBody VariantInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    if (input == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写规格信息。");
+    }
+    catalog.editVariant(
+        restaurant, dish, variant, input.portion(), input.texture(), input.price(), actor);
+    return menu(slotId, actor);
   }
 
   @PostMapping("/menu/{restaurant}/slots")
@@ -304,16 +456,18 @@ public class MobileStaffMealController {
         || input.endTime() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写完整的供餐日期与起止时间。");
     }
+    long created;
     try {
       var date = java.time.LocalDate.parse(input.serviceDate().trim());
       var start = java.time.LocalTime.parse(input.startTime().trim());
       var end = java.time.LocalTime.parse(input.endTime().trim());
-      catalog.saveSlot(restaurant, new MealCatalog.SlotForm(date, start, end, true), actor);
+      created =
+          catalog.saveSlot(restaurant, new MealCatalog.SlotForm(date, start, end, true), actor);
     } catch (java.time.format.DateTimeParseException ex) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "日期或时间格式不正确，请使用 yyyy-MM-dd 与 HH:mm。");
     }
-    return menu(actor);
+    return menu(created, actor);
   }
 
   @PostMapping("/menu/{restaurant}/slots/{slotId}/toggle")
@@ -328,13 +482,14 @@ public class MobileStaffMealController {
             ? MealMenuOperations.Operation.ENABLE
             : MealMenuOperations.Operation.DISABLE;
     operations.change(restaurant, MealMenuOperations.Kind.SLOT, slotId, op, actor);
-    return menu(actor);
+    return menu(slotId, actor);
   }
 
   @PostMapping("/menu/{restaurant}/dishes/{dishId}/toggle")
   MenuOverview toggleDish(
       @PathVariable long restaurant,
       @PathVariable long dishId,
+      @RequestParam(required = false) Long slotId,
       @RequestBody ToggleInput input,
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESTAURANT);
@@ -343,7 +498,7 @@ public class MobileStaffMealController {
             ? MealMenuOperations.Operation.ENABLE
             : MealMenuOperations.Operation.DISABLE;
     operations.change(restaurant, MealMenuOperations.Kind.DISH, dishId, op, actor);
-    return menu(actor);
+    return menu(slotId, actor);
   }
 
   @PostMapping("/menu/{restaurant}/supply")
@@ -356,7 +511,7 @@ public class MobileStaffMealController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择供应状态。");
     }
     catalog.setSupply(restaurant, input.slotId(), input.variantId(), input.supply(), actor);
-    return menu(actor);
+    return menu(input.slotId(), actor);
   }
 
   private static void requireMealStaff(Actor actor) {

@@ -43,7 +43,7 @@ class MobileStaffMealControllerTest {
   @Test
   void residentCannotAccessStaffMeals() {
     assertThrows(AccessDeniedException.class, () -> controller.list(1, RESIDENT));
-    assertThrows(AccessDeniedException.class, () -> controller.menu(COURIER));
+    assertThrows(AccessDeniedException.class, () -> controller.menu(null, COURIER));
   }
 
   @Test
