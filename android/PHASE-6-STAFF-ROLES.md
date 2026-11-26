@@ -17,10 +17,14 @@
 
 ## 2. 自动化测试与构建验证
 
-- **Maven 后端测试与格式**：`.\mvnw.cmd spotless:apply verify` 通过，共 **46/46** 项单元测试通过（覆盖全部 9 个员工与管理端控制器，共 18 项新增测试），Spotless 检查 161 个 Java 文件全部洁净。
+- **Maven 后端测试与格式**：`.\mvnw.cmd spotless:apply verify` 通过，共 **46/46** 项单元测试通过（覆盖全部员工与管理端控制器），Spotless 检查 161 个 Java 文件全部洁净。
 - **18101 联调环境**：保卷重建 `community-portal-android-meals-app-1` 后 `/health` 返回 `ready`，Flyway 保持 **V42**，历史数据库卷与上传卷完整保留。
-- **Android 调试包**：`.\gradlew.bat :app:assembleDebug` 构建通过，APK SHA-256 为 `387E7D49B1EB196DB3E77D3268D4B7650A6DEC7FF82B0C604852E9413D88A3EF`，已安装启动至模拟器。
-- **全角色工作台清零**：管理员全部 14 个入口（水电管理、报修与便民、异常中心、账号审核、宠物照护审核、拒绝派单申请、社区基础资料、合作人员、家庭业务交接、家庭归属核对、帖子审核、处理举报、活动管理、愿望清单）及餐厅「菜单和供餐」均已全部接通实机接口与原生界面，六大角色工作台已无任何未接入占位项。
+- **Android 调试包**：`.\gradlew.bat :app:assembleDebug` 构建通过，最新 APK SHA-256 为 `0ED9065FF5E2EF7DEA489B2C18CEC5C9B3DB9B3B9AED237F4C6DC16C3235244B`（对应提交 `250df14`），已安装启动至模拟器。
+- **全角色工作台核对与补齐**：
+  - 管理员全部 14 个入口（含水电缴费审核枚举修正、活动发布、检查费/设施登记、户号关联审批、合作状态调整、居民宠物核验）均已接通；
+  - 餐厅端新增独立 [RestaurantMenuScreen.kt](app/src/main/java/com/community/portal/android/RestaurantMenuScreen.kt)，补齐新菜品上架与照片上传、照片预览与更换、菜品编辑与上下架、时段管理、库存设置与规格管理；
+  - 宠物照护者补齐接单申请、离场回执与照片上传、拒绝派单申请、照护资格申请；合作人员补齐 5 类便民报价与完工照片上传。
+- **仍待完成与验收边界**：宠物换人/评价/举报/申诉尚未接入原生，真机、发布 HTTPS、签名打包、断网提交复现与 GitHub 远端推送均尚未完成，详见 [交接文档](HANDOFF.md)。
 
 ## 3. 全量跨端回归记录（18101）
 
