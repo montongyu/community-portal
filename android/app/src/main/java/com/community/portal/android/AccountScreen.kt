@@ -41,12 +41,13 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans, Incidents, Square }
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans, Incidents, Square, Staff }
 
 @Composable
 internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(Screen.Loading) }
+    var staffModule by remember { mutableStateOf<StaffModule?>(null) }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var options by remember { mutableStateOf<JSONObject?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -133,6 +134,13 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
             profile = api.upload(uri)
             message = "头像已保存。"
         }
+    }
+
+    val activeStaff = staffModule
+    if (screen == Screen.Staff && activeStaff != null) {
+        StaffWorkScreen(api, activeStaff, onBack = { staffModule = null; navigate(Screen.Workspace) },
+            onExpired = { staffModule = null; unbind("会话已失效，请重新登录。") })
+        return
     }
 
     if (screen == Screen.Square) {
@@ -261,6 +269,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             openIncidents = { navigate(Screen.Incidents) },
                             openSquare = { navigate(Screen.Square) },
                             openMessages = { navigate(Screen.RepairMessages) },
+                            openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
                             signOut = { call {
                                 api.send("/logout", "POST")
                                 unbind("已退出登录。")
@@ -278,7 +287,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             password = { navigate(Screen.Password) },
                             households = { navigate(Screen.Households) },
                             back = { navigate(Screen.Workspace) })
-                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households, Screen.Calendar, Screen.Plans, Screen.Incidents, Screen.Square -> Unit
+                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households, Screen.Calendar, Screen.Plans, Screen.Incidents, Screen.Square, Screen.Staff -> Unit
                         Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                             call {
                                 api.send("/profile/password", "POST", fields)
@@ -518,12 +527,21 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
     "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color(0xFFDCEEF5), Color(0xFF15455B))
     "异常中心" -> ServiceStyle(PortalIconKind.Incident, "服务异常跟踪与反馈", Color(0xFFFDECEC), Color(0xFFB3261E))
     "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color(0xFFE6F4F1), Color(0xFF146356))
-    else -> ServiceStyle(PortalIconKind.Default, "即将开放", Color(0xFFEDF1F5), Color(0xFF536574))
+    "我的派单" -> ServiceStyle(PortalIconKind.Repair, "接单处理与提交结果", Color(0xFFE3F1F6), Color(0xFF1A5872))
+    "助餐订单" -> ServiceStyle(PortalIconKind.Meal, "接单 · 备餐 · 分派配送", Color(0xFFFFEFE6), Color(0xFFB54D1E))
+    "我的配送" -> ServiceStyle(PortalIconKind.Meal, "取餐 · 配送 · 登记送达", Color(0xFFFFEFE6), Color(0xFFB54D1E))
+    "周期订单变更", "周期到访变更" -> ServiceStyle(PortalIconKind.Recurring, "审批居民单次变更", Color(0xFFDCEEF5), Color(0xFF15455B))
+    "照护需求与任务" -> ServiceStyle(PortalIconKind.Pet, "到访登记与清单完成", Color(0xFFE5F4EB), Color(0xFF1F6E43))
+    "账号审核" -> ServiceStyle(PortalIconKind.Community, "审批工作人员注册", Color(0xFFE7EEFA), Color(0xFF28559A))
+    "帖子审核" -> ServiceStyle(PortalIconKind.Square, "邻里广场内容审核", Color(0xFFE6F4F1), Color(0xFF146356))
+    "活动管理" -> ServiceStyle(PortalIconKind.Calendar, "查看与管理社区活动", Color(0xFFECEBFA), Color(0xFF47429A))
+    "愿望清单" -> ServiceStyle(PortalIconKind.Message, "登记与更新处理进度", Color(0xFFE4F4F6), Color(0xFF156570))
+    else -> ServiceStyle(PortalIconKind.Default, "网页办理", Color(0xFFEDF1F5), Color(0xFF536574))
 }
 
 @Composable
 private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
-    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit, openPlans: () -> Unit, openIncidents: () -> Unit, openSquare: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
+    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit, openPlans: () -> Unit, openIncidents: () -> Unit, openSquare: () -> Unit, openMessages: () -> Unit, openStaff: (StaffModule) -> Unit, signOut: () -> Unit) {
     val role = profile.getString("role")
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -599,18 +617,47 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
 
     entries(role).forEach { group ->
         val resolved = group.items.map { item ->
-            val target = if (role == "RESIDENT") when (item) {
-                "报修与便民" -> openRepairs
-                "站内消息" -> openMessages
-                "社区助餐" -> openMeals
-                "宠物照护" -> openPets
-                "水电账单" -> openBills
-                "家庭日历" -> openCalendar
-                "周期计划" -> openPlans
-                "异常中心" -> openIncidents
-                "邻里广场" -> openSquare
+            val target: (() -> Unit)? = when (role) {
+                "RESIDENT" -> when (item) {
+                    "报修与便民" -> openRepairs
+                    "站内消息" -> openMessages
+                    "社区助餐" -> openMeals
+                    "宠物照护" -> openPets
+                    "水电账单" -> openBills
+                    "家庭日历" -> openCalendar
+                    "周期计划" -> openPlans
+                    "异常中心" -> openIncidents
+                    "邻里广场" -> openSquare
+                    else -> null
+                }
+                "PARTNER" -> when (item) {
+                    "我的派单" -> { { openStaff(StaffModule.RepairDispatches) } }
+                    else -> null
+                }
+                "RESTAURANT" -> when (item) {
+                    "助餐订单" -> { { openStaff(StaffModule.MealOrders) } }
+                    "周期订单变更" -> { { openStaff(StaffModule.PlanChanges) } }
+                    else -> null
+                }
+                "COURIER" -> when (item) {
+                    "我的配送" -> { { openStaff(StaffModule.CourierDeliveries) } }
+                    else -> null
+                }
+                "CARER" -> when (item) {
+                    "照护需求与任务" -> { { openStaff(StaffModule.CarerTasks) } }
+                    "周期到访变更" -> { { openStaff(StaffModule.PlanChanges) } }
+                    else -> null
+                }
+                "ADMIN" -> when (item) {
+                    "报修与便民" -> { { openStaff(StaffModule.AdminRepairs) } }
+                    "账号审核" -> { { openStaff(StaffModule.AdminRegistrations) } }
+                    "帖子审核" -> { { openStaff(StaffModule.AdminPostReviews) } }
+                    "愿望清单" -> { { openStaff(StaffModule.AdminWishes) } }
+                    "活动管理" -> { { openStaff(StaffModule.AdminEvents) } }
+                    else -> null
+                }
                 else -> null
-            } else null
+            }
             item to target
         }
         val activeItems = resolved.filter { it.second != null }
