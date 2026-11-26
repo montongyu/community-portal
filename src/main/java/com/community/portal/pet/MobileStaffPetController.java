@@ -70,6 +70,8 @@ public class MobileStaffPetController {
       boolean canCheck,
       boolean canLeave,
       boolean canRefuse,
+      boolean canReceiveKey,
+      boolean canReturnKey,
       List<CheckItem> checklist,
       List<Event> history) {}
 
@@ -156,6 +158,16 @@ public class MobileStaffPetController {
     return loadDetail(id, actor);
   }
 
+  @PostMapping("/{id}/keys/{step}")
+  Detail key(
+      @PathVariable long id,
+      @PathVariable PetTypes.KeyStep step,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.CARER);
+    pets.key(id, step, actor);
+    return loadDetail(id, actor);
+  }
+
   @PostMapping("/qualification")
   Page applyQualification(
       @RequestBody QualificationInput input, @ModelAttribute("currentActor") Actor actor) {
@@ -184,6 +196,8 @@ public class MobileStaffPetController {
         d.selectedCarer() && t.state() == PetTypes.State.ARRIVED,
         d.selectedCarer()
             && (t.state() == PetTypes.State.CONFIRMED || t.state() == PetTypes.State.ARRIVED),
+        d.keyProgress().canReceive(),
+        d.keyProgress().canReturn(),
         d.checklist().stream()
             .map(c -> new CheckItem(c.item().name(), c.item().label, format(c.doneAt())))
             .toList(),

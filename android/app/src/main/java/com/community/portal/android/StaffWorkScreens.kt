@@ -691,6 +691,20 @@ internal fun StaffWorkScreen(
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) { Text("登记到达") }
                                         }
+                                        if (d.optBoolean("canReceiveKey", false)) {
+                                            OutlinedButton(
+                                                onClick = { postAction("/staff/pets/$selectedId/keys/RECEIVE", JSONObject(), "已确认领取实体钥匙。", updatesDetail = true) },
+                                                enabled = !busy,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("确认领取实体钥匙") }
+                                        }
+                                        if (d.optBoolean("canReturnKey", false)) {
+                                            OutlinedButton(
+                                                onClick = { postAction("/staff/pets/$selectedId/keys/RETURN", JSONObject(), "已确认归还实体钥匙。", updatesDetail = true) },
+                                                enabled = !busy,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("确认归还实体钥匙") }
+                                        }
                                     }
                                     if (d.optBoolean("canApply", false)) {
                                         var applyStart by remember { mutableStateOf("09:30") }
