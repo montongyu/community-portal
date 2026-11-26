@@ -372,6 +372,41 @@ internal fun StaffWorkScreen(
 
                             StaffModule.AdminEvents -> {
                                 val rows = listData?.optJSONArray("events")?.entries().orEmpty()
+                                var evName by remember { mutableStateOf("") }
+                                var evLoc by remember { mutableStateOf("") }
+                                var evDesc by remember { mutableStateOf("") }
+                                var evStart by remember { mutableStateOf("") }
+                                var evEnd by remember { mutableStateOf("") }
+                                var evCap by remember { mutableStateOf("") }
+                                PortalCard {
+                                    Text("发布新社区活动", style = MaterialTheme.typography.titleMedium)
+                                    OutlinedTextField(evName, { evName = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("活动名称") })
+                                    OutlinedTextField(evLoc, { evLoc = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("活动地点") })
+                                    OutlinedTextField(evDesc, { evDesc = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("活动简介") })
+                                    OutlinedTextField(evStart, { evStart = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("开始时间（如 2026-12-08 09:30）") })
+                                    OutlinedTextField(evEnd, { evEnd = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("结束时间（如 2026-12-08 11:30）") })
+                                    OutlinedTextField(evCap, { evCap = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("人数上限（留空不限）") })
+                                    Button(
+                                        onClick = {
+                                            postAction(
+                                                "/admin/square/events",
+                                                JSONObject()
+                                                    .put("name", evName)
+                                                    .put("location", evLoc)
+                                                    .put("description", evDesc)
+                                                    .put("startsAt", evStart)
+                                                    .put("endsAt", evEnd)
+                                                    .put("capacity", evCap.trim().toIntOrNull() ?: JSONObject.NULL),
+                                                "新社区活动已发布。",
+                                            )
+                                            evName = ""
+                                            evLoc = ""
+                                            evDesc = ""
+                                        },
+                                        enabled = !busy && evName.isNotBlank() && evStart.isNotBlank() && evEnd.isNotBlank(),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("发布活动") }
+                                }
                                 if (listData != null && rows.isEmpty()) PortalEmptyCard("暂无社区活动。")
                                 rows.forEach { row ->
                                     val id = row.optLong("id")

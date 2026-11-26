@@ -28,6 +28,7 @@ class MobileStaffMealControllerTest {
   private MealOrders orders;
   private MealAccess access;
   private MealCatalog catalog;
+  private MealMenuOperations operations;
   private MobileStaffMealController controller;
 
   @BeforeEach
@@ -35,7 +36,8 @@ class MobileStaffMealControllerTest {
     orders = mock(MealOrders.class);
     access = mock(MealAccess.class);
     catalog = mock(MealCatalog.class);
-    controller = new MobileStaffMealController(orders, access, catalog, ZONE);
+    operations = mock(MealMenuOperations.class);
+    controller = new MobileStaffMealController(orders, access, catalog, operations, ZONE);
   }
 
   @Test

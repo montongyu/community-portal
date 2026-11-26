@@ -30,13 +30,19 @@ public class MobileStaffMealController {
   private final MealOrders orders;
   private final MealAccess access;
   private final MealCatalog catalog;
+  private final MealMenuOperations operations;
   private final ZoneId zone;
 
   MobileStaffMealController(
-      MealOrders orders, MealAccess access, MealCatalog catalog, ZoneId zone) {
+      MealOrders orders,
+      MealAccess access,
+      MealCatalog catalog,
+      MealMenuOperations operations,
+      ZoneId zone) {
     this.orders = orders;
     this.access = access;
     this.catalog = catalog;
+    this.operations = operations;
     this.zone = zone;
   }
 
@@ -197,6 +203,8 @@ public class MobileStaffMealController {
             .toList());
   }
 
+  record MenuVariant(long id, String portion, String texture, String supply, String supplyLabel) {}
+
   record MenuDish(
       long id,
       String name,
@@ -204,7 +212,8 @@ public class MobileStaffMealController {
       boolean enabled,
       boolean elderRecommended,
       boolean childRecommended,
-      String ingredients) {}
+      String ingredients,
+      List<MenuVariant> variants) {}
 
   record MenuSlot(long id, String date, String window, boolean open) {}
 
@@ -212,10 +221,18 @@ public class MobileStaffMealController {
       long restaurantId,
       String name,
       String address,
+      Long activeSlotId,
+      String activeSlotLabel,
       List<MenuSlot> slots,
       List<MenuDish> dishes) {}
 
   record MenuOverview(List<RestaurantMenu> restaurants) {}
+
+  record CreateSlotInput(String serviceDate, String startTime, String endTime) {}
+
+  record ToggleInput(boolean enable) {}
+
+  record SupplyInput(long slotId, long variantId, MealCatalog.Supply supply) {}
 
   @GetMapping("/menu")
   MenuOverview menu(@ModelAttribute("currentActor") Actor actor) {
@@ -231,6 +248,14 @@ public class MobileStaffMealController {
                       r.id(),
                       r.name(),
                       r.address(),
+                      selected == null ? null : selected.id(),
+                      selected == null
+                          ? ""
+                          : selected.serviceDate()
+                              + " "
+                              + shortTime(selected.startTime())
+                              + "–"
+                              + shortTime(selected.endTime()),
                       slots.stream()
                           .map(
                               s ->
@@ -250,11 +275,88 @@ public class MobileStaffMealController {
                                       c.dish().enabled(),
                                       c.dish().elderRecommended(),
                                       c.dish().childRecommended(),
-                                      c.dish().ingredients() == null ? "" : c.dish().ingredients()))
+                                      c.dish().ingredients() == null ? "" : c.dish().ingredients(),
+                                      c.options().stream()
+                                          .map(
+                                              o ->
+                                                  new MenuVariant(
+                                                      o.id(),
+                                                      o.portion(),
+                                                      o.texture(),
+                                                      o.supply().name(),
+                                                      o.supply().label))
+                                          .toList()))
                           .toList());
                 })
             .toList();
     return new MenuOverview(list);
+  }
+
+  @PostMapping("/menu/{restaurant}/slots")
+  MenuOverview createSlot(
+      @PathVariable long restaurant,
+      @RequestBody CreateSlotInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    if (input == null
+        || input.serviceDate() == null
+        || input.startTime() == null
+        || input.endTime() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写完整的供餐日期与起止时间。");
+    }
+    try {
+      var date = java.time.LocalDate.parse(input.serviceDate().trim());
+      var start = java.time.LocalTime.parse(input.startTime().trim());
+      var end = java.time.LocalTime.parse(input.endTime().trim());
+      catalog.saveSlot(restaurant, new MealCatalog.SlotForm(date, start, end, true), actor);
+    } catch (java.time.format.DateTimeParseException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, "日期或时间格式不正确，请使用 yyyy-MM-dd 与 HH:mm。");
+    }
+    return menu(actor);
+  }
+
+  @PostMapping("/menu/{restaurant}/slots/{slotId}/toggle")
+  MenuOverview toggleSlot(
+      @PathVariable long restaurant,
+      @PathVariable long slotId,
+      @RequestBody ToggleInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    var op =
+        input != null && input.enable()
+            ? MealMenuOperations.Operation.ENABLE
+            : MealMenuOperations.Operation.DISABLE;
+    operations.change(restaurant, MealMenuOperations.Kind.SLOT, slotId, op, actor);
+    return menu(actor);
+  }
+
+  @PostMapping("/menu/{restaurant}/dishes/{dishId}/toggle")
+  MenuOverview toggleDish(
+      @PathVariable long restaurant,
+      @PathVariable long dishId,
+      @RequestBody ToggleInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    var op =
+        input != null && input.enable()
+            ? MealMenuOperations.Operation.ENABLE
+            : MealMenuOperations.Operation.DISABLE;
+    operations.change(restaurant, MealMenuOperations.Kind.DISH, dishId, op, actor);
+    return menu(actor);
+  }
+
+  @PostMapping("/menu/{restaurant}/supply")
+  MenuOverview setSupply(
+      @PathVariable long restaurant,
+      @RequestBody SupplyInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    if (input == null || input.supply() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择供应状态。");
+    }
+    catalog.setSupply(restaurant, input.slotId(), input.variantId(), input.supply(), actor);
+    return menu(actor);
   }
 
   private static void requireMealStaff(Actor actor) {

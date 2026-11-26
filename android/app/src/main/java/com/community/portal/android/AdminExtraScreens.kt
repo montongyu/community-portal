@@ -267,12 +267,13 @@ internal fun AdminExtraWorkScreen(
 
                     StaffModule.AdminPartners -> {
                         val p = d.getJSONObject("partner")
+                        val curStatus = p.field("status")
                         val cats = d.optJSONArray("categories")
                         val catText = if (cats != null && cats.length() > 0) (0 until cats.length()).joinToString("、") { cats.getString(it) } else "暂无"
                         PortalCard {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(p.field("displayName"), style = MaterialTheme.typography.titleMedium)
-                                StatusPill(p.field("statusLabel"), if (p.field("status") == "ACTIVE") PortalTone.Success else PortalTone.Neutral)
+                                StatusPill(p.field("statusLabel"), if (curStatus == "ACTIVE") PortalTone.Success else PortalTone.Neutral)
                             }
                             PortalInfoRow("所属机构", p.field("organization").ifBlank { "未填写" })
                             PortalInfoRow("联系方式", p.field("contact").ifBlank { "未填写" })
@@ -280,6 +281,36 @@ internal fun AdminExtraWorkScreen(
                             PortalInfoRow("收费说明", p.field("feeNotes").ifBlank { "未填写" })
                             PortalInfoRow("服务类目", catText)
                             PortalInfoRow("在办工单", "${d.optInt("inProgressCount", 0)} 单")
+                        }
+                        PortalCard {
+                            Text("调整合作状态", style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(
+                                value = noteInput,
+                                onValueChange = { noteInput = it },
+                                label = { Text("变更说明（可选）") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !saving,
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("ACTIVE" to "合作中", "SUSPENDED" to "暂停派单", "TERMINATED" to "终止合作").forEach { (st, lbl) ->
+                                    if (curStatus == st) {
+                                        Button(onClick = {}, enabled = false, modifier = Modifier.weight(1f)) { Text(lbl) }
+                                    } else {
+                                        OutlinedButton(
+                                            onClick = {
+                                                submit(
+                                                    "/admin/partners/$selectedId/status",
+                                                    JSONObject().put("status", st).put("note", noteInput),
+                                                    "已更新状态为：$lbl",
+                                                )
+                                            },
+                                            enabled = !saving,
+                                            modifier = Modifier.weight(1f),
+                                        ) { Text(lbl) }
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -294,26 +325,142 @@ internal fun AdminExtraWorkScreen(
                             PortalCard { Text("当前账号暂未分配餐厅。", style = MaterialTheme.typography.bodyMedium) }
                         }
                         restaurants.forEach { r ->
+                            val restId = r.getLong("restaurantId")
+                            val activeSlotId = r.optLong("activeSlotId", 0L)
+                            val activeSlotLabel = r.field("activeSlotLabel")
                             val slots = r.optJSONArray("slots")?.entries().orEmpty()
                             val dishes = r.optJSONArray("dishes")?.entries().orEmpty()
                             PortalCard {
                                 Text(r.field("name"), style = MaterialTheme.typography.titleMedium)
                                 PortalInfoRow("餐厅地址", r.field("address"))
-                                PortalInfoRow("近期供餐时段", "${slots.size} 个")
-                                slots.take(5).forEach { s ->
-                                    PortalInfoRow(s.field("date"), "${s.field("window")} · ${if (s.optBoolean("open")) "开放" else "关闭"}")
-                                }
+                                if (activeSlotLabel.isNotBlank()) PortalInfoRow("当前供应时段", activeSlotLabel)
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Text("菜品目录（${dishes.size}）", style = MaterialTheme.typography.titleSmall)
-                                dishes.forEach { dish ->
-                                    val tags = buildList {
-                                        if (dish.optBoolean("elderRecommended")) add("长者推荐")
-                                        if (dish.optBoolean("childRecommended")) add("儿童推荐")
-                                    }.joinToString(" · ")
-                                    PortalInfoRow(
-                                        "${dish.field("name")}（¥${dish.opt("price")}）",
-                                        "${if (dish.optBoolean("enabled")) "在售" else "停售"}${if (tags.isNotBlank()) " · $tags" else ""}",
-                                    )
+                                Text("新增供餐时段", style = MaterialTheme.typography.titleSmall)
+                                OutlinedTextField(
+                                    value = noteInput,
+                                    onValueChange = { noteInput = it },
+                                    label = { Text("服务日期（如 2026-12-05）") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !saving,
+                                )
+                                OutlinedTextField(
+                                    value = extraInput,
+                                    onValueChange = { extraInput = it },
+                                    label = { Text("起止时间（如 11:00-13:00）") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !saving,
+                                )
+                                Button(
+                                    onClick = {
+                                        val parts = extraInput.trim().split("-", "–", "~")
+                                        val start = parts.getOrNull(0)?.trim().orEmpty()
+                                        val end = parts.getOrNull(1)?.trim().orEmpty()
+                                        submit(
+                                            "/staff/meals/menu/$restId/slots",
+                                            JSONObject()
+                                                .put("serviceDate", noteInput.trim())
+                                                .put("startTime", start)
+                                                .put("endTime", end),
+                                            "新供餐时段已添加。",
+                                            updateList = true,
+                                        )
+                                    },
+                                    enabled = !saving && noteInput.isNotBlank() && extraInput.contains("-"),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("新增供餐时段") }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Text("近期供餐时段（${slots.size}）", style = MaterialTheme.typography.titleSmall)
+                                slots.take(8).forEach { s ->
+                                    val sid = s.getLong("id")
+                                    val isOpen = s.optBoolean("open")
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("${s.field("date")} ${s.field("window")}", style = MaterialTheme.typography.bodyMedium)
+                                            Text(if (isOpen) "开放中" else "已关闭", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                submit(
+                                                    "/staff/meals/menu/$restId/slots/$sid/toggle",
+                                                    JSONObject().put("enable", !isOpen),
+                                                    if (isOpen) "时段已关闭。" else "时段已开放。",
+                                                    updateList = true,
+                                                )
+                                            },
+                                            enabled = !saving,
+                                        ) { Text(if (isOpen) "关闭" else "开放") }
+                                    }
+                                }
+                            }
+                            dishes.forEach { dish ->
+                                val dishId = dish.getLong("id")
+                                val dishEnabled = dish.optBoolean("enabled")
+                                val variants = dish.optJSONArray("variants")?.entries().orEmpty()
+                                val tags = buildList {
+                                    if (dish.optBoolean("elderRecommended")) add("长者推荐")
+                                    if (dish.optBoolean("childRecommended")) add("儿童推荐")
+                                }.joinToString(" · ")
+                                PortalCard {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text("${dish.field("name")} · ¥${dish.opt("price")}", style = MaterialTheme.typography.titleMedium)
+                                            if (tags.isNotBlank()) Text(tags, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                submit(
+                                                    "/staff/meals/menu/$restId/dishes/$dishId/toggle",
+                                                    JSONObject().put("enable", !dishEnabled),
+                                                    if (dishEnabled) "菜品已停售。" else "菜品已恢复上架。",
+                                                    updateList = true,
+                                                )
+                                            },
+                                            enabled = !saving,
+                                        ) { Text(if (dishEnabled) "停售" else "上架") }
+                                    }
+                                    if (dish.field("ingredients").isNotBlank()) {
+                                        Text("食材：${dish.field("ingredients")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (activeSlotId > 0L && variants.isNotEmpty()) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        Text("当前时段供应状态", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        variants.forEach { v ->
+                                            val vid = v.getLong("id")
+                                            val curSupply = v.field("supply")
+                                            val avail = curSupply == "AVAILABLE"
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text("${v.field("portion")} · ${v.field("texture")}（${v.field("supplyLabel")}）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                                TextButton(
+                                                    onClick = {
+                                                        submit(
+                                                            "/staff/meals/menu/$restId/supply",
+                                                            JSONObject()
+                                                                .put("slotId", activeSlotId)
+                                                                .put("variantId", vid)
+                                                                .put("supply", if (avail) "SOLD_OUT" else "AVAILABLE"),
+                                                            if (avail) "已标记售罄。" else "已恢复可订。",
+                                                            updateList = true,
+                                                        )
+                                                    },
+                                                    enabled = !saving,
+                                                ) { Text(if (avail) "标为售罄" else "恢复可订") }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -470,9 +617,31 @@ internal fun AdminExtraWorkScreen(
                     StaffModule.AdminCatalog -> {
                         val rests = data.optJSONArray("restaurants")?.entries().orEmpty()
                         val facs = data.optJSONArray("facilities")?.entries().orEmpty()
+                        var feeInput by remember(data.opt("checkFee")) { mutableStateOf(data.opt("checkFee")?.toString().orEmpty()) }
+                        var facCode by remember { mutableStateOf("") }
+                        var facName by remember { mutableStateOf("") }
+                        var facLoc by remember { mutableStateOf("") }
                         PortalCard {
                             Text("便民服务基础配置", style = MaterialTheme.typography.titleMedium)
-                            PortalInfoRow("住户疏通上门检查费", "¥${data.opt("checkFee")}")
+                            PortalInfoRow("当前住户疏通上门检查费", "¥${data.opt("checkFee")}")
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = feeInput,
+                                    onValueChange = { feeInput = it },
+                                    label = { Text("新检查费（元）") },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !saving,
+                                )
+                                Button(
+                                    onClick = {
+                                        val num = feeInput.trim().toDoubleOrNull()
+                                        if (num == null) error = "请输入有效金额。"
+                                        else submit("/admin/catalog/check-fee", JSONObject().put("amount", num), "上门检查费已保存。", updateList = true)
+                                    },
+                                    enabled = !saving && feeInput.isNotBlank(),
+                                ) { Text("保存") }
+                            }
                         }
                         PortalCard {
                             Text("登记新餐厅", style = MaterialTheme.typography.titleMedium)
@@ -490,6 +659,27 @@ internal fun AdminExtraWorkScreen(
                                 enabled = !saving && noteInput.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text("登记餐厅") }
+                        }
+                        PortalCard {
+                            Text("登记新公共设施", style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(value = facCode, onValueChange = { facCode = it }, label = { Text("设施编号（如 LAMP-09）") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                            OutlinedTextField(value = facName, onValueChange = { facName = it }, label = { Text("设施名称") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                            OutlinedTextField(value = facLoc, onValueChange = { facLoc = it }, label = { Text("所在位置") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                            Button(
+                                onClick = {
+                                    submit(
+                                        "/admin/catalog/facilities",
+                                        JSONObject().put("code", facCode).put("name", facName).put("location", facLoc).put("category", "LIGHTING"),
+                                        "公共设施已登记。",
+                                        updateList = true,
+                                    )
+                                    facCode = ""
+                                    facName = ""
+                                    facLoc = ""
+                                },
+                                enabled = !saving && facCode.isNotBlank() && facLoc.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("登记设施") }
                         }
                         PortalCard {
                             Text("社区餐厅（${rests.size}）", style = MaterialTheme.typography.titleMedium)
@@ -582,11 +772,65 @@ internal fun AdminExtraWorkScreen(
                     StaffModule.AdminHouseholdAudit -> {
                         val conflicts = data.optJSONArray("conflicts")?.entries().orEmpty()
                         val homes = data.optJSONArray("households")?.entries().orEmpty()
+                        val links = data.optJSONArray("utilityLinks")?.entries().orEmpty()
                         PortalCard {
-                            Text("家庭归属核对概览", style = MaterialTheme.typography.titleMedium)
+                            Text("家庭归属与户号核对概览", style = MaterialTheme.typography.titleMedium)
                             PortalInfoRow("多家庭归属冲突", "${conflicts.size} 条")
                             PortalInfoRow("待审户号关联申请", "${data.optLong("pendingUtilityLinks", 0)} 条")
                             PortalInfoRow("本社区在册家庭", "${homes.size} 户")
+                        }
+                        if (links.isNotEmpty()) {
+                            PortalCard {
+                                Text("户号关联申请审核（${links.size}）", style = MaterialTheme.typography.titleMedium)
+                                OutlinedTextField(
+                                    value = noteInput,
+                                    onValueChange = { noteInput = it },
+                                    label = { Text("审核备注（驳回时必填）") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !saving,
+                                )
+                                links.forEach { q ->
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    val pending = q.field("status") == "PENDING"
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${q.field("householdName")} · ${q.field("kindLabel")}", style = MaterialTheme.typography.titleSmall)
+                                        StatusPill(q.field("statusLabel"), if (pending) PortalTone.Warning else PortalTone.Success)
+                                    }
+                                    PortalInfoRow("申请人 / 户号", "${q.field("requesterName")} · ${q.field("accountNumber")}")
+                                    PortalInfoRow("地址", q.field("address"))
+                                    if (pending) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = {
+                                                    submit(
+                                                        "/admin/households/utility-links/${q.getLong("id")}",
+                                                        JSONObject().put("decision", "APPROVED").put("note", noteInput.ifBlank { "核验通过" }),
+                                                        "已通过户号关联申请。",
+                                                        updateList = true,
+                                                    )
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text("通过") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    submit(
+                                                        "/admin/households/utility-links/${q.getLong("id")}",
+                                                        JSONObject().put("decision", "REJECTED").put("note", noteInput.ifBlank { "资料核验未通过" }),
+                                                        "已驳回户号关联申请。",
+                                                        updateList = true,
+                                                    )
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text("驳回") }
+                                        }
+                                    } else if (q.field("reviewNote").isNotBlank()) {
+                                        PortalInfoRow("审核意见", q.field("reviewNote"))
+                                    }
+                                }
+                            }
                         }
                         if (conflicts.isNotEmpty()) {
                             PortalCard {

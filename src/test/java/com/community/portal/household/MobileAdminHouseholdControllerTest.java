@@ -44,7 +44,7 @@ class MobileAdminHouseholdControllerTest {
     when(handoffs.list(null, ADMIN)).thenReturn(List.of());
     when(households.membershipConflicts(ADMIN)).thenReturn(List.of());
     when(households.adminList(ADMIN)).thenReturn(List.of());
-    when(utilityRequests.list(ADMIN, UtilityLinkRequests.Status.PENDING)).thenReturn(List.of());
+    when(utilityRequests.list(ADMIN, null)).thenReturn(List.of());
     assertEquals(0, controller.handoffs(ADMIN).entries().size());
     assertEquals(0, controller.audit(ADMIN).conflicts().size());
   }

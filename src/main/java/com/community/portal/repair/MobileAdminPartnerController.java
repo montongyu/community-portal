@@ -5,12 +5,16 @@ import com.community.portal.identity.Role;
 import com.community.portal.identity.SecurityConfig;
 import com.community.portal.web.BusinessList;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping(SecurityConfig.MOBILE + "/admin/partners")
@@ -48,6 +52,8 @@ public class MobileAdminPartnerController {
         res.entries().stream().map(this::view).toList(), res.page(), res.lastPage());
   }
 
+  record PartnerStatusInput(PartnerDirectory.Status status, String note) {}
+
   @GetMapping("/{id}")
   PartnerDetail detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.ADMIN);
@@ -55,6 +61,35 @@ public class MobileAdminPartnerController {
     var cats = directory.categories(id, actor).stream().map(c -> c.label).toList();
     var work = directory.inProgress(id, actor).size();
     return new PartnerDetail(view(p), cats, work);
+  }
+
+  @PostMapping("/{id}/status")
+  PartnerDetail updateStatus(
+      @PathVariable long id,
+      @RequestBody PartnerStatusInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null || input.status() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择合作状态。");
+    }
+    var p = directory.get(id, actor);
+    var cats = directory.categories(id, actor);
+    directory.save(
+        id,
+        new PartnerDirectory.Form(
+            input.status(),
+            p.organization(),
+            p.contact(),
+            p.coverage(),
+            p.feeNotes(),
+            p.availableFrom(),
+            p.availableUntil(),
+            cats,
+            input.note() == null || input.note().isBlank() ? "移动端更新合作状态" : input.note(),
+            p.revision(),
+            true),
+        actor);
+    return detail(id, actor);
   }
 
   private PartnerView view(PartnerDirectory.Profile p) {

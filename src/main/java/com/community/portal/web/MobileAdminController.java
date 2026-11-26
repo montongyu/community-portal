@@ -4,6 +4,7 @@ import com.community.portal.identity.Actor;
 import com.community.portal.identity.RegistrationService;
 import com.community.portal.identity.Role;
 import com.community.portal.identity.SecurityConfig;
+import com.community.portal.repair.RepairCategory;
 import com.community.portal.repair.RepairService;
 import com.community.portal.web.SquareCommunity.WishStatus;
 import com.community.portal.web.SquarePosts.Status;
@@ -248,6 +249,49 @@ public class MobileAdminController {
             .toList());
   }
 
+  record CreateEventInput(
+      String name,
+      String description,
+      String location,
+      String startsAt,
+      String endsAt,
+      Integer capacity) {}
+
+  @PostMapping("/square/events")
+  EventList createEvent(
+      @RequestBody CreateEventInput input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null
+        || input.name() == null
+        || input.name().isBlank()
+        || input.startsAt() == null
+        || input.endsAt() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写活动名称与起止时间。");
+    }
+    try {
+      var fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+      var start = java.time.LocalDateTime.parse(input.startsAt().trim().replace('T', ' '), fmt);
+      var end = java.time.LocalDateTime.parse(input.endsAt().trim().replace('T', ' '), fmt);
+      var mode =
+          input.capacity() != null && input.capacity() > 0
+              ? SquareEvents.CapacityMode.LIMITED
+              : SquareEvents.CapacityMode.UNLIMITED;
+      events.create(
+          new SquareEvents.Form(
+              input.name(),
+              input.description() == null ? "" : input.description(),
+              input.location() == null ? "" : input.location(),
+              start,
+              end,
+              mode,
+              mode == SquareEvents.CapacityMode.LIMITED ? input.capacity() : null),
+          actor);
+    } catch (java.time.format.DateTimeParseException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "时间格式不正确，请使用 yyyy-MM-dd HH:mm。");
+    }
+    return events(actor);
+  }
+
   @PostMapping("/square/events/{id}/cancel")
   EventList cancelEvent(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.ADMIN);
@@ -346,6 +390,40 @@ public class MobileAdminController {
     if (!catalog.createRestaurant(
         input.name(), input.address() == null ? "" : input.address(), actor)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "本社区已有同名餐厅。");
+    }
+    return catalog(actor);
+  }
+
+  record CheckFeeInput(BigDecimal amount) {}
+
+  record CreateFacilityInput(String code, String name, String location, RepairCategory category) {}
+
+  @PostMapping("/catalog/check-fee")
+  CatalogView saveCheckFee(
+      @RequestBody CheckFeeInput input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null || input.amount() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写检查费金额。");
+    }
+    repairs.saveCheckFee(input.amount(), actor);
+    return catalog(actor);
+  }
+
+  @PostMapping("/catalog/facilities")
+  CatalogView createFacility(
+      @RequestBody CreateFacilityInput input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null
+        || input.code() == null
+        || input.code().isBlank()
+        || input.location() == null
+        || input.location().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写设施编号与位置。");
+    }
+    var cat = input.category() == null ? RepairCategory.LIGHTING : input.category();
+    if (!catalog.createFacility(
+        input.code(), input.name() == null ? "" : input.name(), input.location(), cat, actor)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "本社区已有该设施编号。");
     }
     return catalog(actor);
   }

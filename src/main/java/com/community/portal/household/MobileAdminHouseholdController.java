@@ -64,8 +64,25 @@ public class MobileAdminHouseholdController {
 
   record HouseholdView(long id, String name, String ownerName) {}
 
+  record UtilityLinkView(
+      long id,
+      String householdName,
+      String requesterName,
+      String kindLabel,
+      String accountNumber,
+      String address,
+      String status,
+      String statusLabel,
+      String submittedAt,
+      String reviewNote) {}
+
+  record UtilityLinkDecisionInput(UtilityLinkRequests.Decision decision, String note) {}
+
   record AuditSummary(
-      List<ConflictView> conflicts, List<HouseholdView> households, long pendingUtilityLinks) {}
+      List<ConflictView> conflicts,
+      List<HouseholdView> households,
+      long pendingUtilityLinks,
+      List<UtilityLinkView> utilityLinks) {}
 
   @GetMapping("/handoffs")
   HandoffList handoffs(@ModelAttribute("currentActor") Actor actor) {
@@ -123,8 +140,38 @@ public class MobileAdminHouseholdController {
         households.adminList(actor).stream()
             .map(h -> new HouseholdView(h.id(), h.name(), h.ownerName()))
             .toList();
-    long pendingLinks = utilityRequests.list(actor, UtilityLinkRequests.Status.PENDING).size();
-    return new AuditSummary(conflicts, homes, pendingLinks);
+    var allLinks =
+        utilityRequests.list(actor, null).stream()
+            .map(
+                q ->
+                    new UtilityLinkView(
+                        q.id(),
+                        q.householdName(),
+                        q.requesterName(),
+                        q.kind().label,
+                        q.accountNumber(),
+                        q.address(),
+                        q.status().name(),
+                        q.status().label,
+                        format(q.submittedAt()),
+                        q.reviewNote()))
+            .toList();
+    long pendingLinks = allLinks.stream().filter(q -> "PENDING".equals(q.status())).count();
+    return new AuditSummary(conflicts, homes, pendingLinks, allLinks);
+  }
+
+  @PostMapping("/utility-links/{id}")
+  AuditSummary reviewUtilityLink(
+      @PathVariable long id,
+      @RequestBody UtilityLinkDecisionInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null || input.decision() == null) {
+      throw new org.springframework.web.server.ResponseStatusException(
+          org.springframework.http.HttpStatus.BAD_REQUEST, "请选择审核结论。");
+    }
+    utilityRequests.review(id, input.decision(), input.note() == null ? "" : input.note(), actor);
+    return audit(actor);
   }
 
   private String format(OffsetDateTime time) {
