@@ -132,7 +132,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
         val timestamp = LocalDateTime.parse(loaded.getString("localTime"))
         paidDate = timestamp.toLocalDate().toString()
         paidTime = timestamp.toLocalTime().toString()
-        amount = bill.field("amountDue")
+        amount = bill.money("amountDue")
         note = ""
         stale = false
         picture = null
@@ -188,8 +188,9 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
             scope.launch {
                 try {
                     picture = loadPicture(context, uri)
-                } catch (problem: java.io.IOException) {
-                    failure = problem.message ?: "无法读取选中的凭证。"
+                } catch (problem: Exception) {
+                    if (problem is CancellationException) throw problem
+                    failure = if (problem is java.io.IOException) problem.message.orEmpty() else "无法读取选中的凭证。"
                 } finally {
                     picking = false
                 }
@@ -260,7 +261,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                     Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"))
                                 }
                                 Text(bill.field("accountNumber") + " · " + row.field("statusLabel"))
-                                Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd") + " · ¥" + bill.field("amountDue"))
+                                Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd") + " · ¥" + bill.money("amountDue"))
                                 if (row.optBoolean("overdue")) Text("已过截止日期，缴费情况待确认")
                             }
                         }
@@ -307,7 +308,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                     version = b.getInt("versionNo")
                                     previousFeedback = latest.getLong("previousFeedback")
                                     stale = !(if (payment) latest.optBoolean("canPay") else latest.optBoolean("canFeedback"))
-                                    done = "当前第 $version 版，应缴 ¥" + b.field("amountDue") + "。请核对之后再提交。"
+                                    done = "当前第 $version 版，应缴 ¥" + b.money("amountDue") + "。请核对之后再提交。"
                                     if (stale) failure = "当前账单暂不能继续提交，请返回详情查看。"
                                 }
                             }) { Text("查看并重新核对当前账单") }
@@ -407,7 +408,7 @@ private fun BillDetail(detail: JSONObject, enabled: Boolean, pay: () -> Unit, is
         Text("户号 · " + bill.field("accountNumber"))
         Text("服务地址 · " + bill.field("address"))
         Text("账期 · " + bill.field("periodStart") + " 至 " + bill.field("periodEnd"))
-        Text("应缴金额 · ¥" + bill.field("amountDue"))
+        Text("应缴金额 · ¥" + bill.money("amountDue"))
         Text("截止日期 · " + bill.field("dueDate").ifBlank { "未提供" })
         Text("状态更新 · " + billTime(bill.field("updatedAt")).ifBlank { "未提供" })
     }
@@ -424,7 +425,7 @@ private fun BillDetail(detail: JSONObject, enabled: Boolean, pay: () -> Unit, is
         var expanded by remember(bill.getLong("id"), number) { mutableStateOf(number == versionNo) }
         BillCard {
             OutlinedButton(onClick = { expanded = !expanded }) {
-                Text("第 $number 版 · ¥" + version.field("amountDue") + if (expanded) " · 收起" else " · 展开")
+                Text("第 $number 版 · ¥" + version.money("amountDue") + if (expanded) " · 收起" else " · 展开")
             }
             if (expanded) {
                 Text("截止日期 · " + version.field("dueDate").ifBlank { "未提供" })
@@ -435,7 +436,7 @@ private fun BillDetail(detail: JSONObject, enabled: Boolean, pay: () -> Unit, is
                 if (feedback.isEmpty()) Text("本版暂无缴费反馈。")
                 feedback.forEach { p ->
                     HorizontalDivider()
-                    Text("缴费反馈 #" + p.field("id") + " · ¥" + p.field("amount"))
+                    Text("缴费反馈 #" + p.field("id") + " · ¥" + p.money("amount"))
                     Text(p.field("submitter") + " · 提交于 " + billTime(p.field("submittedAt")))
                     Text("原渠道缴费时间 · " + billTime(p.field("paidAt")))
                     if (p.field("note").isNotBlank()) Text(p.field("note"))
@@ -479,3 +480,6 @@ private fun BillField(label: String, value: String, change: (String) -> Unit, en
 
 private fun JSONObject.options(key: String) = getJSONArray(key).entries().map { it.field("id") to it.field("label") }
 private fun billTime(text: String) = text.replace('T', ' ').take(16)
+
+private fun JSONObject.money(key: String): String =
+    field(key).toBigDecimalOrNull()?.setScale(2, java.math.RoundingMode.UNNECESSARY)?.toPlainString().orEmpty()

@@ -129,7 +129,7 @@ public class MobileBillController {
             .map(
                 h ->
                     new History(
-                        h.version(),
+                        localVersion(h.version()),
                         h.feedback().stream()
                             .map(
                                 p ->
@@ -196,7 +196,36 @@ public class MobileBillController {
   }
 
   private Row row(Summary bill) {
-    return new Row(bill, bill.kind().label, bill.status().label, bill.overdue(LocalDate.now(zone)));
+    var normalized =
+        new Summary(
+            bill.id(),
+            bill.kind(),
+            bill.accountNumber(),
+            bill.address(),
+            bill.periodStart(),
+            bill.periodEnd(),
+            bill.versionNo(),
+            bill.dueDate(),
+            bill.amountDue(),
+            bill.sample(),
+            bill.status(),
+            bill.latestFeedback(),
+            local(bill.updatedAt()),
+            bill.feedbackAllowed());
+    return new Row(
+        normalized, bill.kind().label, bill.status().label, bill.overdue(LocalDate.now(zone)));
+  }
+
+  private Version localVersion(Version version) {
+    return new Version(
+        version.versionNo(),
+        version.amountDue(),
+        version.dueDate(),
+        version.source(),
+        version.sample(),
+        version.correctionReason(),
+        version.recorder(),
+        local(version.recordedAt()));
   }
 
   private OffsetDateTime local(OffsetDateTime time) {
