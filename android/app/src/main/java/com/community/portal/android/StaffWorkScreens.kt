@@ -1,6 +1,9 @@
 package com.community.portal.android
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -78,6 +81,10 @@ internal fun StaffWorkScreen(
     var selectedPartner by remember { mutableStateOf("") }
     var noteInput by remember { mutableStateOf("") }
     var wishStatus by remember { mutableStateOf("REVIEWING") }
+    var pickedPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) pickedPhotoUri = uri
+    }
 
     fun problem(failure: Exception, fallback: String = "暂时无法连接服务器，请重试。"): String {
         if (failure is CancellationException) throw failure
@@ -240,6 +247,32 @@ internal fun StaffWorkScreen(
 
                             StaffModule.CarerTasks -> {
                                 val rows = listData?.optJSONArray("entries")?.entries().orEmpty()
+                                var showQual by remember { mutableStateOf(false) }
+                                var qualKind by remember { mutableStateOf("CAT") }
+                                var qualExp by remember { mutableStateOf("") }
+                                PortalCard {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("照护接单资格申请", style = MaterialTheme.typography.titleMedium)
+                                        TextButton(onClick = { showQual = !showQual }, enabled = !busy) { Text(if (showQual) "收起" else "申请资格") }
+                                    }
+                                    if (showQual) {
+                                        ChoiceMenu("宠物类型", qualKind, listOf("CAT" to "猫", "DOG" to "狗", "OTHER" to "其他小宠"), !busy) { qualKind = it }
+                                        OutlinedTextField(qualExp, { qualExp = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("照护经验与申请理由 *") })
+                                        Button(
+                                            onClick = {
+                                                postAction(
+                                                    "/staff/pets/qualification",
+                                                    JSONObject().put("kind", qualKind).put("experience", qualExp.trim()),
+                                                    "照护资格申请已提交管理员审核。",
+                                                )
+                                                qualExp = ""
+                                                showQual = false
+                                            },
+                                            enabled = !busy && qualExp.isNotBlank(),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("提交资格申请") }
+                                    }
+                                }
                                 if (listData != null && rows.isEmpty()) PortalEmptyCard("暂无可见的宠物照护任务。")
                                 rows.forEach { row ->
                                     val id = row.optLong("id")
@@ -526,8 +559,37 @@ internal fun StaffWorkScreen(
                                                 enabled = !busy,
                                             )
                                             if (d.optBoolean("canSubmitResult", false)) {
+                                                OutlinedButton(
+                                                    onClick = { photoPicker.launch("image/*") },
+                                                    enabled = !busy,
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) { Text(if (pickedPhotoUri == null) "选择现场完工照片（可选）" else "已选完工照片 · 点击重选") }
                                                 Button(
-                                                    onClick = { postAction("/staff/repairs/$selectedId/result", JSONObject().put("note", noteInput.trim()), "已提交处理结果。", updatesDetail = true) },
+                                                    onClick = {
+                                                        if (pickedPhotoUri != null) {
+                                                            saving = true
+                                                            error = ""
+                                                            notice = ""
+                                                            scope.launch {
+                                                                try {
+                                                                    detailData = api.submitStaffDish(
+                                                                        "/staff/repairs/$selectedId/result-photo",
+                                                                        mapOf("note" to noteInput.trim()),
+                                                                        pickedPhotoUri,
+                                                                    )
+                                                                    noteInput = ""
+                                                                    pickedPhotoUri = null
+                                                                    notice = "已提交处理结果与完工照片。"
+                                                                } catch (failure: Exception) {
+                                                                    error = problem(failure)
+                                                                } finally {
+                                                                    saving = false
+                                                                }
+                                                            }
+                                                        } else {
+                                                            postAction("/staff/repairs/$selectedId/result", JSONObject().put("note", noteInput.trim()), "已提交处理结果。", updatesDetail = true)
+                                                        }
+                                                    },
                                                     enabled = !busy,
                                                     modifier = Modifier.fillMaxWidth(),
                                                 ) { Text("提交处理结果") }
@@ -546,6 +608,46 @@ internal fun StaffWorkScreen(
                                                     modifier = Modifier.fillMaxWidth(),
                                                 ) { Text("验收通过") }
                                             }
+                                        }
+                                    }
+                                    if (d.optBoolean("canQuote", false)) {
+                                        var quoteKind by remember { mutableStateOf("ONSITE") }
+                                        var quoteAmount by remember { mutableStateOf("") }
+                                        var quoteNote by remember { mutableStateOf("") }
+                                        PortalCard {
+                                            Text("提交便民报价", style = MaterialTheme.typography.titleMedium)
+                                            ChoiceMenu(
+                                                "费用类型",
+                                                quoteKind,
+                                                listOf(
+                                                    "WATER" to "送水总价",
+                                                    "CHECK" to "上门检查费",
+                                                    "ONSITE" to "现场疏通报价",
+                                                    "PUBLIC" to "公共项目报价",
+                                                    "EXTRA" to "追加费用",
+                                                ),
+                                                !busy,
+                                            ) { quoteKind = it }
+                                            OutlinedTextField(quoteAmount, { quoteAmount = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("报价金额（元）") })
+                                            OutlinedTextField(quoteNote, { quoteNote = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("报价说明") })
+                                            Button(
+                                                onClick = {
+                                                    val amt = quoteAmount.trim().toDoubleOrNull()
+                                                    if (amt == null) error = "请填写有效金额。"
+                                                    else {
+                                                        postAction(
+                                                            "/staff/repairs/$selectedId/quote",
+                                                            JSONObject().put("kind", quoteKind).put("amount", amt).put("note", quoteNote.trim()),
+                                                            "便民报价已提交。",
+                                                            updatesDetail = true,
+                                                        )
+                                                        quoteAmount = ""
+                                                        quoteNote = ""
+                                                    }
+                                                },
+                                                enabled = !busy && quoteAmount.isNotBlank(),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("提交报价") }
                                         }
                                     }
                                     val partners = d.optJSONArray("partners")?.entries().orEmpty()
@@ -590,6 +692,28 @@ internal fun StaffWorkScreen(
                                             ) { Text("登记到达") }
                                         }
                                     }
+                                    if (d.optBoolean("canApply", false)) {
+                                        var applyStart by remember { mutableStateOf("09:30") }
+                                        var applyNote by remember { mutableStateOf("") }
+                                        PortalCard {
+                                            Text("申请接单", style = MaterialTheme.typography.titleMedium)
+                                            OutlinedTextField(applyStart, { applyStart = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("可上门时间（如 09:30）") })
+                                            OutlinedTextField(applyNote, { applyNote = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("接单说明") })
+                                            Button(
+                                                onClick = {
+                                                    postAction(
+                                                        "/staff/pets/$selectedId/apply",
+                                                        JSONObject().put("startTime", applyStart.trim()).put("note", applyNote.trim()),
+                                                        "已提交接单申请。",
+                                                        updatesDetail = true,
+                                                    )
+                                                    applyNote = ""
+                                                },
+                                                enabled = !busy && applyStart.isNotBlank(),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("提交接单申请") }
+                                        }
+                                    }
                                     val checklist = d.optJSONArray("checklist")?.entries().orEmpty()
                                     if (checklist.isNotEmpty()) {
                                         PortalCard {
@@ -610,6 +734,77 @@ internal fun StaffWorkScreen(
                                                     }
                                                 }
                                             }
+                                        }
+                                    }
+                                    if (d.optBoolean("canLeave", false)) {
+                                        var doorsOk by remember { mutableStateOf(true) }
+                                        var petOk by remember { mutableStateOf(true) }
+                                        var leaveNote by remember { mutableStateOf("") }
+                                        PortalCard {
+                                            Text("提交离场回执", style = MaterialTheme.typography.titleMedium)
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text("已确认门窗锁好", style = MaterialTheme.typography.bodyMedium)
+                                                Switch(checked = doorsOk, onCheckedChange = { doorsOk = it }, enabled = !busy)
+                                            }
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text("已确认宠物安全无异常", style = MaterialTheme.typography.bodyMedium)
+                                                Switch(checked = petOk, onCheckedChange = { petOk = it }, enabled = !busy)
+                                            }
+                                            OutlinedTextField(leaveNote, { leaveNote = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("离场照护回执说明 *") })
+                                            OutlinedButton(
+                                                onClick = { photoPicker.launch("image/*") },
+                                                enabled = !busy,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text(if (pickedPhotoUri == null) "选择回执现场照片（可选）" else "已选回执照片 · 点击重选") }
+                                            Button(
+                                                onClick = {
+                                                    saving = true
+                                                    error = ""
+                                                    notice = ""
+                                                    scope.launch {
+                                                        try {
+                                                            detailData = api.submitStaffDish(
+                                                                "/staff/pets/$selectedId/leave",
+                                                                mapOf(
+                                                                    "doors" to doorsOk.toString(),
+                                                                    "petSafe" to petOk.toString(),
+                                                                    "note" to leaveNote.trim(),
+                                                                ),
+                                                                pickedPhotoUri,
+                                                            )
+                                                            leaveNote = ""
+                                                            pickedPhotoUri = null
+                                                            notice = "已提交离场回执。"
+                                                        } catch (failure: Exception) {
+                                                            error = problem(failure)
+                                                        } finally {
+                                                            saving = false
+                                                        }
+                                                    }
+                                                },
+                                                enabled = !busy && leaveNote.isNotBlank(),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("提交离场回执") }
+                                        }
+                                    }
+                                    if (d.optBoolean("canRefuse", false)) {
+                                        var refuseReason by remember { mutableStateOf("") }
+                                        PortalCard {
+                                            Text("申请拒绝派单", style = MaterialTheme.typography.titleMedium)
+                                            OutlinedTextField(refuseReason, { refuseReason = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("无法履约原因 *") })
+                                            OutlinedButton(
+                                                onClick = {
+                                                    postAction(
+                                                        "/staff/pets/$selectedId/refusals",
+                                                        JSONObject().put("reason", refuseReason.trim()),
+                                                        "拒绝派单申请已提交管理员审核。",
+                                                        updatesDetail = true,
+                                                    )
+                                                    refuseReason = ""
+                                                },
+                                                enabled = !busy && refuseReason.isNotBlank(),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("提交拒绝派单申请") }
                                         }
                                     }
                                 }

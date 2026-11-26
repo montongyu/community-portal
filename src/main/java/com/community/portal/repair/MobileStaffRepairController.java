@@ -4,10 +4,12 @@ import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.identity.SecurityConfig;
 import com.community.portal.web.BusinessList;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -17,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping(SecurityConfig.MOBILE + "/staff/repairs")
@@ -57,6 +60,7 @@ public class MobileStaffRepairController {
       boolean canAccept,
       boolean canAssign,
       boolean canStart,
+      boolean canQuote,
       boolean canSubmitResult,
       boolean canInspect,
       List<PartnerOption> partners,
@@ -65,6 +69,8 @@ public class MobileStaffRepairController {
   record NoteInput(String note) {}
 
   record AssignInput(long assigneeId) {}
+
+  record QuoteInput(RepairFees.Kind kind, BigDecimal amount, String note) {}
 
   @GetMapping
   Page list(
@@ -114,6 +120,29 @@ public class MobileStaffRepairController {
     return loadDetail(id, actor);
   }
 
+  @PostMapping(path = "/{id}/result-photo", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  Detail resultWithPhoto(
+      @PathVariable long id,
+      @RequestParam String note,
+      @RequestParam(required = false) MultipartFile photo,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.PARTNER);
+    repairs.result(id, note, photo, actor);
+    return loadDetail(id, actor);
+  }
+
+  @PostMapping("/{id}/quote")
+  Detail quote(
+      @PathVariable long id,
+      @RequestBody QuoteInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.PARTNER);
+    var kind = input == null || input.kind() == null ? RepairFees.Kind.ONSITE : input.kind();
+    repairs.propose(
+        id, kind, input == null ? null : input.amount(), input == null ? "" : input.note(), actor);
+    return loadDetail(id, actor);
+  }
+
   @PostMapping("/{id}/accept")
   Detail accept(
       @PathVariable long id,
@@ -159,6 +188,7 @@ public class MobileStaffRepairController {
         admin && o.getStatus() == RepairStatus.SUBMITTED,
         admin && o.getStatus() == RepairStatus.ACCEPTED && !d.partners().isEmpty(),
         d.canStart(),
+        !admin && o.getCategory().privateService && o.getStatus() == RepairStatus.ASSIGNED,
         d.canSubmitResult(),
         admin && d.canReview(),
         d.partners().stream().map(p -> new PartnerOption(p.id(), p.displayName())).toList(),

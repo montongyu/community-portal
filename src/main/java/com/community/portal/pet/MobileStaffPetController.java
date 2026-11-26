@@ -9,13 +9,18 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping(SecurityConfig.MOBILE + "/staff/pets")
@@ -24,10 +29,14 @@ public class MobileStaffPetController {
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final PetCare pets;
+  private final PetRefusals refusals;
+  private final PetDossier dossier;
   private final ZoneId zone;
 
-  MobileStaffPetController(PetCare pets, ZoneId zone) {
+  MobileStaffPetController(PetCare pets, PetRefusals refusals, PetDossier dossier, ZoneId zone) {
     this.pets = pets;
+    this.refusals = refusals;
+    this.dossier = dossier;
     this.zone = zone;
   }
 
@@ -56,10 +65,19 @@ public class MobileStaffPetController {
       String address,
       String contact,
       String handover,
+      boolean canApply,
       boolean canArrive,
       boolean canCheck,
+      boolean canLeave,
+      boolean canRefuse,
       List<CheckItem> checklist,
       List<Event> history) {}
+
+  record ApplyInput(String startTime, String note) {}
+
+  record RefusalInput(String reason) {}
+
+  record QualificationInput(PetTypes.Kind kind, String experience) {}
 
   @GetMapping
   Page list(
@@ -97,6 +115,58 @@ public class MobileStaffPetController {
     return loadDetail(id, actor);
   }
 
+  @PostMapping("/{id}/apply")
+  Detail apply(
+      @PathVariable long id,
+      @RequestBody ApplyInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.CARER);
+    if (input == null || input.startTime() == null || input.startTime().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写可上门开始时间（如 09:30）。");
+    }
+    try {
+      var start = java.time.LocalTime.parse(input.startTime().trim());
+      pets.apply(id, start, input.note() == null ? "" : input.note(), actor);
+    } catch (java.time.format.DateTimeParseException ex) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "时间格式不正确，请使用 HH:mm。");
+    }
+    return loadDetail(id, actor);
+  }
+
+  @PostMapping(path = "/{id}/leave", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  Detail leave(
+      @PathVariable long id,
+      @RequestParam(defaultValue = "true") boolean doors,
+      @RequestParam(defaultValue = "true") boolean petSafe,
+      @RequestParam String note,
+      @RequestParam(required = false) MultipartFile photo,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.CARER);
+    pets.leave(id, doors, petSafe, note, photo, actor);
+    return loadDetail(id, actor);
+  }
+
+  @PostMapping("/{id}/refusals")
+  Detail refuse(
+      @PathVariable long id,
+      @RequestBody RefusalInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.CARER);
+    refusals.submit(id, input == null || input.reason() == null ? "" : input.reason(), actor);
+    return loadDetail(id, actor);
+  }
+
+  @PostMapping("/qualification")
+  Page applyQualification(
+      @RequestBody QualificationInput input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.CARER);
+    if (input == null || input.kind() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择宠物类型。");
+    }
+    dossier.apply(input.kind(), input.experience() == null ? "" : input.experience(), actor);
+    return list(1, actor);
+  }
+
   private Detail loadDetail(long id, Actor actor) {
     var d = pets.detail(id, actor);
     var t = d.task();
@@ -108,8 +178,12 @@ public class MobileStaffPetController {
         access == null ? null : access.address(),
         access == null ? null : access.contact(),
         access == null ? null : access.handover(),
+        t.state() == PetTypes.State.OPEN && !d.selectedCarer(),
         d.selectedCarer() && t.state() == PetTypes.State.CONFIRMED,
         d.selectedCarer() && t.state() == PetTypes.State.ARRIVED,
+        d.selectedCarer() && t.state() == PetTypes.State.ARRIVED,
+        d.selectedCarer()
+            && (t.state() == PetTypes.State.CONFIRMED || t.state() == PetTypes.State.ARRIVED),
         d.checklist().stream()
             .map(c -> new CheckItem(c.item().name(), c.item().label, format(c.doneAt())))
             .toList(),

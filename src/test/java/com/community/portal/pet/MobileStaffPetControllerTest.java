@@ -25,12 +25,16 @@ class MobileStaffPetControllerTest {
       new Actor(1, 1, "居民甲", 1, "桂雨社区", Role.RESIDENT, "LIGHT", null, "v1");
 
   private PetCare pets;
+  private PetRefusals refusals;
+  private PetDossier dossier;
   private MobileStaffPetController controller;
 
   @BeforeEach
   void setUp() {
     pets = mock(PetCare.class);
-    controller = new MobileStaffPetController(pets, ZONE);
+    refusals = mock(PetRefusals.class);
+    dossier = mock(PetDossier.class);
+    controller = new MobileStaffPetController(pets, refusals, dossier, ZONE);
   }
 
   @Test

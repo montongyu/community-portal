@@ -171,7 +171,7 @@ internal fun AdminExtraWorkScreen(
                                                         JSONObject()
                                                             .put("version", f.getInt("versionNo"))
                                                             .put("feedbackId", f.getLong("id"))
-                                                            .put("decision", "APPROVE")
+                                                            .put("decision", "CONFIRMED")
                                                             .put("basis", noteInput.ifBlank { "凭证核验无误" }),
                                                         "已通过缴费反馈审核。",
                                                     )
@@ -186,7 +186,7 @@ internal fun AdminExtraWorkScreen(
                                                         JSONObject()
                                                             .put("version", f.getInt("versionNo"))
                                                             .put("feedbackId", f.getLong("id"))
-                                                            .put("decision", "REJECT")
+                                                            .put("decision", "RETURNED")
                                                             .put("basis", noteInput.ifBlank { "凭证信息不完整，请补交" }),
                                                         "已退回缴费反馈。",
                                                     )
@@ -498,6 +498,27 @@ internal fun AdminExtraWorkScreen(
 
                     StaffModule.AdminPetQualifications -> {
                         val entries = data.optJSONArray("entries")?.entries().orEmpty()
+                        var resUser by remember { mutableStateOf("") }
+                        var resEvidence by remember { mutableStateOf("") }
+                        PortalCard {
+                            Text("登记居民宠物发布核验", style = MaterialTheme.typography.titleMedium)
+                            OutlinedTextField(resUser, { resUser = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("居民账号（如 campus_resident）") })
+                            OutlinedTextField(resEvidence, { resEvidence = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("核验依据") })
+                            Button(
+                                onClick = {
+                                    submit(
+                                        "/admin/pets/verify-resident",
+                                        JSONObject().put("username", resUser.trim()).put("evidence", resEvidence.trim()),
+                                        "已登记居民宠物核验。",
+                                        updateList = true,
+                                    )
+                                    resUser = ""
+                                    resEvidence = ""
+                                },
+                                enabled = !saving && resUser.isNotBlank() && resEvidence.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("登记核验") }
+                        }
                         if (entries.isEmpty()) PortalCard { Text("暂无照护者资格申请。", style = MaterialTheme.typography.bodyMedium) }
                         else {
                             PortalCard {

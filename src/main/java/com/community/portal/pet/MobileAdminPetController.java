@@ -129,6 +129,19 @@ public class MobileAdminPetController {
     return refusals(actor);
   }
 
+  record VerifyResidentInput(String username, String evidence) {}
+
+  @PostMapping("/verify-resident")
+  QualificationList verifyResident(
+      @RequestBody VerifyResidentInput input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    dossier.verify(
+        input == null || input.username() == null ? "" : input.username(),
+        input == null || input.evidence() == null ? "" : input.evidence(),
+        actor);
+    return qualifications(actor);
+  }
+
   private String format(OffsetDateTime time) {
     return time == null ? "" : time.atZoneSameInstant(zone).format(DATE_TIME);
   }
