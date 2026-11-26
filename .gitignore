@@ -18,3 +18,8 @@ secrets/
 /.vscode/
 *.iml
 __pycache__/
+*.jks
+*.keystore
+*.pfx
+*.dump
+*.backup
