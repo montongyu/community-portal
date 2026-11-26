@@ -44,13 +44,13 @@ private fun petTime(value: String) = value.replace('T', ' ').take(16)
 private fun newToken() = UUID.randomUUID().toString()
 
 @Composable
-internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
+internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialTaskId: Long? = null) {
     val scope = rememberCoroutineScope()
     val scroll = rememberLazyListState()
-    var page by remember { mutableStateOf(PetPage.List) }
+    var page by remember { mutableStateOf(if (initialTaskId == null) PetPage.List else PetPage.Detail) }
     var tab by remember { mutableStateOf(PetTab.Care) }
     var pageNumber by remember { mutableIntStateOf(1) }
-    var taskId by remember { mutableLongStateOf(0) }
+    var taskId by remember { mutableLongStateOf(initialTaskId ?: 0L) }
     var revision by remember { mutableIntStateOf(0) }
     var browse by remember { mutableStateOf<JSONObject?>(null) }
     var choices by remember { mutableStateOf<JSONObject?>(null) }
@@ -85,7 +85,8 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
 
     fun back() {
         if (saving) return
-        if (page != PetPage.List) navigate(PetPage.List)
+        if (initialTaskId != null) onBack()
+        else if (page != PetPage.List) navigate(PetPage.List)
         else if (publishRetry != null) navigate(PetPage.Publish)
         else onBack()
     }
@@ -194,7 +195,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = ::back, enabled = !saving) {
-                    Text(if (page == PetPage.List) {
+                    Text(if (initialTaskId != null) "返回家庭日历" else if (page == PetPage.List) {
                         if (publishRetry != null) "返回原申请" else "返回工作台"
                     } else "返回照护列表")
                 }

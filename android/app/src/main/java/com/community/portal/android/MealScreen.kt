@@ -25,9 +25,9 @@ private enum class MealPage { Menu, Review, Orders, Order }
 private fun JSONObject.entries(name: String): List<JSONObject> = optJSONArray(name)?.entries().orEmpty()
 
 @Composable
-internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
+internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialOrderId: Long? = null) {
     val scope = rememberCoroutineScope()
-    var page by remember { mutableStateOf(MealPage.Menu) }
+    var page by remember { mutableStateOf(if (initialOrderId == null) MealPage.Menu else MealPage.Order) }
     var choices by remember { mutableStateOf<JSONObject?>(null) }
     var menu by remember { mutableStateOf<JSONObject?>(null) }
     var dinerInfo by remember { mutableStateOf<JSONObject?>(null) }
@@ -42,7 +42,7 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     val amounts = remember { mutableStateMapOf<Long, String>() }
-    var selectedOrder by remember { mutableLongStateOf(0L) }
+    var selectedOrder by remember { mutableLongStateOf(initialOrderId ?: 0L) }
     var orderPage by remember { mutableIntStateOf(1) }
     var refresh by remember { mutableIntStateOf(0) }
     var saving by remember { mutableStateOf(false) }
@@ -74,14 +74,14 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
             MealPage.Menu -> onBack()
             MealPage.Review -> if (uncertain) navigate(MealPage.Orders) else navigate(MealPage.Menu)
             MealPage.Orders -> navigate(if (uncertain) MealPage.Review else MealPage.Menu)
-            MealPage.Order -> navigate(MealPage.Orders)
+            MealPage.Order -> if (initialOrderId != null) onBack() else navigate(MealPage.Orders)
         }
     }
 
     BackHandler { back() }
 
     LaunchedEffect(refresh) {
-        if (choices != null && page != MealPage.Menu) return@LaunchedEffect
+        if (initialOrderId != null || (choices != null && page != MealPage.Menu)) return@LaunchedEffect
         try {
             val result = api.get("/meals")
             choices = result
@@ -235,7 +235,7 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                         MealPage.Menu -> "返回工作台"
                         MealPage.Review -> if (uncertain) "查看我的订单" else "返回修改"
                         MealPage.Orders -> if (uncertain) "返回本次核对" else "返回菜单"
-                        MealPage.Order -> "返回订单"
+                        MealPage.Order -> if (initialOrderId != null) "返回家庭日历" else "返回订单"
                     })
                 }
                 if (page != MealPage.Review) {

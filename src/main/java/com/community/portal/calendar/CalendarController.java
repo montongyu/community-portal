@@ -5,13 +5,11 @@ import com.community.portal.identity.Actor;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.server.ResponseStatusException;
 
 @Controller
 class CalendarController {
@@ -32,18 +30,10 @@ class CalendarController {
       @RequestParam(required = false) String status,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
-    LocalDate today = LocalDate.now(zone);
-    YearMonth selected = month == null ? YearMonth.from(date == null ? today : date) : month;
-    if (selected.getYear() < 1 || selected.getYear() > 9999) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择有效的年月。");
-    }
-    var filters = new ResidentCalendar.Filters(category, emptyToNull(subject), emptyToNull(status));
-    LocalDate day =
-        date != null && YearMonth.from(date).equals(selected)
-            ? date
-            : YearMonth.from(today).equals(selected) ? today : selected.atDay(1);
-    var view = calendar.load(new CalendarMonth(selected, zone), filters, actor);
-    model.addAttribute("month", selected);
+    var selection = CalendarSelection.of(month, date, category, subject, status, zone);
+    var view = calendar.load(selection.month(), selection.filters(), actor);
+    LocalDate day = selection.date();
+    model.addAttribute("month", selection.month().month());
     model.addAttribute("monthView", view);
     model.addAttribute("selectedDate", day);
     model.addAttribute(
@@ -53,22 +43,12 @@ class CalendarController {
             .findFirst()
             .orElseThrow()
             .entries());
-    model.addAttribute("filters", filters);
-    model.addAttribute(
-        "previous",
-        selected.getYear() == 1 && selected.getMonthValue() == 1 ? null : selected.minusMonths(1));
-    model.addAttribute(
-        "next",
-        selected.getYear() == 9999 && selected.getMonthValue() == 12
-            ? null
-            : selected.plusMonths(1));
-    model.addAttribute("today", today);
+    model.addAttribute("filters", selection.filters());
+    model.addAttribute("previous", selection.previous());
+    model.addAttribute("next", selection.next());
+    model.addAttribute("today", selection.today());
     model.addAttribute("memoDefaultDate", day);
     model.addAttribute("memoOnly", category == Category.MEMO);
     return "calendar/month";
-  }
-
-  private static String emptyToNull(String value) {
-    return value == null || value.isBlank() ? null : value;
   }
 }

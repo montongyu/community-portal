@@ -35,10 +35,17 @@ private data class BillFilter(
 }
 
 @Composable
-internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialLinks: Boolean = false) {
+internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialLinks: Boolean = false,
+    initialBillId: Long? = null) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val pages = remember { mutableStateListOf(if (initialLinks) BillPage.Links else BillPage.List) }
+        val pages = remember {
+        mutableStateListOf(when {
+            initialBillId != null -> BillPage.Detail
+            initialLinks -> BillPage.Links
+            else -> BillPage.List
+        })
+    }
     val page = pages.last()
     val listScroll = rememberScrollState()
     var options by remember { mutableStateOf<JSONObject?>(null) }
@@ -46,7 +53,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
     var links by remember { mutableStateOf<JSONObject?>(null) }
     var link by remember { mutableStateOf<JSONObject?>(null) }
     var detail by remember { mutableStateOf<JSONObject?>(null) }
-    var id by remember { mutableLongStateOf(0) }
+    var id by remember { mutableLongStateOf(initialBillId ?: 0L) }
     var linkId by remember { mutableLongStateOf(0) }
     var listPage by remember { mutableIntStateOf(1) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -201,7 +208,11 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
     Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = ::back, enabled = !working && !picking) {
-                Text(if (page == BillPage.List) "返回工作台" else "返回")
+                Text(when {
+                    page == BillPage.Detail && initialBillId != null -> "返回家庭日历"
+                    page == BillPage.List -> "返回工作台"
+                    else -> "返回"
+                })
             }
             if (page !in listOf(BillPage.Pay, BillPage.Issue, BillPage.LinkForm)) {
                 TextButton(onClick = { failure = ""; refresh++ }, enabled = !busy) { Text("刷新") }

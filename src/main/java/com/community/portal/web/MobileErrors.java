@@ -2,6 +2,7 @@ package com.community.portal.web;
 
 import com.community.portal.bill.MobileBillController;
 import com.community.portal.bill.MobileRepairInboxController;
+import com.community.portal.calendar.MobileCalendarController;
 import com.community.portal.household.MobileHouseholdController;
 import com.community.portal.household.MobileUtilityLinkController;
 import com.community.portal.meal.MobileMealController;
@@ -29,6 +30,7 @@ import org.springframework.web.server.ResponseStatusException;
       MobilePetController.class,
       MobileRepairController.class,
       MobileBillController.class,
+      MobileCalendarController.class,
       MobileUtilityLinkController.class,
       MobileHouseholdController.class,
       MobileRepairInboxController.class

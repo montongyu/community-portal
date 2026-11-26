@@ -95,10 +95,15 @@ private fun time(value: String): String =
     runCatching { OffsetDateTime.parse(value).format(repairTime) }.getOrDefault(value)
 
 @Composable
-internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () -> Unit, onExpired: () -> Unit) {
+internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () -> Unit, onExpired: () -> Unit,
+    initialOrderId: Long? = null) {
     val routes = remember {
         mutableStateListOf<RepairDestination>(
-            if (startMessages) RepairDestination.Inbox else RepairDestination.Orders,
+                        when {
+                initialOrderId != null -> RepairDestination.Order(initialOrderId)
+                startMessages -> RepairDestination.Inbox
+                else -> RepairDestination.Orders
+            },
         )
     }
     val route = routes.last()
@@ -268,7 +273,11 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = ::back, enabled = !submitting && !loadingPicture) {
-                    Text(if (routes.size == 1) "返回工作台" else "返回")
+                    Text(when {
+                        routes.size > 1 -> "返回"
+                        initialOrderId != null -> "返回家庭日历"
+                        else -> "返回工作台"
+                    })
                 }
                 if (route != RepairDestination.New) TextButton(
                     onClick = { refresh++ }, enabled = !refreshing && !loading,

@@ -56,12 +56,12 @@ class CalendarMemos implements CalendarSource {
         .orElseThrow(CalendarMemos::notFound);
   }
 
-  void create(LocalDate date, String title, String body, Actor resident) {
+  long create(LocalDate date, String title, String body, Actor resident) {
     var insert =
         forResident(
-            "INSERT INTO calendar_memo (account_id, memo_date, title, body) VALUES (:account, :date, :title, :body)",
+            "INSERT INTO calendar_memo (account_id, memo_date, title, body) VALUES (:account, :date, :title, :body) RETURNING id",
             resident);
-    withInput(insert, date, title, body).update();
+    return withInput(insert, date, title, body).query(Long.class).single();
   }
 
   void update(long id, LocalDate date, String title, String body, Actor resident) {
