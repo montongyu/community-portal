@@ -28,10 +28,15 @@ public class MobileStaffMealController {
       DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
   private final MealOrders orders;
+  private final MealAccess access;
+  private final MealCatalog catalog;
   private final ZoneId zone;
 
-  MobileStaffMealController(MealOrders orders, ZoneId zone) {
+  MobileStaffMealController(
+      MealOrders orders, MealAccess access, MealCatalog catalog, ZoneId zone) {
     this.orders = orders;
+    this.access = access;
+    this.catalog = catalog;
     this.zone = zone;
   }
 
@@ -190,6 +195,66 @@ public class MobileStaffMealController {
         d.events().stream()
             .map(e -> new Event(e.status().label, e.actorName(), format(e.occurredAt()), e.note()))
             .toList());
+  }
+
+  record MenuDish(
+      long id,
+      String name,
+      BigDecimal price,
+      boolean enabled,
+      boolean elderRecommended,
+      boolean childRecommended,
+      String ingredients) {}
+
+  record MenuSlot(long id, String date, String window, boolean open) {}
+
+  record RestaurantMenu(
+      long restaurantId,
+      String name,
+      String address,
+      List<MenuSlot> slots,
+      List<MenuDish> dishes) {}
+
+  record MenuOverview(List<RestaurantMenu> restaurants) {}
+
+  @GetMapping("/menu")
+  MenuOverview menu(@ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESTAURANT);
+    var list =
+        access.restaurants(actor).stream()
+            .map(
+                r -> {
+                  var slots = catalog.slots(r.id());
+                  var selected = catalog.selectedSlot(r.id(), slots, null);
+                  var cards = catalog.cards(r.id(), selected, true);
+                  return new RestaurantMenu(
+                      r.id(),
+                      r.name(),
+                      r.address(),
+                      slots.stream()
+                          .map(
+                              s ->
+                                  new MenuSlot(
+                                      s.id(),
+                                      s.serviceDate().toString(),
+                                      shortTime(s.startTime()) + "–" + shortTime(s.endTime()),
+                                      s.open()))
+                          .toList(),
+                      cards.stream()
+                          .map(
+                              c ->
+                                  new MenuDish(
+                                      c.dish().id(),
+                                      c.dish().name(),
+                                      c.dish().price(),
+                                      c.dish().enabled(),
+                                      c.dish().elderRecommended(),
+                                      c.dish().childRecommended(),
+                                      c.dish().ingredients() == null ? "" : c.dish().ingredients()))
+                          .toList());
+                })
+            .toList();
+    return new MenuOverview(list);
   }
 
   private static void requireMealStaff(Actor actor) {

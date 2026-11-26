@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.RegistrationService;
 import com.community.portal.identity.Role;
+import com.community.portal.repair.RepairService;
 import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,9 @@ class MobileAdminControllerTest {
   private SquarePosts posts;
   private SquareCommunity community;
   private SquareEvents events;
+  private SquareActivity activity;
+  private CommunityCatalog catalog;
+  private RepairService repairs;
   private MobileAdminController controller;
 
   @BeforeEach
@@ -36,7 +40,12 @@ class MobileAdminControllerTest {
     posts = mock(SquarePosts.class);
     community = mock(SquareCommunity.class);
     events = mock(SquareEvents.class);
-    controller = new MobileAdminController(registrations, posts, community, events, ZONE);
+    activity = mock(SquareActivity.class);
+    catalog = mock(CommunityCatalog.class);
+    repairs = mock(RepairService.class);
+    controller =
+        new MobileAdminController(
+            registrations, posts, community, events, activity, catalog, repairs, ZONE);
   }
 
   @Test
@@ -45,6 +54,8 @@ class MobileAdminControllerTest {
     assertThrows(AccessDeniedException.class, () -> controller.reviewPosts(1, RESIDENT));
     assertThrows(AccessDeniedException.class, () -> controller.wishes(RESIDENT));
     assertThrows(AccessDeniedException.class, () -> controller.events(RESIDENT));
+    assertThrows(AccessDeniedException.class, () -> controller.reports(RESIDENT));
+    assertThrows(AccessDeniedException.class, () -> controller.catalog(RESIDENT));
   }
 
   @Test

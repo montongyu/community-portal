@@ -24,6 +24,16 @@ internal enum class StaffModule(val title: String) {
     AdminPostReviews("帖子审核"),
     AdminWishes("愿望清单管理"),
     AdminEvents("活动管理"),
+    RestaurantMenu("菜单和供餐"),
+    AdminBills("水电管理"),
+    AdminIncidents("异常中心"),
+    AdminPetQualifications("宠物照护审核"),
+    AdminPetRefusals("拒绝派单申请"),
+    AdminCatalog("社区基础资料"),
+    AdminPartners("合作人员"),
+    AdminHandoffs("家庭业务交接"),
+    AdminHouseholdAudit("家庭归属核对"),
+    AdminReports("处理举报"),
 }
 
 @Composable
@@ -33,6 +43,22 @@ internal fun StaffWorkScreen(
     onBack: () -> Unit,
     onExpired: () -> Unit,
 ) {
+    if (module in setOf(
+            StaffModule.RestaurantMenu,
+            StaffModule.AdminBills,
+            StaffModule.AdminIncidents,
+            StaffModule.AdminPetQualifications,
+            StaffModule.AdminPetRefusals,
+            StaffModule.AdminCatalog,
+            StaffModule.AdminPartners,
+            StaffModule.AdminHandoffs,
+            StaffModule.AdminHouseholdAudit,
+            StaffModule.AdminReports,
+        )
+    ) {
+        AdminExtraWorkScreen(api, module, onBack, onExpired)
+        return
+    }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     var selectedId by remember { mutableLongStateOf(0L) }
@@ -93,6 +119,7 @@ internal fun StaffWorkScreen(
                     StaffModule.AdminPostReviews -> api.get("/admin/square/reviews?page=1")
                     StaffModule.AdminWishes -> api.get("/admin/square/wishes")
                     StaffModule.AdminEvents -> api.get("/admin/square/events")
+                    else -> null
                 }
             }
         } catch (failure: Exception) {
@@ -368,6 +395,8 @@ internal fun StaffWorkScreen(
                                     }
                                 }
                             }
+
+                            else -> Unit
                         }
                     } else {
                         val d = detailData

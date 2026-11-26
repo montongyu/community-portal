@@ -4,8 +4,10 @@ import com.community.portal.identity.Actor;
 import com.community.portal.identity.RegistrationService;
 import com.community.portal.identity.Role;
 import com.community.portal.identity.SecurityConfig;
+import com.community.portal.repair.RepairService;
 import com.community.portal.web.SquareCommunity.WishStatus;
 import com.community.portal.web.SquarePosts.Status;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -31,6 +33,9 @@ public class MobileAdminController {
   private final SquarePosts posts;
   private final SquareCommunity community;
   private final SquareEvents events;
+  private final SquareActivity activity;
+  private final CommunityCatalog catalog;
+  private final RepairService repairs;
   private final ZoneId zone;
 
   MobileAdminController(
@@ -38,11 +43,17 @@ public class MobileAdminController {
       SquarePosts posts,
       SquareCommunity community,
       SquareEvents events,
+      SquareActivity activity,
+      CommunityCatalog catalog,
+      RepairService repairs,
       ZoneId zone) {
     this.registrations = registrations;
     this.posts = posts;
     this.community = community;
     this.events = events;
+    this.activity = activity;
+    this.catalog = catalog;
+    this.repairs = repairs;
     this.zone = zone;
   }
 
@@ -242,6 +253,101 @@ public class MobileAdminController {
     actor.requireRole(Role.ADMIN);
     events.cancel(id, actor);
     return events(actor);
+  }
+
+  record ReportView(
+      long id,
+      long postId,
+      String title,
+      String replyBody,
+      String reporter,
+      String evidence,
+      String createdAt,
+      boolean resolved,
+      String resolution,
+      String reviewer) {}
+
+  record ReportList(List<ReportView> reports) {}
+
+  record ReportResolveInput(String result) {}
+
+  record RestaurantView(long id, String name, String address, boolean enabled) {}
+
+  record FacilityView(
+      long id, String code, String name, String location, String category, boolean enabled) {}
+
+  record CatalogView(
+      BigDecimal checkFee, List<RestaurantView> restaurants, List<FacilityView> facilities) {}
+
+  record CreateRestaurantInput(String name, String address) {}
+
+  @GetMapping("/square/reports")
+  ReportList reports(@ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return new ReportList(
+        activity.reports(actor).stream()
+            .map(
+                r ->
+                    new ReportView(
+                        r.id(),
+                        r.postId(),
+                        r.title(),
+                        r.replyBody(),
+                        r.reporter(),
+                        r.evidence(),
+                        format(r.createdAt()),
+                        r.resolvedAt() != null,
+                        r.resolution(),
+                        r.reviewer()))
+            .toList());
+  }
+
+  @PostMapping("/square/reports/{id}")
+  ReportList resolveReport(
+      @PathVariable long id,
+      @RequestBody ReportResolveInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    activity.resolve(id, input == null || input.result() == null ? "" : input.result(), actor);
+    return reports(actor);
+  }
+
+  @GetMapping("/catalog")
+  CatalogView catalog(@ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    var rests =
+        catalog.restaurants(actor).stream()
+            .map(r -> new RestaurantView(r.id(), r.name(), r.address(), r.enabled()))
+            .toList();
+    var facPage =
+        catalog.page(
+            "facilities",
+            new BusinessList.Request(null, null, null, null, BusinessList.Sort.DEFAULT, 1, 50),
+            actor);
+    var facs =
+        facPage.entries().stream()
+            .filter(CommunityCatalog.Facility.class::isInstance)
+            .map(CommunityCatalog.Facility.class::cast)
+            .map(
+                f ->
+                    new FacilityView(
+                        f.id(), f.code(), f.name(), f.location(), f.category().label, f.enabled()))
+            .toList();
+    return new CatalogView(repairs.checkFee(actor), rests, facs);
+  }
+
+  @PostMapping("/catalog/restaurants")
+  CatalogView createRestaurant(
+      @RequestBody CreateRestaurantInput input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null || input.name() == null || input.name().isBlank()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写餐厅名称。");
+    }
+    if (!catalog.createRestaurant(
+        input.name(), input.address() == null ? "" : input.address(), actor)) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "本社区已有同名餐厅。");
+    }
+    return catalog(actor);
   }
 
   private String format(OffsetDateTime value) {

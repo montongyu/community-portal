@@ -119,7 +119,7 @@ Set-Location android
 | 完整站内消息、异常中心及邻里广场（话题、活动、愿望清单） | [消息异常与广场](PHASE-5-SQUARE-AND-INBOX.md) |
 | 其余五类角色业务端（合作人员、餐厅、配送员、照护者、社区管理员）及全量回归 | [员工与管理端](PHASE-6-STAFF-ROLES.md) |
 
-六类角色的核心移动端业务已全部接通原生 Jetpack Compose 界面，Maven 38 项测试、Spotless、18101 保卷重建与六角色全量回归均已通过，最新调试包 SHA-256 为 `D6F5E7A9FE8555093A22B3552F899F358A4D054C0B50A9A7C9411C7772A97615`。
+六类角色的全部移动端业务（含管理员全部 14 项及餐厅菜单和供餐）已全部接通原生 Jetpack Compose 界面，Maven 46 项测试、Spotless、18101 保卷重建与六角色全量回归均已通过，最新调试包 SHA-256 为 `387E7D49B1EB196DB3E77D3268D4B7650A6DEC7FF82B0C604852E9413D88A3EF`。
 
 Maven 20 项测试、Spotless、Compose 和 Gradle 在前轮日历验收通过，APK 实际安装在 Android 模拟器。此次交接只新增交接资料及忽略规则，并做仓库、APK、容器和迁移的只读核对。
 

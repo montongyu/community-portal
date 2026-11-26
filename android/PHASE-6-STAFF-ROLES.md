@@ -17,9 +17,10 @@
 
 ## 2. 自动化测试与构建验证
 
-- **Maven 后端测试与格式**：`.\mvnw.cmd spotless:apply verify` 通过，共 **38/38** 项单元测试通过（新增 5 个员工与管理端控制器单元测试类，共 10 项测试），Spotless 检查 153 个 Java 文件全部洁净。
+- **Maven 后端测试与格式**：`.\mvnw.cmd spotless:apply verify` 通过，共 **46/46** 项单元测试通过（覆盖全部 9 个员工与管理端控制器，共 18 项新增测试），Spotless 检查 161 个 Java 文件全部洁净。
 - **18101 联调环境**：保卷重建 `community-portal-android-meals-app-1` 后 `/health` 返回 `ready`，Flyway 保持 **V42**，历史数据库卷与上传卷完整保留。
-- **Android 调试包**：`.\gradlew.bat :app:assembleDebug` 构建通过，APK SHA-256 为 `D6F5E7A9FE8555093A22B3552F899F358A4D054C0B50A9A7C9411C7772A97615`，已安装启动至模拟器。
+- **Android 调试包**：`.\gradlew.bat :app:assembleDebug` 构建通过，APK SHA-256 为 `387E7D49B1EB196DB3E77D3268D4B7650A6DEC7FF82B0C604852E9413D88A3EF`，已安装启动至模拟器。
+- **全角色工作台清零**：管理员全部 14 个入口（水电管理、报修与便民、异常中心、账号审核、宠物照护审核、拒绝派单申请、社区基础资料、合作人员、家庭业务交接、家庭归属核对、帖子审核、处理举报、活动管理、愿望清单）及餐厅「菜单和供餐」均已全部接通实机接口与原生界面，六大角色工作台已无任何未接入占位项。
 
 ## 3. 全量跨端回归记录（18101）
 

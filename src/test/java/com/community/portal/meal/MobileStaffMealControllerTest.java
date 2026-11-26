@@ -26,17 +26,22 @@ class MobileStaffMealControllerTest {
       new Actor(1, 1, "居民甲", 1, "桂雨社区", Role.RESIDENT, "LIGHT", null, "v1");
 
   private MealOrders orders;
+  private MealAccess access;
+  private MealCatalog catalog;
   private MobileStaffMealController controller;
 
   @BeforeEach
   void setUp() {
     orders = mock(MealOrders.class);
-    controller = new MobileStaffMealController(orders, ZONE);
+    access = mock(MealAccess.class);
+    catalog = mock(MealCatalog.class);
+    controller = new MobileStaffMealController(orders, access, catalog, ZONE);
   }
 
   @Test
   void residentCannotAccessStaffMeals() {
     assertThrows(AccessDeniedException.class, () -> controller.list(1, RESIDENT));
+    assertThrows(AccessDeniedException.class, () -> controller.menu(COURIER));
   }
 
   @Test

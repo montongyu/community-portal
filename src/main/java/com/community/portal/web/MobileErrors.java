@@ -1,18 +1,22 @@
 package com.community.portal.web;
 
+import com.community.portal.bill.MobileAdminBillController;
 import com.community.portal.bill.MobileBillController;
 import com.community.portal.bill.MobileInboxController;
 import com.community.portal.bill.MobileIncidentController;
 import com.community.portal.bill.MobileRepairInboxController;
 import com.community.portal.calendar.MobileCalendarController;
+import com.community.portal.household.MobileAdminHouseholdController;
 import com.community.portal.household.MobileHouseholdController;
 import com.community.portal.household.MobileUtilityLinkController;
 import com.community.portal.meal.MobileMealController;
 import com.community.portal.meal.MobileStaffMealController;
+import com.community.portal.pet.MobileAdminPetController;
 import com.community.portal.pet.MobilePetController;
 import com.community.portal.pet.MobileStaffPetController;
 import com.community.portal.recurring.MobileRecurringController;
 import com.community.portal.recurring.MobileStaffRecurringController;
+import com.community.portal.repair.MobileAdminPartnerController;
 import com.community.portal.repair.MobileRepairController;
 import com.community.portal.repair.MobileStaffRepairController;
 import java.util.Map;
@@ -49,7 +53,11 @@ import org.springframework.web.server.ResponseStatusException;
       MobileStaffRecurringController.class,
       MobileStaffRepairController.class,
       MobileStaffPetController.class,
-      MobileAdminController.class
+      MobileAdminController.class,
+      MobileAdminBillController.class,
+      MobileAdminPetController.class,
+      MobileAdminPartnerController.class,
+      MobileAdminHouseholdController.class
     })
 class MobileErrors {
   @ExceptionHandler(ResponseStatusException.class)

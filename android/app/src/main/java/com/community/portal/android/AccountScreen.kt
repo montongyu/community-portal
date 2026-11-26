@@ -536,6 +536,15 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
     "帖子审核" -> ServiceStyle(PortalIconKind.Square, "邻里广场内容审核", Color(0xFFE6F4F1), Color(0xFF146356))
     "活动管理" -> ServiceStyle(PortalIconKind.Calendar, "查看与管理社区活动", Color(0xFFECEBFA), Color(0xFF47429A))
     "愿望清单" -> ServiceStyle(PortalIconKind.Message, "登记与更新处理进度", Color(0xFFE4F4F6), Color(0xFF156570))
+    "菜单和供餐" -> ServiceStyle(PortalIconKind.Meal, "餐厅时段与菜品目录", Color(0xFFFFEFE6), Color(0xFFB54D1E))
+    "水电管理" -> ServiceStyle(PortalIconKind.Bill, "账单核查与缴费审核", Color(0xFFE4F4F6), Color(0xFF156570))
+    "宠物照护审核" -> ServiceStyle(PortalIconKind.Pet, "审批照护者接单资格", Color(0xFFE5F4EB), Color(0xFF1F6E43))
+    "拒绝派单申请" -> ServiceStyle(PortalIconKind.Incident, "审批照护拒绝派单", Color(0xFFFDECEC), Color(0xFFB3261E))
+    "社区基础资料" -> ServiceStyle(PortalIconKind.Community, "餐厅 · 设施 · 检查费", Color(0xFFE7EEFA), Color(0xFF28559A))
+    "合作人员" -> ServiceStyle(PortalIconKind.Repair, "维修合作档案与状态", Color(0xFFE3F1F6), Color(0xFF1A5872))
+    "家庭业务交接" -> ServiceStyle(PortalIconKind.Recurring, "撤权后在办事项交接", Color(0xFFDCEEF5), Color(0xFF15455B))
+    "家庭归属核对" -> ServiceStyle(PortalIconKind.Calendar, "成员冲突与在册家庭", Color(0xFFECEBFA), Color(0xFF47429A))
+    "处理举报" -> ServiceStyle(PortalIconKind.Square, "邻里广场举报核查", Color(0xFFE6F4F1), Color(0xFF146356))
     else -> ServiceStyle(PortalIconKind.Default, "网页办理", Color(0xFFEDF1F5), Color(0xFF536574))
 }
 
@@ -637,6 +646,7 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
                 "RESTAURANT" -> when (item) {
                     "助餐订单" -> { { openStaff(StaffModule.MealOrders) } }
                     "周期订单变更" -> { { openStaff(StaffModule.PlanChanges) } }
+                    "菜单和供餐" -> { { openStaff(StaffModule.RestaurantMenu) } }
                     else -> null
                 }
                 "COURIER" -> when (item) {
@@ -649,11 +659,20 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
                     else -> null
                 }
                 "ADMIN" -> when (item) {
+                    "水电管理" -> { { openStaff(StaffModule.AdminBills) } }
                     "报修与便民" -> { { openStaff(StaffModule.AdminRepairs) } }
+                    "异常中心" -> { { openStaff(StaffModule.AdminIncidents) } }
                     "账号审核" -> { { openStaff(StaffModule.AdminRegistrations) } }
+                    "宠物照护审核" -> { { openStaff(StaffModule.AdminPetQualifications) } }
+                    "拒绝派单申请" -> { { openStaff(StaffModule.AdminPetRefusals) } }
+                    "社区基础资料" -> { { openStaff(StaffModule.AdminCatalog) } }
+                    "合作人员" -> { { openStaff(StaffModule.AdminPartners) } }
+                    "家庭业务交接" -> { { openStaff(StaffModule.AdminHandoffs) } }
+                    "家庭归属核对" -> { { openStaff(StaffModule.AdminHouseholdAudit) } }
                     "帖子审核" -> { { openStaff(StaffModule.AdminPostReviews) } }
-                    "愿望清单" -> { { openStaff(StaffModule.AdminWishes) } }
+                    "处理举报" -> { { openStaff(StaffModule.AdminReports) } }
                     "活动管理" -> { { openStaff(StaffModule.AdminEvents) } }
+                    "愿望清单" -> { { openStaff(StaffModule.AdminWishes) } }
                     else -> null
                 }
                 else -> null
