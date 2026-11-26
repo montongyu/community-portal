@@ -4,10 +4,19 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -15,19 +24,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar }
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans }
 
 @Composable
 internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
@@ -121,6 +135,12 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
         }
     }
 
+    if (screen == Screen.Plans) {
+        RecurringPlanScreen(api, onBack = { navigate(Screen.Workspace) },
+            onExpired = { unbind("会话已失效，请重新登录。") })
+        return
+    }
+
     if (screen == Screen.Calendar) {
         FamilyCalendarScreen(api, onBack = { navigate(Screen.Workspace) },
             onExpired = { unbind("会话已失效，请重新登录。") })
@@ -162,17 +182,34 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
     }
 
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
-            Text("社区一站式服务平台", Modifier.padding(vertical = 14.dp),
-                style = MaterialTheme.typography.titleMedium)
-            HorizontalDivider()
-            key(screen) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if (message.isNotBlank()) Text(message, color = if (error) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary)
-                    when (screen) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            if (screen != Screen.Login && screen != Screen.Workspace) {
+                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
+                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+                        Text(
+                            "社区一站式服务平台",
+                            Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        else HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+                }
+            } else {
+                Spacer(Modifier.statusBarsPadding())
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            PortalPageTransition(screen, modifier = Modifier.weight(1f)) { activeScreen ->
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 18.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    if (message.isNotBlank()) PortalBanner(message, isError = error)
+                    when (activeScreen) {
                         Screen.Loading -> {
                             Heading("检查登录状态")
                             Button(onClick = { call { enter(api.session()) } }, enabled = !busy) { Text("重试") }
@@ -202,6 +239,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             openPets = { navigate(Screen.Pets) },
                             openBills = { navigate(Screen.Bills) },
                             openCalendar = { navigate(Screen.Calendar) },
+                            openPlans = { navigate(Screen.Plans) },
                             openMessages = { navigate(Screen.RepairMessages) },
                             signOut = { call {
                                 api.send("/logout", "POST")
@@ -220,7 +258,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                             password = { navigate(Screen.Password) },
                             households = { navigate(Screen.Households) },
                             back = { navigate(Screen.Workspace) })
-                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households, Screen.Calendar -> Unit
+                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households, Screen.Calendar, Screen.Plans -> Unit
                         Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                             call {
                                 api.send("/profile/password", "POST", fields)
@@ -255,14 +293,65 @@ private fun LoginForm(busy: Boolean, onLogin: (String, String) -> Unit,
     onRegister: () -> Unit, onConnection: () -> Unit) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    Heading("登录")
-    Entry("账号", username, { username = it }, !busy)
-    Entry("密码", password, { password = it }, !busy, secret = true)
-    Button(onClick = { onLogin(username, password) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-        Text("登录")
+    Spacer(Modifier.height(8.dp))
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        shadowElevation = 2.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF1F546D), Color(0xFF2F728F)),
+                    ),
+                )
+                .padding(horizontal = 22.dp, vertical = 26.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.White.copy(alpha = 0.16f),
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        PortalVectorIcon(PortalIconKind.Community, tint = Color.White, size = 26.dp)
+                    }
+                }
+                Text(
+                    "社区一站式服务平台",
+                    color = Color.White,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "便民报修 · 社区助餐 · 宠物照护 · 家庭协同",
+                    color = Color.White.copy(alpha = 0.85f),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
     }
-    TextButton(onClick = onRegister, enabled = !busy) { Text("注册社区账号") }
-    TextButton(onClick = onConnection, enabled = !busy) { Text("检测后端连接") }
+    PortalCard {
+        Text("账号登录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Entry("账号", username, { username = it }, !busy)
+        Entry("密码", password, { password = it }, !busy, secret = true)
+        Spacer(Modifier.height(4.dp))
+        Button(
+            onClick = { onLogin(username, password) },
+            enabled = !busy,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+            Text("登录", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = onRegister, enabled = !busy) { Text("注册社区账号") }
+        TextButton(onClick = onConnection, enabled = !busy) { Text("检测后端连接") }
+    }
 }
 
 private fun obj(vararg fields: Pair<String, Any?>) =
@@ -274,9 +363,43 @@ internal fun JSONArray.entries(): List<JSONObject> = List(length()) { getJSONObj
 internal fun ChoiceMenu(label: String, selected: String, choices: List<Pair<String, String>>,
     enabled: Boolean, change: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
-    Box {
-        OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
-            Text("$label · " + (choices.firstOrNull { it.first == selected }?.second ?: "请选择"))
+    val current = choices.firstOrNull { it.first == selected }?.second ?: "请选择"
+    Box(Modifier.fillMaxWidth()) {
+        Surface(
+            onClick = { expanded = true },
+            enabled = enabled,
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        current,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Medium,
+                        color = if (choices.any { it.first == selected }) MaterialTheme.colorScheme.onSurface
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    "▾",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             choices.forEach { (id, name) ->
@@ -363,45 +486,177 @@ private fun entries(role: String): List<Group> = when (role) {
     else -> emptyList()
 }
 
+private data class ServiceStyle(val icon: PortalIconKind, val subtitle: String, val bg: Color, val fg: Color)
+
+private fun serviceStyle(name: String): ServiceStyle = when (name) {
+    "报修与便民" -> ServiceStyle(PortalIconKind.Repair, "报修 · 送水 · 疏通", Color(0xFFE3F1F6), Color(0xFF1A5872))
+    "站内消息" -> ServiceStyle(PortalIconKind.Message, "工单进度与提醒", Color(0xFFE7EEFA), Color(0xFF28559A))
+    "社区助餐" -> ServiceStyle(PortalIconKind.Meal, "订餐 · 配送 · 到店", Color(0xFFFFEFE6), Color(0xFFB54D1E))
+    "宠物照护" -> ServiceStyle(PortalIconKind.Pet, "上门喂养 · 回执验收", Color(0xFFE5F4EB), Color(0xFF1F6E43))
+    "水电账单" -> ServiceStyle(PortalIconKind.Bill, "缴费反馈与凭证", Color(0xFFE4F4F6), Color(0xFF156570))
+    "家庭日历" -> ServiceStyle(PortalIconKind.Calendar, "月历议程 · 备忘录", Color(0xFFECEBFA), Color(0xFF47429A))
+    "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color(0xFFDCEEF5), Color(0xFF15455B))
+    else -> ServiceStyle(PortalIconKind.Default, "即将开放", Color(0xFFEDF1F5), Color(0xFF536574))
+}
+
 @Composable
 private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
-    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
-    Heading(profile.getString("workspaceTitle"))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Avatar(profile, bitmap)
-        Column {
-            Text(profile.getString("displayName"), style = MaterialTheme.typography.titleMedium)
-            Text(profile.getString("communityName") + " · " + profile.getString("roleName"))
+    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit, openPlans: () -> Unit, openMessages: () -> Unit, signOut: () -> Unit) {
+    val role = profile.getString("role")
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        color = Color.Transparent,
+        shadowElevation = 2.dp,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.linearGradient(listOf(Color(0xFF1F546D), Color(0xFF2C6D88))))
+                .padding(18.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.border(2.dp, Color.White.copy(alpha = 0.6f), CircleShape).padding(2.dp)) {
+                        Avatar(profile, bitmap)
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            profile.getString("displayName"),
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f)) {
+                                Text(
+                                    profile.getString("roleName"),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                            Text(
+                                profile.getString("communityName"),
+                                color = Color.White.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = openProfile,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color.White,
+                            contentColor = Color(0xFF1F546D),
+                        ),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) { Text("个人信息", fontWeight = FontWeight.SemiBold) }
+                    OutlinedButton(
+                        onClick = signOut,
+                        enabled = !busy,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) { Text("退出登录") }
+                }
+            }
         }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = openProfile, enabled = !busy) { Text("个人信息") }
-        OutlinedButton(onClick = signOut, enabled = !busy) { Text("退出登录") }
-    }
-    entries(profile.getString("role")).forEach { group ->
-        OutlinedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(group.title, style = MaterialTheme.typography.titleMedium)
-                group.items.forEach { item ->
-                    val navigate = if (profile.getString("role") == "RESIDENT") when (item) {
-                        "报修与便民" -> openRepairs
-                        "站内消息" -> openMessages
-                        "社区助餐" -> openMeals
-                        "宠物照护" -> openPets
-                        "水电账单" -> openBills
-                        "家庭日历" -> openCalendar
-                        else -> null
-                    } else null
-                    if (navigate != null) {
-                        OutlinedButton(
-                            onClick = navigate,
+
+    entries(role).forEach { group ->
+        val resolved = group.items.map { item ->
+            val target = if (role == "RESIDENT") when (item) {
+                "报修与便民" -> openRepairs
+                "站内消息" -> openMessages
+                "社区助餐" -> openMeals
+                "宠物照护" -> openPets
+                "水电账单" -> openBills
+                "家庭日历" -> openCalendar
+                "周期计划" -> openPlans
+                else -> null
+            } else null
+            item to target
+        }
+        val activeItems = resolved.filter { it.second != null }
+        val upcomingItems = resolved.filter { it.second == null }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                group.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+            activeItems.chunked(2).forEach { rowItems ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowItems.forEach { (item, action) ->
+                        val style = serviceStyle(item)
+                        val interaction = remember { MutableInteractionSource() }
+                        val pressed by interaction.collectIsPressedAsState()
+                        val scale by animateFloatAsState(
+                            targetValue = if (pressed) 0.96f else 1f,
+                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                            label = "tile-press",
+                        )
+                        Card(
+                            onClick = { action?.invoke() },
                             enabled = !busy,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(item) }
-                    } else {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(item, Modifier.weight(1f))
-                            Text("第 ${group.stage} 步", style = MaterialTheme.typography.bodySmall)
+                            interactionSource = interaction,
+                            modifier = Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        ) {
+                            Column(
+                                Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 40)
+                                Text(
+                                    item,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    style.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+            if (upcomingItems.isNotEmpty()) {
+                PortalCard {
+                    upcomingItems.forEachIndexed { idx, (item, _) ->
+                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(item, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            StatusPill("第 ${group.stage} 步", PortalTone.Neutral)
                         }
                     }
                 }
@@ -419,24 +674,41 @@ private fun ProfileForm(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, sav
     var phone by remember(profile.field("phone")) { mutableStateOf(profile.field("phone")) }
     var email by remember(profile.field("email")) { mutableStateOf(profile.field("email")) }
     val choices = profile.getJSONArray("avatars").entries().map { it.getString("id") to it.getString("label") }
-    Heading("个人信息")
-    Avatar(profile, bitmap)
-    Text("账号 · " + profile.getString("username"))
-    Text("所属社区 · " + profile.getString("communityName"))
-    Text("身份 · " + profile.getString("roleName"))
-    if (profile.field("role") == "RESIDENT") {
-        OutlinedButton(onClick = households, enabled = !busy) { Text("家庭档案与授权") }
+    PortalCard {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Avatar(profile, bitmap)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(profile.getString("displayName"), style = MaterialTheme.typography.titleLarge)
+                Text(profile.getString("communityName") + " · " + profile.getString("roleName"),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PortalInfoRow("账号", profile.getString("username"))
+        if (profile.field("role") == "RESIDENT") {
+            OutlinedButton(onClick = households, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("家庭档案与授权") }
+        }
     }
-    Entry("姓名", name, { name = it }, !busy)
-    Entry("手机号", phone, { phone = it }, !busy)
-    Entry("邮箱", email, { email = it }, !busy)
-    Button(onClick = { save(obj("displayName" to name, "phone" to phone, "email" to email)) }, enabled = !busy) {
-        Text("保存个人资料")
+    PortalCard {
+        Text("基本资料", style = MaterialTheme.typography.titleMedium)
+        Entry("姓名", name, { name = it }, !busy)
+        Entry("手机号", phone, { phone = it }, !busy)
+        Entry("邮箱", email, { email = it }, !busy)
+        Button(
+            onClick = { save(obj("displayName" to name, "phone" to phone, "email" to email)) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("保存个人资料") }
     }
-    ChoiceMenu("预设头像", profile.field("avatarId"), choices, !busy, chooseAvatar)
-    OutlinedButton(onClick = upload, enabled = !busy) { Text("上传头像") }
-    TextButton(onClick = password, enabled = !busy) { Text("修改密码") }
-    TextButton(onClick = back, enabled = !busy) { Text("返回工作台") }
+    PortalCard {
+        Text("头像与安全", style = MaterialTheme.typography.titleMedium)
+        ChoiceMenu("预设头像", profile.field("avatarId"), choices, !busy, chooseAvatar)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = upload, enabled = !busy, modifier = Modifier.weight(1f)) { Text("上传头像") }
+            OutlinedButton(onClick = password, enabled = !busy, modifier = Modifier.weight(1f)) { Text("修改密码") }
+        }
+    }
+    TextButton(onClick = back, enabled = !busy) { Text("‹ 返回工作台") }
 }
 
 @Composable
@@ -444,11 +716,16 @@ private fun PasswordForm(busy: Boolean, back: () -> Unit, save: (JSONObject) -> 
     var current by remember { mutableStateOf("") }
     var replacement by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
-    Heading("修改密码")
-    Entry("当前密码", current, { current = it }, !busy, true)
-    Entry("新密码", replacement, { replacement = it }, !busy, true)
-    Entry("确认新密码", confirmation, { confirmation = it }, !busy, true)
-    Button(onClick = { save(obj("currentPassword" to current, "newPassword" to replacement,
-        "confirmPassword" to confirmation)) }, enabled = !busy) { Text("保存新密码") }
-    TextButton(onClick = back, enabled = !busy) { Text("取消") }
+    PortalCard {
+        Text("修改密码", style = MaterialTheme.typography.titleLarge)
+        Entry("当前密码", current, { current = it }, !busy, true)
+        Entry("新密码", replacement, { replacement = it }, !busy, true)
+        Entry("确认新密码", confirmation, { confirmation = it }, !busy, true)
+        Button(
+            onClick = { save(obj("currentPassword" to current, "newPassword" to replacement, "confirmPassword" to confirmation)) },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("保存新密码") }
+    }
+    TextButton(onClick = back, enabled = !busy) { Text("‹ 取消") }
 }

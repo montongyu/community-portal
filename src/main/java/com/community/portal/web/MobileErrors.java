@@ -7,6 +7,7 @@ import com.community.portal.household.MobileHouseholdController;
 import com.community.portal.household.MobileUtilityLinkController;
 import com.community.portal.meal.MobileMealController;
 import com.community.portal.pet.MobilePetController;
+import com.community.portal.recurring.MobileRecurringController;
 import com.community.portal.repair.MobileRepairController;
 import java.util.Map;
 import org.springframework.core.Ordered;
@@ -33,7 +34,8 @@ import org.springframework.web.server.ResponseStatusException;
       MobileCalendarController.class,
       MobileUtilityLinkController.class,
       MobileHouseholdController.class,
-      MobileRepairInboxController.class
+      MobileRepairInboxController.class,
+      MobileRecurringController.class
     })
 class MobileErrors {
   @ExceptionHandler(ResponseStatusException.class)

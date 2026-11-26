@@ -1,0 +1,217 @@
+package com.community.portal.android
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+internal enum class PortalIconKind {
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Default
+}
+
+@Composable
+internal fun PortalIconBadge(
+    icon: PortalIconKind,
+    background: Color,
+    foreground: Color,
+    sizeDp: Int = 40,
+    cornerDp: Int = 12,
+) {
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(RoundedCornerShape(cornerDp.dp))
+            .background(background),
+        contentAlignment = Alignment.Center,
+    ) {
+        PortalVectorIcon(icon = icon, tint = foreground, size = (sizeDp * 0.56f).dp)
+    }
+}
+
+@Composable
+internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val stroke = Stroke(width = w * 0.09f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        when (icon) {
+            PortalIconKind.Community -> {
+                // Minimalist roof + house body + window dot
+                val roof = Path().apply {
+                    moveTo(w * 0.14f, h * 0.48f)
+                    lineTo(w * 0.50f, h * 0.16f)
+                    lineTo(w * 0.86f, h * 0.48f)
+                }
+                drawPath(roof, tint, style = stroke)
+                val body = Path().apply {
+                    moveTo(w * 0.24f, h * 0.46f)
+                    lineTo(w * 0.24f, h * 0.84f)
+                    lineTo(w * 0.76f, h * 0.84f)
+                    lineTo(w * 0.76f, h * 0.46f)
+                }
+                drawPath(body, tint, style = stroke)
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.42f, h * 0.58f),
+                    size = Size(w * 0.16f, h * 0.26f),
+                    cornerRadius = CornerRadius(w * 0.05f, w * 0.05f),
+                    style = stroke,
+                )
+            }
+
+            PortalIconKind.Repair -> {
+                // Minimalist diagonal wrench
+                drawLine(tint, Offset(w * 0.22f, h * 0.78f), Offset(w * 0.62f, h * 0.38f), strokeWidth = w * 0.11f, cap = StrokeCap.Round)
+                drawArc(
+                    color = tint,
+                    startAngle = 35f,
+                    sweepAngle = 260f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.48f, h * 0.14f),
+                    size = Size(w * 0.36f, h * 0.36f),
+                    style = stroke,
+                )
+                drawCircle(tint, radius = w * 0.06f, center = Offset(w * 0.24f, h * 0.76f))
+            }
+
+            PortalIconKind.Message -> {
+                // Speech bubble with two lines
+                val bubble = Path().apply {
+                    moveTo(w * 0.20f, h * 0.22f)
+                    lineTo(w * 0.80f, h * 0.22f)
+                    quadraticTo(w * 0.88f, h * 0.22f, w * 0.88f, h * 0.30f)
+                    lineTo(w * 0.88f, h * 0.64f)
+                    quadraticTo(w * 0.88f, h * 0.72f, w * 0.80f, h * 0.72f)
+                    lineTo(w * 0.44f, h * 0.72f)
+                    lineTo(w * 0.24f, h * 0.86f)
+                    lineTo(w * 0.26f, h * 0.72f)
+                    lineTo(w * 0.20f, h * 0.72f)
+                    quadraticTo(w * 0.12f, h * 0.72f, w * 0.12f, h * 0.64f)
+                    lineTo(w * 0.12f, h * 0.30f)
+                    quadraticTo(w * 0.12f, h * 0.22f, w * 0.20f, h * 0.22f)
+                    close()
+                }
+                drawPath(bubble, tint, style = stroke)
+                drawLine(tint, Offset(w * 0.30f, h * 0.42f), Offset(w * 0.70f, h * 0.42f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.30f, h * 0.56f), Offset(w * 0.56f, h * 0.56f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+            }
+
+            PortalIconKind.Meal -> {
+                // Warm bowl + steam lines
+                drawArc(
+                    color = tint,
+                    startAngle = 0f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.16f, h * 0.28f),
+                    size = Size(w * 0.68f, h * 0.50f),
+                    style = stroke,
+                )
+                drawLine(tint, Offset(w * 0.14f, h * 0.52f), Offset(w * 0.86f, h * 0.52f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.36f, h * 0.82f), Offset(w * 0.64f, h * 0.82f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.36f, h * 0.34f), Offset(w * 0.36f, h * 0.20f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.50f, h * 0.30f), Offset(w * 0.50f, h * 0.16f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.64f, h * 0.34f), Offset(w * 0.64f, h * 0.20f), strokeWidth = w * 0.08f, cap = StrokeCap.Round)
+            }
+
+            PortalIconKind.Pet -> {
+                // Minimalist paw print
+                drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.24f, h * 0.42f))
+                drawCircle(tint, radius = w * 0.095f, center = Offset(w * 0.42f, h * 0.27f))
+                drawCircle(tint, radius = w * 0.095f, center = Offset(w * 0.60f, h * 0.27f))
+                drawCircle(tint, radius = w * 0.09f, center = Offset(w * 0.76f, h * 0.42f))
+                drawOval(
+                    color = tint,
+                    topLeft = Offset(w * 0.30f, h * 0.48f),
+                    size = Size(w * 0.40f, h * 0.32f),
+                )
+            }
+
+            PortalIconKind.Bill -> {
+                // Water droplet with inner highlight
+                val drop = Path().apply {
+                    moveTo(w * 0.50f, h * 0.14f)
+                    cubicTo(w * 0.74f, h * 0.42f, w * 0.80f, h * 0.56f, w * 0.80f, h * 0.64f)
+                    cubicTo(w * 0.80f, h * 0.78f, w * 0.67f, h * 0.86f, w * 0.50f, h * 0.86f)
+                    cubicTo(w * 0.33f, h * 0.86f, w * 0.20f, h * 0.78f, w * 0.20f, h * 0.64f)
+                    cubicTo(w * 0.20f, h * 0.56f, w * 0.26f, h * 0.42f, w * 0.50f, h * 0.14f)
+                    close()
+                }
+                drawPath(drop, tint, style = stroke)
+                drawArc(
+                    color = tint,
+                    startAngle = 110f,
+                    sweepAngle = 60f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.32f, h * 0.50f),
+                    size = Size(w * 0.36f, h * 0.26f),
+                    style = stroke,
+                )
+            }
+
+            PortalIconKind.Calendar -> {
+                // Calendar outline + top rings + date dots
+                drawRoundRect(
+                    color = tint,
+                    topLeft = Offset(w * 0.16f, h * 0.26f),
+                    size = Size(w * 0.68f, h * 0.58f),
+                    cornerRadius = CornerRadius(w * 0.12f, w * 0.12f),
+                    style = stroke,
+                )
+                drawLine(tint, Offset(w * 0.16f, h * 0.44f), Offset(w * 0.84f, h * 0.44f), strokeWidth = w * 0.08f)
+                drawLine(tint, Offset(w * 0.34f, h * 0.16f), Offset(w * 0.34f, h * 0.32f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.66f, h * 0.16f), Offset(w * 0.66f, h * 0.32f), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+                drawCircle(tint, radius = w * 0.05f, center = Offset(w * 0.36f, h * 0.60f))
+                drawCircle(tint, radius = w * 0.05f, center = Offset(w * 0.50f, h * 0.60f))
+                drawCircle(tint, radius = w * 0.05f, center = Offset(w * 0.64f, h * 0.60f))
+            }
+
+            PortalIconKind.Recurring -> {
+                // Circular repeat arrows
+                drawArc(
+                    color = tint,
+                    startAngle = -140f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.18f, h * 0.18f),
+                    size = Size(w * 0.64f, h * 0.64f),
+                    style = stroke,
+                )
+                drawArc(
+                    color = tint,
+                    startAngle = 40f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.18f, h * 0.18f),
+                    size = Size(w * 0.64f, h * 0.64f),
+                    style = stroke,
+                )
+                drawCircle(tint, radius = w * 0.07f, center = Offset(w * 0.50f, h * 0.50f))
+            }
+
+            PortalIconKind.Default -> {
+                val r = w * 0.11f
+                drawCircle(tint, radius = r, center = Offset(w * 0.32f, h * 0.32f))
+                drawCircle(tint, radius = r, center = Offset(w * 0.68f, h * 0.32f))
+                drawCircle(tint, radius = r, center = Offset(w * 0.32f, h * 0.68f))
+                drawCircle(tint, radius = r, center = Offset(w * 0.68f, h * 0.68f))
+            }
+        }
+    }
+}

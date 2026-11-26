@@ -2,19 +2,29 @@ package com.community.portal.android
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -195,104 +205,202 @@ internal fun FamilyCalendarScreen(api: AccountApi, onBack: () -> Unit, onExpired
     }
 
     val busy = saving || loading
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBack, enabled = !saving) { Text("返回工作台") }
-            TextButton(onClick = { error = ""; reload++ }, enabled = !busy) { Text("刷新") }
-        }
-        HorizontalDivider()
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("家庭日历", style = MaterialTheme.typography.titleLarge)
-                Button(enabled = selected.isNotBlank() && !busy, onClick = {
-                    memoError = ""
-                    memo = MemoDraft(date = selected, mode = MemoMode.Edit)
-                }) { Text("添加备忘录") }
-            }
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
-            if (notice.isNotBlank()) Text(notice)
-            view?.let { current ->
-                val prev = current.field("previous")
-                val next = current.field("next")
-                val thisMonth = current.field("today").take(7)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = !busy && prev.isNotBlank(), onClick = { requestMonth(prev) }) { Text("上一月") }
-                    TextButton(enabled = !busy, onClick = { requestMonth(thisMonth) }) { Text("本月") }
-                    TextButton(enabled = !busy && next.isNotBlank(), onClick = { requestMonth(next) }) { Text("下一月") }
-                }
-                OutlinedButton(onClick = { showFilters = !showFilters }, enabled = !busy) {
-                    Text(if (showFilters) "收起年月与筛选" else "年月与筛选")
-                }
-                val categoryOptions = current.rows("categories").map { it.field("id") to it.field("label") }
-                val subjectOptions = current.rows("subjects").map { it.field("key") to it.field("label") }
-                val statuses = current.getJSONArray("statuses").let { a -> List(a.length()) { a.getString(it) } }
-                val appliedLabels = listOfNotNull(
-                    categoryOptions.firstOrNull { it.first == applied.category }?.second,
-                    subjectOptions.firstOrNull { it.first == applied.subject }?.second,
-                    applied.status.takeIf { it in statuses },
-                )
-                if (!showFilters && applied != CalendarFilter()) {
-                    Text(if (appliedLabels.isEmpty()) "筛选已应用" else "当前筛选 · " + appliedLabels.joinToString(" · "))
-                }
-                if (showFilters) {
-                    OutlinedTextField(monthDraft, { monthDraft = it }, Modifier.fillMaxWidth(), enabled = !busy,
-                        label = { Text("年月 YYYY-MM") }, singleLine = true)
-                    ChoiceMenu("类别", filterDraft.category, listOf("" to "全部类别") + categoryOptions, !busy) {
-                        filterDraft = filterDraft.copy(category = it)
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            PortalTopBar(
+                title = "家庭日历",
+                backLabel = "工作台",
+                onBack = onBack,
+                busy = busy,
+                actionLabel = "刷新",
+                onAction = { error = ""; reload++ },
+            )
+            Column(
+                Modifier.weight(1f)
+                    .verticalScroll(scroll)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val headerText = view?.let {
+                        val ym = YearMonth.parse(it.field("month"))
+                        "${ym.year} 年 ${ym.monthValue} 月"
+                    } ?: "家庭日历"
+                    Column {
+                        Text(headerText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        view?.let {
+                            Text(
+                                "本月共 ${it.optInt("count")} 项安排",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                    ChoiceMenu("对象", filterDraft.subject, listOf("" to "全部对象") + subjectOptions, !busy) {
-                        filterDraft = filterDraft.copy(subject = it)
-                    }
-                    ChoiceMenu("当前状态", filterDraft.status, listOf("" to "全部状态") + statuses.map { it to it }, !busy) {
-                        filterDraft = filterDraft.copy(status = it)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !busy, onClick = {
-                            val yearMonth = runCatching { YearMonth.parse(monthDraft.trim()) }.getOrNull()
-                            if (yearMonth == null || yearMonth.year !in 1..9999) error = "请输入有效年月，格式为 YYYY-MM。"
-                            else {
-                                applied = filterDraft
-                                showFilters = false
-                                requestMonth(yearMonth.toString(), selected)
+                    Button(
+                        enabled = selected.isNotBlank() && !busy,
+                        shape = RoundedCornerShape(12.dp),
+                        onClick = {
+                            memoError = ""
+                            memo = MemoDraft(date = selected, mode = MemoMode.Edit)
+                        },
+                    ) { Text("＋ 备忘录") }
+                }
+                if (error.isNotBlank()) PortalBanner(error, isError = true)
+                if (notice.isNotBlank()) PortalBanner(notice, isError = false)
+                view?.let { current ->
+                    val prev = current.field("previous")
+                    val next = current.field("next")
+                    val thisMonth = current.field("today").take(7)
+                    val categoryOptions = current.rows("categories").map { it.field("id") to it.field("label") }
+                    val subjectOptions = current.rows("subjects").map { it.field("key") to it.field("label") }
+                    val statuses = current.getJSONArray("statuses").let { a -> List(a.length()) { a.getString(it) } }
+                    val appliedLabels = listOfNotNull(
+                        categoryOptions.firstOrNull { it.first == applied.category }?.second,
+                        subjectOptions.firstOrNull { it.first == applied.subject }?.second,
+                        applied.status.takeIf { it in statuses },
+                    )
+
+                    PortalCard {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                enabled = !busy && prev.isNotBlank(),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = { requestMonth(prev) },
+                            ) { Text("‹ 上月") }
+                            TextButton(enabled = !busy, onClick = { requestMonth(thisMonth) }) {
+                                Text("回到本月", fontWeight = FontWeight.SemiBold)
                             }
-                        }) { Text("应用筛选") }
-                        OutlinedButton(enabled = !busy, onClick = {
-                            applied = CalendarFilter()
-                            filterDraft = applied
-                            requestMonth(month, selected)
-                        }) { Text("清除筛选") }
-                    }
-                }
-                val display = YearMonth.parse(current.field("month"))
-                Text("${display.year} 年 ${display.monthValue} 月 · ${current.optInt("count")} 项",
-                    style = MaterialTheme.typography.titleMedium)
-                MonthGrid(current.rows("days"), selected, current.field("today"), !busy) {
-                    selected = it
-                    notice = ""
-                }
-                val day = current.rows("days").firstOrNull { it.field("date") == selected }
-                val agenda = day?.rows("entries").orEmpty()
-                if (selected.isNotBlank()) {
-                    val date = LocalDate.parse(selected)
-                    Text("${date.monthValue} 月 ${date.dayOfMonth} 日议程", style = MaterialTheme.typography.titleLarge)
-                }
-                if (agenda.isEmpty()) Text("这天没有符合条件的事项。")
-                agenda.forEach { row ->
-                    val target = CalendarTarget.from(row)
-                    val label = categoryOptions.firstOrNull { it.first == target?.category?.name }?.second.orEmpty()
-                    OutlinedCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(row.field("timeLabel") + " · " + label, style = MaterialTheme.typography.labelMedium)
-                            TextButton(onClick = { target?.let(::openEntry) }, enabled = target != null && !busy) {
-                                Text(row.field("title"))
+                            OutlinedButton(
+                                enabled = !busy && next.isNotBlank(),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                onClick = { requestMonth(next) },
+                            ) { Text("下月 ›") }
+                        }
+                        MonthGrid(current.rows("days"), selected, current.field("today"), !busy) {
+                            selected = it
+                            notice = ""
+                        }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (!showFilters && applied != CalendarFilter()) {
+                                StatusPill(
+                                    if (appliedLabels.isEmpty()) "筛选已应用" else appliedLabels.joinToString(" · "),
+                                    PortalTone.Primary,
+                                )
+                            } else {
+                                Spacer(Modifier.width(1.dp))
                             }
-                            if (target?.category != CalendarCategory.MEMO) {
-                                val subject = row.getJSONObject("subject").field("label")
-                                Text(listOf(subject, row.field("status")).filter { it.isNotBlank() }.joinToString(" · "))
-                                if (row.field("nextStep").isNotBlank()) Text(row.field("nextStep"))
+                            TextButton(onClick = { showFilters = !showFilters }, enabled = !busy) {
+                                Text(if (showFilters) "收起筛选" else "年月与筛选")
+                            }
+                        }
+                    }
+
+                    PortalExpandable(showFilters) {
+                        PortalCard {
+                            Text("年月与筛选", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            OutlinedTextField(monthDraft, { monthDraft = it }, Modifier.fillMaxWidth(), enabled = !busy,
+                                label = { Text("年月 YYYY-MM") }, singleLine = true)
+                            ChoiceMenu("类别", filterDraft.category, listOf("" to "全部类别") + categoryOptions, !busy) {
+                                filterDraft = filterDraft.copy(category = it)
+                            }
+                            ChoiceMenu("对象", filterDraft.subject, listOf("" to "全部对象") + subjectOptions, !busy) {
+                                filterDraft = filterDraft.copy(subject = it)
+                            }
+                            ChoiceMenu("当前状态", filterDraft.status, listOf("" to "全部状态") + statuses.map { it to it }, !busy) {
+                                filterDraft = filterDraft.copy(status = it)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(enabled = !busy, shape = RoundedCornerShape(10.dp), onClick = {
+                                    val yearMonth = runCatching { YearMonth.parse(monthDraft.trim()) }.getOrNull()
+                                    if (yearMonth == null || yearMonth.year !in 1..9999) error = "请输入有效年月，格式为 YYYY-MM。"
+                                    else {
+                                        applied = filterDraft
+                                        showFilters = false
+                                        requestMonth(yearMonth.toString(), selected)
+                                    }
+                                }) { Text("应用筛选") }
+                                OutlinedButton(enabled = !busy, shape = RoundedCornerShape(10.dp), onClick = {
+                                    applied = CalendarFilter()
+                                    filterDraft = applied
+                                    requestMonth(month, selected)
+                                }) { Text("清除筛选") }
+                            }
+                        }
+                    }
+
+                    AnimatedContent(
+                        targetState = selected,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                        label = "calendar-agenda",
+                    ) { activeDate ->
+                        val day = current.rows("days").firstOrNull { it.field("date") == activeDate }
+                        val agenda = day?.rows("entries").orEmpty()
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (activeDate.isNotBlank()) {
+                                val date = LocalDate.parse(activeDate)
+                                Text(
+                                    "${date.monthValue} 月 ${date.dayOfMonth} 日议程",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            if (agenda.isEmpty()) {
+                                PortalEmptyCard("这天没有符合条件的事项。")
+                            }
+                            agenda.forEach { row ->
+                                val target = CalendarTarget.from(row)
+                                val label = categoryOptions.firstOrNull { it.first == target?.category?.name }?.second.orEmpty()
+                                val tone = when (target?.category) {
+                                    CalendarCategory.MEAL -> PortalTone.Warning
+                                    CalendarCategory.PET -> PortalTone.Success
+                                    CalendarCategory.BILL -> PortalTone.Danger
+                                    CalendarCategory.MEMO -> PortalTone.Neutral
+                                    else -> PortalTone.Primary
+                                }
+                                PortalCard(onClick = if (target != null && !busy) { { openEntry(target) } } else null) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            row.field("timeLabel"),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        if (label.isNotBlank()) StatusPill(label, tone)
+                                    }
+                                    Text(
+                                        row.field("title"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    if (target?.category != CalendarCategory.MEMO) {
+                                        val subject = row.getJSONObject("subject").field("label")
+                                        val meta = listOf(subject, row.field("status")).filter { it.isNotBlank() }.joinToString(" · ")
+                                        if (meta.isNotBlank()) {
+                                            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        if (row.field("nextStep").isNotBlank()) {
+                                            Text(row.field("nextStep"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -331,17 +439,49 @@ private fun MonthGrid(days: List<JSONObject>, selected: String, today: String, e
                     val count = day.rows("entries").size
                     val isSelected = date == selected
                     val isToday = date == today
-                    val shape = MaterialTheme.shapes.small
-                    val fill = if (isSelected) colors.primaryContainer else colors.surface
-                    val line = if (isToday) colors.primary else colors.outlineVariant
-                    Column(cell.background(fill, shape).border(if (isToday) 2.dp else 1.dp, line, shape)
-                        .selectable(isSelected, enabled = enabled, role = Role.Button, onClick = { select(date) })
-                        .semantics { contentDescription = "$date，$count 项" + if (isToday) "，今天" else "" },
+                    val shape = RoundedCornerShape(12.dp)
+                    val targetFill = when {
+                        isSelected -> colors.primary
+                        isToday -> colors.primaryContainer.copy(alpha = 0.55f)
+                        else -> colors.surface
+                    }
+                    val fill by animateColorAsState(targetFill, tween(180), label = "day-fill")
+                    val textColor by animateColorAsState(if (isSelected) colors.onPrimary else colors.onSurface, tween(180), label = "day-text")
+                    val line = when {
+                        isToday -> colors.primary
+                        isSelected -> colors.primary
+                        else -> colors.outlineVariant.copy(alpha = 0.55f)
+                    }
+                    Column(
+                        cell.clip(shape).background(fill, shape).border(if (isToday) 1.5.dp else 1.dp, line, shape)
+                            .selectable(isSelected, enabled = enabled, role = Role.Button, onClick = { select(date) })
+                            .semantics { contentDescription = "$date，$count 项" + if (isToday) "，今天" else "" },
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center) {
-                        Text(LocalDate.parse(date).dayOfMonth.toString(), style = MaterialTheme.typography.labelLarge)
-                        if (count > 0) Text(count.toString(), style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(
+                            LocalDate.parse(date).dayOfMonth.toString(),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected || isToday) FontWeight.Bold else FontWeight.Medium,
+                            color = textColor,
+                        )
+                        if (count > 0) {
+                            Box(
+                                Modifier
+                                    .padding(top = 2.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) colors.onPrimary.copy(alpha = 0.22f) else colors.primaryContainer)
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                            ) {
+                                Text(
+                                    count.toString(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) colors.onPrimary else colors.onPrimaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }

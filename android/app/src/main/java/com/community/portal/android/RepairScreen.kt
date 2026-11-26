@@ -269,25 +269,35 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
         }
     }
 
+    val repairBusy = refreshing || submitting || loading || loadingPicture
+    val repairTitle = when (route) {
+        RepairDestination.Orders -> "报修与便民"
+        RepairDestination.Inbox -> "站内消息"
+        RepairDestination.New -> "发起报修"
+        is RepairDestination.Order -> "工单详情"
+        is RepairDestination.Notice -> "消息详情"
+        is RepairDestination.Booking -> "便民预约"
+    }
+    val repairBack = when {
+        routes.size > 1 -> "返回"
+        initialOrderId != null -> "返回"
+        else -> "工作台"
+    }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = ::back, enabled = !submitting && !loadingPicture) {
-                    Text(when {
-                        routes.size > 1 -> "返回"
-                        initialOrderId != null -> "返回家庭日历"
-                        else -> "返回工作台"
-                    })
-                }
-                if (route != RepairDestination.New) TextButton(
-                    onClick = { refresh++ }, enabled = !refreshing && !loading,
-                ) { Text("刷新") }
-            }
-            HorizontalDivider()
-            if (refreshing || submitting || loading || loadingPicture) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (notice.isNotBlank()) Text(notice, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error)
-            if (bookingSuccess.isNotBlank()) Text(bookingSuccess, Modifier.padding(vertical = 8.dp))
-            when (route) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            PortalTopBar(
+                title = repairTitle,
+                backLabel = repairBack,
+                onBack = ::back,
+                busy = repairBusy,
+                actionLabel = if (route != RepairDestination.New) "刷新" else null,
+                onAction = if (route != RepairDestination.New) { { refresh++ } } else null,
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp).navigationBarsPadding()) {
+                if (notice.isNotBlank()) PortalBanner(notice, isError = true, modifier = Modifier.padding(top = 10.dp))
+                if (bookingSuccess.isNotBlank()) PortalBanner(bookingSuccess, isError = false, modifier = Modifier.padding(top = 10.dp))
+                PortalPageTransition(route, modifier = Modifier.weight(1f)) { activeRoute ->
+                when (activeRoute) {
                 RepairDestination.Orders, RepairDestination.Inbox -> {
                     val inbox = route == RepairDestination.Inbox
                     val data = if (inbox) inboxResults else orderResults
@@ -296,11 +306,10 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                     LazyColumn(state = scroll, contentPadding = PaddingValues(vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(if (inbox) "站内消息" else "我的报修", style = MaterialTheme.typography.headlineSmall)
-                                if (inbox) {
-                                    Text("当前显示报修与便民消息。")
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (inbox) {
+                                PortalCard {
+                                    Text("报修与便民消息", style = MaterialTheme.typography.titleSmall)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         listOf("ALL" to "全部", "UNREAD" to "未读", "READ" to "已读").forEach { (value, label) ->
                                             FilterChip(selected = filter == value, label = { Text(label) }, onClick = {
                                                 if (filter != value) {
@@ -311,36 +320,59 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                             })
                                         }
                                     }
-                                } else {
-                                    Button(onClick = { open(RepairDestination.New) }) {
-                                        Text(if (unknown) "查看待确认的提交" else "提交公共报修")
+                                }
+                            } else {
+                                PortalCard {
+                                    Text("快速发起", style = MaterialTheme.typography.titleSmall)
+                                    Button(
+                                        onClick = { open(RepairDestination.New) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(if (unknown) "查看待确认的提交" else "＋ 提交公共报修")
                                     }
-                                    ConvenienceType.entries.forEach { type ->
-                                        OutlinedButton(onClick = { open(RepairDestination.Booking(type)) }) {
-                                            Text(type.title)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ConvenienceType.entries.forEach { type ->
+                                            OutlinedButton(
+                                                onClick = { open(RepairDestination.Booking(type)) },
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text(type.title) }
                                         }
                                     }
                                 }
                             }
                         }
                         if (rows.isEmpty() && !refreshing && data != null) item {
-                            Text(if (inbox) "本页没有报修消息。" else "暂无可查看的报修工单。")
+                            PortalEmptyCard(if (inbox) "本页没有报修消息。" else "暂无可查看的报修工单。")
                         }
                         items(rows, key = { it.getLong("id") }) { row ->
                             val id = row.getLong("id")
-                            OutlinedCard(onClick = {
+                            PortalCard(onClick = {
                                 open(if (inbox) RepairDestination.Notice(id) else RepairDestination.Order(id))
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(if (inbox) row.getString("title") else "#$id · ${row.getString("category")}",
-                                        style = MaterialTheme.typography.titleMedium)
-                                    if (inbox) {
-                                        val status = row.field("disposition").ifBlank { if (row.isNull("readAt")) "未读" else "已读" }
-                                        Text("$status · ${time(row.text("deliveredAt"))}")
-                                    } else {
-                                        if (row.text("location").isNotBlank()) Text(row.text("location"))
-                                        Text(row.getString("statusLabel") + " · " + time(row.text("updatedAt")))
-                                        if (!row.isNull("mergedInto")) Text("已合并至 #${row.getLong("mergedInto")}")
+                            }) {
+                                if (inbox) {
+                                    val status = row.field("disposition").ifBlank { if (row.isNull("readAt")) "未读" else "已读" }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(row.getString("title"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                        StatusPill(status, statusTone(status))
+                                    }
+                                    Text(
+                                        time(row.text("deliveredAt")),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                } else {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("#$id · ${row.getString("category")}", style = MaterialTheme.typography.titleMedium)
+                                        StatusPill(row.getString("statusLabel"), statusTone(row.getString("statusLabel")))
+                                    }
+                                    if (row.text("location").isNotBlank()) Text(row.text("location"), style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        time(row.text("updatedAt")),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    if (!row.isNull("mergedInto")) {
+                                        StatusPill("已合并至 #${row.getLong("mergedInto")}", PortalTone.Neutral)
                                     }
                                 }
                             }
@@ -401,25 +433,32 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                 },
                             )
                             is RepairDestination.Order -> details[route]?.let { order ->
-                                Text("工单 #${order.getLong("id")}", style = MaterialTheme.typography.headlineSmall)
-                                Text(order.getString("category") + " · " + order.getString("statusLabel"))
-                                if (order.getBoolean("publicView")) Text("公共进度")
-                                if (order.text("location").isNotBlank()) Text("具体位置 · " + order.text("location"))
-                                if (order.text("description").isNotBlank()) Text(order.text("description"))
+                                PortalCard {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text("工单 #${order.getLong("id")} · ${order.getString("category")}", style = MaterialTheme.typography.titleLarge)
+                                        StatusPill(order.getString("statusLabel"), statusTone(order.getString("statusLabel")))
+                                    }
+                                    if (order.getBoolean("publicView")) StatusPill("公共进度", PortalTone.Primary)
+                                    PortalInfoRow("具体位置", order.text("location"))
+                                    if (order.text("description").isNotBlank()) {
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        Text(order.text("description"), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
                                 order.optJSONObject("booking")?.let {
                                     ConvenienceDetails(api, order, route.quoteId, onExpired,
                                         onWorking = { loading = it }, onSaved = { refresh++ })
                                 }
                                 Text("处理时间线", style = MaterialTheme.typography.titleMedium)
                                 order.rows("history").forEach { entry ->
-                                    OutlinedCard(Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(entry.text("action").ifBlank { entry.getString("statusLabel") })
-                                            Text(listOf(entry.text("operator"), time(entry.text("occurredAt")))
-                                                .filter(String::isNotBlank).joinToString(" · "))
-                                            val note = entry.text("note")
-                                            if (note.isNotBlank()) Text(note)
-                                        }
+                                    PortalCard {
+                                        Text(entry.text("action").ifBlank { entry.getString("statusLabel") }, style = MaterialTheme.typography.titleSmall)
+                                        Text(listOf(entry.text("operator"), time(entry.text("occurredAt")))
+                                            .filter(String::isNotBlank).joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        val note = entry.text("note")
+                                        if (note.isNotBlank()) Text(note)
                                     }
                                 }
                                 order.rows("photos").forEach { photo ->
@@ -462,6 +501,8 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                         }
                     }
                 }
+                }
+            }
             }
         }
     }

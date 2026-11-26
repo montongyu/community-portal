@@ -23,15 +23,6 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 
-private val palette = lightColorScheme(
-    primary = Color(0xFF24566F),
-    background = Color(0xFFF4F6F8),
-    surface = Color.White,
-    onSurface = Color(0xFF17232E),
-    onSurfaceVariant = Color(0xFF526371),
-    outlineVariant = Color(0xFFD9E1E8)
-)
-
 class MainActivity : ComponentActivity() {
     private var resume by mutableIntStateOf(0)
 
@@ -46,7 +37,7 @@ class MainActivity : ComponentActivity() {
         // ADB can override the endpoint for a debug installation without rebuilding.
         val override = if (BuildConfig.DEBUG) intent.getStringExtra("portal_endpoint") else null
         setContent {
-            MaterialTheme(colorScheme = palette) {
+            PortalTheme {
                 val endpoint = override ?: BuildConfig.BASE_URL
                 val api = remember(endpoint) { AccountApi(applicationContext, endpoint) }
                 var checking by remember { mutableStateOf(false) }

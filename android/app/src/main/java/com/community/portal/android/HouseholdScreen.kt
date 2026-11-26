@@ -162,43 +162,66 @@ internal fun HouseholdScreen(api: AccountApi, onBack: () -> Unit, onExpired: () 
     }
 
     BackHandler { back() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = ::back, enabled = !saving) {
-                Text(if (page == HomePage.List) "返回个人信息" else "返回")
-            }
-            TextButton(onClick = { failure = ""; refresh++ }, enabled = !busy) { Text("刷新") }
-        }
-        HorizontalDivider()
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        key(page) {
-            val scroll = when (page) {
-                HomePage.List -> listScroll
-                HomePage.Detail -> detailScroll
-                else -> rememberScrollState()
-            }
-            Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (failure.isNotBlank()) Text(failure, color = MaterialTheme.colorScheme.error)
-                if (info.isNotBlank()) Text(info)
-                when (page) {
+    val homeTitle = when (page) {
+        HomePage.List -> "家庭档案与授权"
+        HomePage.Detail -> "家庭详情"
+        HomePage.Archive -> "归档家庭"
+        HomePage.Handoffs -> "撤权交接"
+    }
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            PortalTopBar(
+                title = homeTitle,
+                backLabel = if (page == HomePage.List) "个人信息" else "返回",
+                onBack = ::back,
+                busy = busy,
+                actionLabel = "刷新",
+                onAction = { failure = ""; refresh++ },
+            )
+            PortalPageTransition(page, modifier = Modifier.weight(1f)) { activePage ->
+                val scroll = when (activePage) {
+                    HomePage.List -> listScroll
+                    HomePage.Detail -> detailScroll
+                    else -> rememberScrollState()
+                }
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(scroll)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (failure.isNotBlank()) PortalBanner(failure, isError = true)
+                    if (info.isNotBlank()) PortalBanner(info, isError = false)
+                    when (activePage) {
                     HomePage.List -> {
-                        HomeTitle("家庭档案与授权")
                         overview?.let { view ->
                             val homes = view.rows("entries")
                             val assigned = view.optBoolean("assigned")
-                            if (homes.isEmpty()) Text(if (assigned) "家庭归属待核对，请联系社区。" else "尚无家庭")
-                            else Text("我的家庭")
-                            if (homes.size > 1) Text("历史家庭归属存在冲突，请联系社区核对。")
+                            if (homes.isEmpty()) {
+                                PortalEmptyCard(if (assigned) "家庭归属待核对，请联系社区。" else "尚无家庭，可新建或等待邀请。")
+                            } else {
+                                Text("我的家庭", style = MaterialTheme.typography.titleMedium)
+                            }
+                            if (homes.size > 1) PortalBanner("历史家庭归属存在冲突，请联系社区核对。", isError = true)
                             homes.forEach { entry ->
-                                Button(onClick = { start(entry.getLong("id")) }, enabled = !busy) {
-                                    Text(entry.field("name") + if (entry.optBoolean("owner")) " · 我是负责人" else " · 我是成员")
+                                val isOwner = entry.optBoolean("owner")
+                                PortalCard(onClick = { if (!busy) start(entry.getLong("id")) }) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                    ) {
+                                        Text(entry.field("name"), style = MaterialTheme.typography.titleMedium)
+                                        StatusPill(if (isOwner) "负责人" else "家庭成员", if (isOwner) PortalTone.Primary else PortalTone.Neutral)
+                                    }
+                                    Text("点击管理成员、档案与业务授权", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            if (!assigned) OutlinedButton(onClick = { edit(HomeForm.Create) }, enabled = !busy) { Text("创建家庭") }
-                            HomeTitle("家庭邀请")
+                            if (!assigned) Button(onClick = { edit(HomeForm.Create) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("＋ 创建家庭") }
+                            Text("家庭邀请", style = MaterialTheme.typography.titleMedium)
                             val incoming = view.rows("invitations")
-                            if (incoming.isEmpty()) Text("暂无待处理邀请。")
+                            if (incoming.isEmpty()) PortalEmptyCard("暂无待处理邀请。")
                             incoming.forEach { item -> HomeCard {
                                 Text(item.field("householdName") + " · " + item.field("relationship"))
                                 Text("邀请人 · " + item.field("inviterName"))
@@ -227,16 +250,29 @@ internal fun HouseholdScreen(api: AccountApi, onBack: () -> Unit, onExpired: () 
                     HomePage.Detail -> detail?.let { view ->
                         val household = view.getJSONObject("home")
                         val owner = household.optBoolean("owner")
-                        HomeTitle(household.field("name"))
-                        Text(if (owner) "我是负责人" else "我是成员")
-                        if (owner) {
-                            HomeButton("邀请家庭成员", !busy) { edit(HomeForm.Invite) }
-                            HomeButton("添加宠物", !busy) { edit(HomeForm.Document(null)) }
-                            HomeButton("授予业务权限", !busy && view.rows("members").isNotEmpty()) { edit(HomeForm.Grant) }
-                            HomeButton("撤权交接", !busy) { go(HomePage.Handoffs) }
+                        PortalCard {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            ) {
+                                Text(household.field("name"), style = MaterialTheme.typography.titleLarge)
+                                StatusPill(if (owner) "负责人" else "家庭成员", if (owner) PortalTone.Primary else PortalTone.Neutral)
+                            }
+                            PortalInfoRow("家庭负责人", household.field("ownerName"))
+                            if (owner) {
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { edit(HomeForm.Invite) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("邀请成员") }
+                                    OutlinedButton(onClick = { edit(HomeForm.Document(null)) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("添加宠物") }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(onClick = { edit(HomeForm.Grant) }, enabled = !busy && view.rows("members").isNotEmpty(), modifier = Modifier.weight(1f)) { Text("授予权限") }
+                                    OutlinedButton(onClick = { go(HomePage.Handoffs) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text("撤权交接") }
+                                }
+                            }
                         }
                         HomeTitle("家庭成员")
-                        Text(household.field("ownerName") + " · 家庭负责人")
                         view.rows("members").forEach { m -> HomeCard {
                             Text(m.field("displayName") + " · " + m.field("relationship"))
                             if (m.field("username").isNotBlank()) Text(m.field("username"))
@@ -347,6 +383,7 @@ internal fun HouseholdScreen(api: AccountApi, onBack: () -> Unit, onExpired: () 
                 }
             }
         }
+    }
     }
 
     form?.let { draft ->
@@ -472,7 +509,5 @@ private fun HomeButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 
 @Composable
 private fun HomeCard(content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
-    }
+    PortalCard(content = content)
 }

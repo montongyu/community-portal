@@ -205,75 +205,103 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
         }
     }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = ::back, enabled = !working && !picking) {
-                Text(when {
-                    page == BillPage.Detail && initialBillId != null -> "返回家庭日历"
-                    page == BillPage.List -> "返回工作台"
-                    else -> "返回"
-                })
-            }
-            if (page !in listOf(BillPage.Pay, BillPage.Issue, BillPage.LinkForm)) {
-                TextButton(onClick = { failure = ""; refresh++ }, enabled = !busy) { Text("刷新") }
-            }
-        }
-        HorizontalDivider()
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        key(page) {
-            val scroll = if (page == BillPage.List) listScroll else rememberScrollState()
-            Column(Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (done.isNotBlank()) Text(done)
-                when (page) {
+    val billTitle = when (page) {
+        BillPage.List -> "水电账单"
+        BillPage.Detail -> "账单详情"
+        BillPage.Pay -> "提交缴费反馈"
+        BillPage.Issue -> "反馈账单问题"
+        BillPage.Links -> "户号关联"
+        BillPage.LinkDetail -> "关联详情"
+        BillPage.LinkForm -> "申请关联户号"
+    }
+    val billBack = when {
+        page == BillPage.Detail && initialBillId != null -> "返回"
+        page == BillPage.List -> "工作台"
+        else -> "返回"
+    }
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            PortalTopBar(
+                title = billTitle,
+                backLabel = billBack,
+                onBack = ::back,
+                busy = busy,
+                actionLabel = if (page !in listOf(BillPage.Pay, BillPage.Issue, BillPage.LinkForm)) "刷新" else null,
+                onAction = if (page !in listOf(BillPage.Pay, BillPage.Issue, BillPage.LinkForm)) {
+                    { failure = ""; refresh++ }
+                } else null,
+            )
+            PortalPageTransition(page, modifier = Modifier.weight(1f)) { activePage ->
+                val scroll = if (activePage == BillPage.List) listScroll else rememberScrollState()
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(scroll)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (done.isNotBlank()) PortalBanner(done, isError = false)
+                    when (activePage) {
                     BillPage.List -> {
-                        BillTitle("水电账单")
-                        Text("请在原有渠道缴费。")
-                        OutlinedButton(onClick = { visit(BillPage.Links) }) { Text("户号关联申请与历史") }
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Text("请在原有渠道缴费", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedButton(onClick = { visit(BillPage.Links) }) { Text("户号关联与历史") }
+                        }
                         options?.let { opts ->
-                            ChoiceMenu("账单类型", filter.kind, listOf("" to "全部") + opts.options("kinds"), !busy) {
-                                filter = filter.copy(kind = it, account = "")
-                            }
-                            val accounts = opts.getJSONArray("accounts").entries()
-                                .filter { filter.kind.isBlank() || it.field("kind") == filter.kind }
-                                .map { it.field("id") to it.field("accountNumber") }
-                            ChoiceMenu("户号", filter.account, listOf("" to "全部") + accounts, !busy) {
-                                filter = filter.copy(account = it)
-                            }
-                            BillField("账期月份 YYYY-MM", filter.month, { filter = filter.copy(month = it) }, !busy)
-                            ChoiceMenu("状态", filter.state, listOf("" to "全部") + opts.options("statuses"), !busy) {
-                                filter = filter.copy(state = it)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
-                                    val month = filter.month.trim()
-                                    if (month.isNotEmpty() && runCatching { YearMonth.parse(month) }.isFailure) {
-                                        failure = "账期月份请填写 YYYY-MM。"
-                                    } else {
-                                        failure = ""
-                                        val next = filter.copy(month = month)
-                                        if (next != applied || listPage != 1) data = null
-                                        applied = next
-                                        listPage = 1
-                                        refresh++
-                                    }
-                                }, enabled = !busy) { Text("筛选账单") }
-                                OutlinedButton(onClick = {
-                                    filter = BillFilter(); applied = filter; listPage = 1; data = null; failure = ""; refresh++
-                                }, enabled = !busy) { Text("清除筛选") }
+                            PortalCard {
+                                Text("筛选条件", style = MaterialTheme.typography.titleSmall)
+                                ChoiceMenu("账单类型", filter.kind, listOf("" to "全部") + opts.options("kinds"), !busy) {
+                                    filter = filter.copy(kind = it, account = "")
+                                }
+                                val accounts = opts.getJSONArray("accounts").entries()
+                                    .filter { filter.kind.isBlank() || it.field("kind") == filter.kind }
+                                    .map { it.field("id") to it.field("accountNumber") }
+                                ChoiceMenu("户号", filter.account, listOf("" to "全部") + accounts, !busy) {
+                                    filter = filter.copy(account = it)
+                                }
+                                BillField("账期月份 YYYY-MM", filter.month, { filter = filter.copy(month = it) }, !busy)
+                                ChoiceMenu("状态", filter.state, listOf("" to "全部") + opts.options("statuses"), !busy) {
+                                    filter = filter.copy(state = it)
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        val month = filter.month.trim()
+                                        if (month.isNotEmpty() && runCatching { YearMonth.parse(month) }.isFailure) {
+                                            failure = "账期月份请填写 YYYY-MM。"
+                                        } else {
+                                            failure = ""
+                                            val next = filter.copy(month = month)
+                                            if (next != applied || listPage != 1) data = null
+                                            applied = next
+                                            listPage = 1
+                                            refresh++
+                                        }
+                                    }, enabled = !busy) { Text("筛选账单") }
+                                    OutlinedButton(onClick = {
+                                        filter = BillFilter(); applied = filter; listPage = 1; data = null; failure = ""; refresh++
+                                    }, enabled = !busy) { Text("清除筛选") }
+                                }
                             }
                         }
                         val rows = data?.optJSONArray("entries")?.entries().orEmpty()
-                        if (data != null && rows.isEmpty()) Text("暂无符合条件的账单。")
+                        if (data != null && rows.isEmpty()) PortalEmptyCard("暂无符合条件的账单。")
                         rows.forEach { row ->
                             val bill = row.getJSONObject("bill")
-                            BillCard {
-                                Button(onClick = { id = bill.getLong("id"); detail = null; visit(BillPage.Detail) }) {
-                                    Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"))
+                            PortalCard(onClick = { id = bill.getLong("id"); detail = null; visit(BillPage.Detail) }) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"), style = MaterialTheme.typography.titleMedium)
+                                    StatusPill(row.field("statusLabel"), statusTone(row.field("statusLabel")))
                                 }
-                                Text(bill.field("accountNumber") + " · " + row.field("statusLabel"))
-                                Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd") + " · ¥" + bill.money("amountDue"))
-                                if (row.optBoolean("overdue")) Text("已过截止日期，缴费情况待确认")
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("户号 " + bill.field("accountNumber"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("¥" + bill.money("amountDue"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (row.optBoolean("overdue")) StatusPill("已过截止日期 · 待确认", PortalTone.Danger)
                             }
                         }
                         if ((data?.optInt("lastPage") ?: 0) > 1) {
@@ -399,6 +427,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
             }
         }
     }
+    }
     shownReceipt?.let { image ->
         AlertDialog(onDismissRequest = { shownReceipt = null }, title = { Text("缴费凭证") },
             text = { Image(image.asImageBitmap(), "已上传的缴费凭证", Modifier.fillMaxWidth().heightIn(max = 380.dp)) },
@@ -412,23 +441,36 @@ private fun BillDetail(detail: JSONObject, enabled: Boolean, pay: () -> Unit, is
     val current = detail.getJSONObject("current")
     val bill = current.getJSONObject("bill")
     val versionNo = bill.getInt("versionNo")
-    BillTitle("账单 #" + bill.field("id") + " · " + current.field("kindLabel"))
-    Text(current.field("statusLabel") + " · 第 $versionNo 版")
-    if (current.optBoolean("overdue")) Text("已过截止日期，缴费情况待确认")
     BillCard {
-        Text("户号 · " + bill.field("accountNumber"))
-        Text("服务地址 · " + bill.field("address"))
-        Text("账期 · " + bill.field("periodStart") + " 至 " + bill.field("periodEnd"))
-        Text("应缴金额 · ¥" + bill.money("amountDue"))
-        Text("截止日期 · " + bill.field("dueDate").ifBlank { "未提供" })
-        Text("状态更新 · " + billTime(bill.field("updatedAt")).ifBlank { "未提供" })
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("账单 #" + bill.field("id") + " · " + current.field("kindLabel"), style = MaterialTheme.typography.titleLarge)
+            StatusPill(current.field("statusLabel"), statusTone(current.field("statusLabel")))
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("第 $versionNo 版", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("¥" + bill.money("amountDue"), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
+        }
+        if (current.optBoolean("overdue")) StatusPill("已过截止日期 · 缴费情况待确认", PortalTone.Danger)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PortalInfoRow("户号", bill.field("accountNumber"))
+        PortalInfoRow("服务地址", bill.field("address"))
+        PortalInfoRow("账期", bill.field("periodStart") + " 至 " + bill.field("periodEnd"))
+        PortalInfoRow("截止日期", bill.field("dueDate").ifBlank { "未提供" })
+        PortalInfoRow("状态更新", billTime(bill.field("updatedAt")).ifBlank { "未提供" })
     }
-    Text("请在原有渠道缴费。社区工作人员依据资料登记核对结论。")
-    if (detail.optBoolean("canPay")) Button(onClick = pay, enabled = enabled) {
-        Text(if (bill.field("status") == "RETURNED") "补充缴费反馈" else "我已缴费")
+    Text("请在原有渠道缴费。社区工作人员依据资料登记核对结论。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (detail.optBoolean("canPay") || detail.optBoolean("canFeedback")) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (detail.optBoolean("canPay")) Button(onClick = pay, enabled = enabled, modifier = Modifier.weight(1f)) {
+                Text(if (bill.field("status") == "RETURNED") "补充缴费反馈" else "我已缴费")
+            }
+            if (detail.optBoolean("canFeedback")) OutlinedButton(onClick = issue, enabled = enabled, modifier = Modifier.weight(1f)) {
+                Text("反馈信息有误")
+            }
+        }
+    } else {
+        Text("当前账号仅可查看此账单。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (detail.optBoolean("canFeedback")) OutlinedButton(onClick = issue, enabled = enabled) { Text("反馈账单信息有误") }
-    else Text("当前账号仅可查看此账单。")
     BillTitle("账单时间线")
     detail.getJSONArray("history").entries().forEach { history ->
         val version = history.getJSONObject("version")
@@ -477,9 +519,7 @@ private fun BillTitle(text: String) = Text(text, style = MaterialTheme.typograph
 
 @Composable
 private fun BillCard(content: @Composable ColumnScope.() -> Unit) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
-    }
+    PortalCard(content = content)
 }
 
 @Composable

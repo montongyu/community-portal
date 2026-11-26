@@ -191,35 +191,43 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
         }
     }
 
+    val petBusy = loading || saving
+    val petTitle = when (page) {
+        PetPage.List -> "宠物照护"
+        PetPage.Publish -> "发布照护需求"
+        PetPage.Detail -> "照护详情"
+    }
+    val petBack = if (initialTaskId != null) "返回" else if (page == PetPage.List) {
+        if (publishRetry != null) "原申请" else "工作台"
+    } else "照护列表"
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                TextButton(onClick = ::back, enabled = !saving) {
-                    Text(if (initialTaskId != null) "返回家庭日历" else if (page == PetPage.List) {
-                        if (publishRetry != null) "返回原申请" else "返回工作台"
-                    } else "返回照护列表")
-                }
-                TextButton(onClick = { error = ""; revision++ }, enabled = !loading && !saving) { Text("刷新") }
-            }
-            HorizontalDivider()
-            if (loading || saving) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (notice.isNotBlank()) Text(notice, Modifier.padding(vertical = 8.dp))
-            if (error.isNotBlank()) Text(error, Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.error)
-            when (page) {
-                PetPage.List -> LazyColumn(state = scroll, contentPadding = PaddingValues(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            PortalTopBar(
+                title = petTitle,
+                backLabel = petBack,
+                onBack = ::back,
+                busy = petBusy,
+                actionLabel = "刷新",
+                onAction = { error = ""; revision++ },
+            )
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp).navigationBarsPadding()) {
+                if (notice.isNotBlank()) PortalBanner(notice, isError = false, modifier = Modifier.padding(top = 10.dp))
+                if (error.isNotBlank()) PortalBanner(error, isError = true, modifier = Modifier.padding(top = 10.dp))
+                when (page) {
+                PetPage.List -> LazyColumn(state = scroll, contentPadding = PaddingValues(vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        Text("我的宠物照护", style = MaterialTheme.typography.headlineSmall)
-                        Button(onClick = { navigate(PetPage.Publish) }) {
-                            Text(if (publishRetry == null) "发布单次照护" else "打开原申请")
+                        Button(
+                            onClick = { navigate(PetPage.Publish) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (publishRetry == null) "＋ 发布单次宠物照护" else "打开原申请")
                         }
                     }
                     val tasks = browse?.rows("entries").orEmpty()
-                    if (!loading && browse != null && tasks.isEmpty()) item { Text("暂无可查看的照护需求。") }
+                    if (!loading && browse != null && tasks.isEmpty()) item { PortalEmptyCard("暂无可查看的照护需求。") }
                     items(tasks, key = { it.getLong("id") }) { task ->
-                        OutlinedCard(onClick = { openTask(task.getLong("id")) }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { Summary(task) }
-                        }
+                        PortalCard(onClick = { openTask(task.getLong("id")) }) { Summary(task) }
                     }
                     val current = browse?.optInt("page", 1) ?: 1
                     val last = browse?.optInt("lastPage", 1) ?: 1
@@ -238,19 +246,25 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                         publishRetry != null, ::publish)
                 }
                 PetPage.Detail -> detail?.let { model ->
-                    Text("照护任务 #$taskId", style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.padding(top = 10.dp))
-                    Text(model.getJSONObject("task").field("status"))
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("照护任务 #$taskId", style = MaterialTheme.typography.titleLarge)
+                        val st = model.getJSONObject("task").field("status")
+                        StatusPill(st, statusTone(st))
+                    }
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PetTab.entries.forEach { item ->
                             FilterChip(selected = item == tab, onClick = { tab = item }, label = { Text(item.label) })
                         }
                     }
-                    key(taskId, tab) {
+                    PortalPageTransition(tab) { activeTab ->
                         LazyColumn(contentPadding = PaddingValues(vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            when (tab) {
+                            when (activeTab) {
                                 PetTab.Care -> item { Care(model, !saving, ::prompt) }
                                 PetTab.Applications -> {
                                     val entries = model.rows("applications")
@@ -297,6 +311,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                         }
                     }
                 }
+            }
             }
         }
     }
@@ -373,11 +388,27 @@ private fun PublishForm(data: JSONObject, draft: MutableMap<String, String>, cho
 
 @Composable
 private fun Summary(task: JSONObject) {
-    Text("照护 #${task.getLong("id")} · " + task.field("kind"), style = MaterialTheme.typography.titleMedium)
-    Text(task.field("status") + " · " + task.field("duration") + " 分钟")
-    Text(petTime(task.field("start")) + " 至 " + petTime(task.field("end")))
-    Text("模拟报酬 ¥" + task.field("fee") + " · " + task.field("feeBasis"))
-    PetText("", task.field("services"))
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("照护 #${task.getLong("id")} · " + task.field("kind"), style = MaterialTheme.typography.titleMedium)
+        StatusPill(task.field("status"), statusTone(task.field("status")))
+    }
+    Text(
+        petTime(task.field("start")) + " 至 " + petTime(task.field("end")),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(task.field("services").ifBlank { task.field("duration") + " 分钟" }, style = MaterialTheme.typography.bodySmall)
+        Text(
+            "¥" + task.field("fee") + " / " + task.field("feeBasis"),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
 }
 
 @Composable
