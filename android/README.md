@@ -43,3 +43,5 @@ adb shell am start -S -n com.community.portal.android/.MainActivity
 本轮居民宠物照护的接口、V42 和跨端验收见 [安卓第四步 · 居民宠物照护](PHASE-4-PETS.md)。
 
 居民送桶装水与住户疏通的接口、复做步骤和实测见 [安卓第四步 · 居民便民预约](PHASE-4-CONVENIENCE.md)。
+
+居民水电账单的接口、复做步骤和验收见 [安卓第四步 · 居民水电账单](PHASE-4-UTILITY-BILLS.md)。
