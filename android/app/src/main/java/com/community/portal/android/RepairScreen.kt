@@ -341,7 +341,7 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                 }
                             }
                         }
-                        if (rows.isEmpty() && !refreshing && data != null) item {
+                        if (rows.isEmpty() && data != null) item {
                             PortalEmptyCard(if (inbox) "本页没有报修消息。" else "暂无可查看的报修工单。")
                         }
                         items(rows, key = { it.getLong("id") }) { row ->

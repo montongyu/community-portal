@@ -146,10 +146,11 @@ internal fun IncidentScreen(
                 actionLabel = "刷新",
                 onAction = { error = ""; notice = ""; reload++ },
             )
-            PortalPageTransition(page, modifier = Modifier.weight(1f)) { activePage ->
+            PortalPageTransition(page, modifier = Modifier.weight(1f), forward = page == IncidentPage.Detail) { activePage ->
+                val pageScroll = if (activePage == IncidentPage.List) scroll else rememberScrollState()
                 Column(
                     Modifier.fillMaxSize()
-                        .verticalScroll(scroll)
+                        .verticalScroll(pageScroll)
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -160,7 +161,7 @@ internal fun IncidentScreen(
                     when (activePage) {
                         IncidentPage.List -> {
                             val list = incidents
-                            if (list != null && list.isEmpty() && !loading) {
+                            if (list != null && list.isEmpty()) {
                                 PortalEmptyCard("暂无与您相关的异常记录。")
                             }
                             list.orEmpty().forEach { inc ->

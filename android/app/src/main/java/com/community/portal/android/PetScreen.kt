@@ -261,7 +261,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                             FilterChip(selected = item == tab, onClick = { tab = item }, label = { Text(item.label) })
                         }
                     }
-                    PortalPageTransition(tab) { activeTab ->
+                    PortalFadeContent(tab) { activeTab ->
                         LazyColumn(contentPadding = PaddingValues(vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             when (activeTab) {

@@ -3,6 +3,7 @@ package com.community.portal.android
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
@@ -13,10 +14,12 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -25,9 +28,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -129,20 +140,55 @@ internal fun PortalTopBar(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    var showProgress by remember { mutableStateOf(false) }
+    LaunchedEffect(busy) {
+        if (busy) {
+            delay(160)
+            showProgress = true
+        } else {
+            showProgress = false
+        }
+    }
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp,
+        shadowElevation = 2.dp,
     ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = onBack, enabled = !busy) {
-                    Text("‹ $backLabel", fontWeight = FontWeight.Medium)
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = primaryContainer,
+                    border = BorderStroke(1.dp, primary.copy(alpha = 0.22f)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Canvas(Modifier.size(14.dp)) {
+                            val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            val midY = size.height / 2f
+                            drawLine(primary, Offset(size.width * 0.85f, midY), Offset(size.width * 0.2f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                            drawLine(primary, Offset(size.width * 0.48f, size.height * 0.2f), Offset(size.width * 0.18f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                            drawLine(primary, Offset(size.width * 0.48f, size.height * 0.8f), Offset(size.width * 0.18f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                        }
+                        Text(
+                            text = backLabel.ifBlank { "返回" },
+                            color = primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                    }
                 }
                 Column(
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -163,17 +209,24 @@ internal fun PortalTopBar(
                     }
                 }
                 if (actionLabel != null && onAction != null) {
-                    TextButton(onClick = onAction, enabled = !busy) {
+                    TextButton(
+                        onClick = { if (!busy) onAction() },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
                         Text(actionLabel, fontWeight = FontWeight.Medium)
                     }
                 } else {
                     Spacer(Modifier.width(64.dp))
                 }
             }
-            if (busy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            } else {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Box(Modifier.fillMaxWidth().height(3.dp)) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
+                if (showProgress) {
+                    LinearProgressIndicator(Modifier.fillMaxSize())
+                }
             }
         }
     }
@@ -200,29 +253,47 @@ internal fun PortalBanner(text: String, isError: Boolean, modifier: Modifier = M
 
 internal fun portalPageTransition(forward: Boolean = true): ContentTransform {
     val dir = if (forward) 1 else -1
-    val spec = tween<Int>(durationMillis = 220, easing = FastOutSlowInEasing)
-    val fadeInSpec = tween<Float>(durationMillis = 200, easing = FastOutSlowInEasing)
+    val fadeInSpec = tween<Float>(durationMillis = 210, easing = FastOutSlowInEasing)
     val fadeOutSpec = tween<Float>(durationMillis = 150, easing = FastOutSlowInEasing)
-    return (slideInHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { full -> dir * (full / 10) } +
-        fadeIn(animationSpec = fadeInSpec)) togetherWith
-        (slideOutHorizontally(animationSpec = tween(180, easing = FastOutSlowInEasing)) { full -> -dir * (full / 14) } +
-            fadeOut(animationSpec = fadeOutSpec))
+    return ContentTransform(
+        targetContentEnter = slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { full -> dir * (full / 6) } +
+            fadeIn(animationSpec = fadeInSpec),
+        initialContentExit = slideOutHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { full -> -dir * (full / 10) } +
+            fadeOut(animationSpec = fadeOutSpec),
+        sizeTransform = null,
+    )
 }
 
 @Composable
 internal fun <T> PortalPageTransition(
     targetState: T,
     modifier: Modifier = Modifier,
+    forward: Boolean = true,
     content: @Composable (T) -> Unit,
 ) {
     AnimatedContent(
         targetState = targetState,
         modifier = modifier,
-        transitionSpec = { portalPageTransition(true) },
+        transitionSpec = { portalPageTransition(forward) },
         label = "portal-page",
     ) { state ->
         content(state)
     }
+}
+
+@Composable
+internal fun <T> PortalFadeContent(
+    targetState: T,
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit,
+) {
+    Crossfade(
+        targetState = targetState,
+        modifier = modifier,
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        label = "portal-fade",
+        content = content,
+    )
 }
 
 @Composable
@@ -232,10 +303,10 @@ internal fun PortalExpandable(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
-            fadeIn(animationSpec = tween(180)),
-        exit = shrinkVertically(animationSpec = spring(stiffness = Spring.StiffnessMedium)) +
-            fadeOut(animationSpec = tween(140)),
+        enter = expandVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+            fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+        exit = shrinkVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) +
+            fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing)),
     ) {
         content()
     }
@@ -251,7 +322,6 @@ internal fun PortalCard(
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     val elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-    val sizeAnim = Modifier.animateContentSize(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
     if (onClick != null) {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
@@ -263,7 +333,7 @@ internal fun PortalCard(
         Card(
             onClick = onClick,
             interactionSource = interaction,
-            modifier = modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale }.then(sizeAnim),
+            modifier = modifier.fillMaxWidth().graphicsLayer { scaleX = scale; scaleY = scale },
             shape = shape,
             colors = colors,
             border = border,
@@ -273,7 +343,7 @@ internal fun PortalCard(
         }
     } else {
         Card(
-            modifier = modifier.fillMaxWidth().then(sizeAnim),
+            modifier = modifier.fillMaxWidth(),
             shape = shape,
             colors = colors,
             border = border,

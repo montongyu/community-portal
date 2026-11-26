@@ -1,6 +1,8 @@
 package com.community.portal.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -285,26 +287,35 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                     SquareTab.entries.forEach { item ->
                         FilterChip(
                             selected = tab == item,
-                            enabled = !busy,
+                            enabled = !saving,
                             onClick = { tab = item; error = ""; notice = "" },
                             label = { Text(item.label) },
                         )
                     }
                 }
             }
-            PortalPageTransition(if (subPage == SquareSubPage.Home) tab else subPage, modifier = Modifier.weight(1f)) { _ ->
-                Column(
-                    Modifier.fillMaxSize()
-                        .verticalScroll(scroll)
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .navigationBarsPadding(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (error.isNotBlank()) PortalBanner(error, isError = true)
-                    if (notice.isNotBlank()) PortalBanner(notice, isError = false)
-
-                    when (subPage) {
-                        SquareSubPage.Home -> when (tab) {
+            PortalPageTransition(
+                subPage,
+                modifier = Modifier.weight(1f),
+                forward = subPage != SquareSubPage.Home,
+            ) { activeSubPage ->
+                if (activeSubPage == SquareSubPage.Home) {
+                    Crossfade(
+                        targetState = tab,
+                        animationSpec = tween(140),
+                        modifier = Modifier.fillMaxSize(),
+                        label = "square-tab",
+                    ) { activeTab ->
+                        Column(
+                            Modifier.fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .navigationBarsPadding(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (error.isNotBlank()) PortalBanner(error, isError = true)
+                            if (notice.isNotBlank()) PortalBanner(notice, isError = false)
+                            when (activeTab) {
                             SquareTab.Posts -> {
                                 val categories = postsData?.optJSONArray("categories")?.let { arr ->
                                     List(arr.length()) { arr.optString(it) }
@@ -323,10 +334,10 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                                             postTags = ""
                                             postBody = ""
                                             subPage = SquareSubPage.PostForm
-                                        }, enabled = !busy) { Text("＋ 发帖") }
+                                        }, enabled = !saving) { Text("＋ 发帖") }
                                     }
                                     if (categories.isNotEmpty()) {
-                                        ChoiceMenu("分类", category, listOf("" to "全部分类") + categories.map { it to it }, !busy) {
+                                        ChoiceMenu("分类", category, listOf("" to "全部分类") + categories.map { it to it }, !saving) {
                                             category = it
                                         }
                                     }
@@ -337,49 +348,53 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                                             label = { Text("搜索关键词") },
                                             singleLine = true,
                                             modifier = Modifier.weight(1f),
-                                            enabled = !busy,
+                                            enabled = !saving,
                                         )
-                                        OutlinedButton(onClick = { reload++ }, enabled = !busy) { Text("搜索") }
+                                        OutlinedButton(onClick = { reload++ }, enabled = !saving) { Text("搜索") }
                                     }
                                 }
                                 val list = postsData?.optJSONArray("posts")?.entries().orEmpty()
-                                if (postsData != null && list.isEmpty() && !loading) {
-                                    PortalEmptyCard("暂无符合条件的话题。")
-                                }
-                                list.forEach { post ->
-                                    val id = post.optLong("id")
-                                    PortalCard(onClick = {
-                                        if (!busy) {
-                                            selectedPostId = id
-                                            selectedPostDraft = minePosts
-                                            postDetail = null
-                                            replyBody = ""
-                                            replyParentId = null
-                                            showReport = false
-                                            subPage = SquareSubPage.PostDetail
+                                PortalFadeContent(Triple(minePosts, sort, category)) { _ ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        if (postsData != null && list.isEmpty()) {
+                                            PortalEmptyCard("暂无符合条件的话题。")
                                         }
-                                    }) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(post.field("title"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                            StatusPill(post.field("category"), PortalTone.Primary)
-                                        }
-                                        if (minePosts) {
-                                            StatusPill(post.field("statusLabel"), statusTone(post.field("statusLabel")))
-                                        }
-                                        if (post.field("excerpt").isNotBlank()) {
-                                            Text(post.field("excerpt"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                "${post.field("author")} · ${post.field("createdAt")}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Text(
-                                                "赞 ${post.optInt("votes")} · 回复 ${post.optLong("replyCount")}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                                        list.forEach { post ->
+                                            val id = post.optLong("id")
+                                            PortalCard(onClick = {
+                                                if (!saving) {
+                                                    selectedPostId = id
+                                                    selectedPostDraft = minePosts
+                                                    postDetail = null
+                                                    replyBody = ""
+                                                    replyParentId = null
+                                                    showReport = false
+                                                    subPage = SquareSubPage.PostDetail
+                                                }
+                                            }) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(post.field("title"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                                    StatusPill(post.field("category"), PortalTone.Primary)
+                                                }
+                                                if (minePosts) {
+                                                    StatusPill(post.field("statusLabel"), statusTone(post.field("statusLabel")))
+                                                }
+                                                if (post.field("excerpt").isNotBlank()) {
+                                                    Text(post.field("excerpt"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(
+                                                        "${post.field("author")} · ${post.field("createdAt")}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                    Text(
+                                                        "赞 ${post.optInt("votes")} · 回复 ${post.optLong("replyCount")}",
+                                                        style = MaterialTheme.typography.labelMedium,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -391,39 +406,43 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                                     FilterChip(selected = mineEvents, onClick = { mineEvents = true }, label = { Text("我报名的") })
                                 }
                                 val list = eventsData
-                                if (list != null && list.isEmpty() && !loading) {
-                                    PortalEmptyCard(if (mineEvents) "暂未报名任何社区活动。" else "本社区暂无发布的活动。")
-                                }
-                                list.orEmpty().forEach { ev ->
-                                    val id = ev.optLong("id")
-                                    val joined = ev.optBoolean("joined", false)
-                                    val open = ev.optBoolean("open", false)
-                                    val full = ev.optBoolean("full", false)
-                                    val cap = if (ev.isNull("capacity")) "不限人数" else "${ev.optLong("signedCount")} / ${ev.optInt("capacity")} 人"
-                                    PortalCard {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(ev.field("name"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                            StatusPill(ev.field("status"), statusTone(ev.field("status")))
+                                PortalFadeContent(mineEvents) { _ ->
+                                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        if (list != null && list.isEmpty()) {
+                                            PortalEmptyCard(if (mineEvents) "暂未报名任何社区活动。" else "本社区暂无发布的活动。")
                                         }
-                                        if (ev.field("description").isNotBlank()) Text(ev.field("description"), style = MaterialTheme.typography.bodyMedium)
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        PortalInfoRow("活动地点", ev.field("location"))
-                                        PortalInfoRow("开始时间", ev.field("startsAt"))
-                                        PortalInfoRow("结束时间", ev.field("endsAt"))
-                                        PortalInfoRow("报名人数", cap)
-                                        if (open) {
-                                            if (joined) {
-                                                OutlinedButton(
-                                                    onClick = { toggleEventSignup(id, false) },
-                                                    enabled = !busy,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) { Text("取消报名") }
-                                            } else {
-                                                Button(
-                                                    onClick = { toggleEventSignup(id, true) },
-                                                    enabled = !busy && !full,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) { Text(if (full) "名额已满" else "立即报名") }
+                                        list.orEmpty().forEach { ev ->
+                                            val id = ev.optLong("id")
+                                            val joined = ev.optBoolean("joined", false)
+                                            val open = ev.optBoolean("open", false)
+                                            val full = ev.optBoolean("full", false)
+                                            val cap = if (ev.isNull("capacity")) "不限人数" else "${ev.optLong("signedCount")} / ${ev.optInt("capacity")} 人"
+                                            PortalCard {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(ev.field("name"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                                    StatusPill(ev.field("status"), statusTone(ev.field("status")))
+                                                }
+                                                if (ev.field("description").isNotBlank()) Text(ev.field("description"), style = MaterialTheme.typography.bodyMedium)
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                PortalInfoRow("活动地点", ev.field("location"))
+                                                PortalInfoRow("开始时间", ev.field("startsAt"))
+                                                PortalInfoRow("结束时间", ev.field("endsAt"))
+                                                PortalInfoRow("报名人数", cap)
+                                                if (open) {
+                                                    if (joined) {
+                                                        OutlinedButton(
+                                                            onClick = { toggleEventSignup(id, false) },
+                                                            enabled = !saving,
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                        ) { Text("取消报名") }
+                                                    } else {
+                                                        Button(
+                                                            onClick = { toggleEventSignup(id, true) },
+                                                            enabled = !saving && !full,
+                                                            modifier = Modifier.fillMaxWidth(),
+                                                        ) { Text(if (full) "名额已满" else "立即报名") }
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -433,11 +452,11 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                             SquareTab.Wishes -> {
                                 Button(
                                     onClick = { wishTitle = ""; wishDesc = ""; subPage = SquareSubPage.WishForm },
-                                    enabled = !busy,
+                                    enabled = !saving,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("＋ 提出社区建议 / 愿望") }
                                 val list = wishesData
-                                if (list != null && list.isEmpty() && !loading) {
+                                if (list != null && list.isEmpty()) {
                                     PortalEmptyCard("暂无社区愿望清单记录。")
                                 }
                                 list.orEmpty().forEach { w ->
@@ -459,15 +478,28 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                                             Text("${w.field("author")} · ${w.field("createdAt")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             OutlinedButton(
                                                 onClick = { toggleWishSupport(id, !supported) },
-                                                enabled = !busy,
+                                                enabled = !saving,
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                                             ) { Text((if (supported) "已支持 " else "支持 ") + w.optLong("supporters")) }
                                         }
                                     }
                                 }
                             }
+                            }
                         }
-
+                    }
+                } else {
+                    Column(
+                        Modifier.fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .navigationBarsPadding(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (error.isNotBlank()) PortalBanner(error, isError = true)
+                        if (notice.isNotBlank()) PortalBanner(notice, isError = false)
+                        when (activeSubPage) {
+                        SquareSubPage.Home -> Unit
                         SquareSubPage.PostDetail -> postDetail?.let { data ->
                             val post = data.getJSONObject("post")
                             val id = post.optLong("id")
@@ -723,6 +755,7 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                             }
                         }
                     }
+                }
                 }
             }
         }

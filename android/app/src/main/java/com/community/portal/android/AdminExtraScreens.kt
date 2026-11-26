@@ -117,15 +117,16 @@ internal fun AdminExtraWorkScreen(
             actionLabel = "刷新",
             onAction = { reload++ },
         )
+        PortalPageTransition(selectedId > 0L, modifier = Modifier.weight(1f), forward = selectedId > 0L) { inDetail ->
+        val pageScroll = if (!inDetail) scroll else rememberScrollState()
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (notice.isNotEmpty()) PortalBanner(notice, isError = false)
             if (error.isNotEmpty()) PortalBanner(error, isError = true)
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-            if (selectedId > 0L && detailData != null) {
+            if (inDetail && detailData != null) {
                 val d = detailData!!
                 when (module) {
                     StaffModule.AdminBills -> {
@@ -919,6 +920,7 @@ internal fun AdminExtraWorkScreen(
                     else -> Unit
                 }
             }
+        }
         }
     }
 }

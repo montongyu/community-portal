@@ -131,7 +131,9 @@ internal fun ConvenienceBooking(api: AccountApi, type: ConvenienceType, draft: C
     Text(type.title, style = MaterialTheme.typography.headlineSmall)
     Text(if (water) "派单后会展示本次送水总价，确认后方可履约。"
         else "适用于住户室内或私人下水堵塞。先确认检查费，现场报价及追加费用分别确认，完成后由居民验收。")
-    if (working || fetching) LinearProgressIndicator(Modifier.fillMaxWidth())
+    Box(Modifier.fillMaxWidth().height(3.dp)) {
+        if (working || fetching) LinearProgressIndicator(Modifier.fillMaxSize())
+    }
     if (options != null && !water && draft.fee == null) {
         Text("社区暂未开通，请联系社区。")
         if (message.isNotBlank() && message != "社区暂未开通，请联系社区。") {

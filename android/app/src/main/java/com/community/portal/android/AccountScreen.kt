@@ -137,161 +137,153 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
     }
 
     val activeStaff = staffModule
-    if (screen == Screen.Staff && activeStaff != null) {
-        StaffWorkScreen(api, activeStaff, onBack = { staffModule = null; navigate(Screen.Workspace) },
-            onExpired = { staffModule = null; unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Square) {
-        SquareScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Incidents) {
-        IncidentScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.RepairMessages) {
-        InboxScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Plans) {
-        RecurringPlanScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Calendar) {
-        FamilyCalendarScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Households) {
-        HouseholdScreen(api, onBack = { navigate(Screen.Profile) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Bills) {
-        BillScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Pets) {
-        PetScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Meals) {
-        MealScreen(api, onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") })
-        return
-    }
-
-    if (screen == Screen.Repairs || screen == Screen.RepairMessages) {
-        RepairScreen(
-            api = api,
-            startMessages = screen == Screen.RepairMessages,
-            onBack = { navigate(Screen.Workspace) },
-            onExpired = { unbind("会话已失效，请重新登录。") },
-        )
-        return
-    }
-
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().imePadding()) {
-            if (screen != Screen.Login && screen != Screen.Workspace) {
-                Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 1.dp) {
-                    Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-                        Text(
-                            "社区一站式服务平台",
-                            Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        else HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
+        PortalPageTransition(
+            targetState = screen,
+            modifier = Modifier.fillMaxSize(),
+            forward = screen != Screen.Workspace && screen != Screen.Login && screen != Screen.Profile,
+        ) { activeScreen ->
+            when (activeScreen) {
+                Screen.Staff -> if (activeStaff != null) {
+                    StaffWorkScreen(
+                        api,
+                        activeStaff,
+                        onBack = { staffModule = null; navigate(Screen.Workspace) },
+                        onExpired = { staffModule = null; unbind("会话已失效，请重新登录。") },
+                    )
                 }
-            } else {
-                Spacer(Modifier.statusBarsPadding())
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-            PortalPageTransition(screen, modifier = Modifier.weight(1f)) { activeScreen ->
-                Column(
-                    Modifier.fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 18.dp)
-                        .navigationBarsPadding(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    if (message.isNotBlank()) PortalBanner(message, isError = error)
-                    when (activeScreen) {
-                        Screen.Loading -> {
-                            Heading("检查登录状态")
-                            Button(onClick = { call { enter(api.session()) } }, enabled = !busy) { Text("重试") }
-                            if (!busy) TextButton(onClick = { navigate(Screen.Login) }) { Text("返回登录") }
+                Screen.Square -> SquareScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Incidents -> IncidentScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.RepairMessages -> InboxScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Plans -> RecurringPlanScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Calendar -> FamilyCalendarScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Households -> HouseholdScreen(
+                    api,
+                    onBack = { navigate(Screen.Profile) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Bills -> BillScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Pets -> PetScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Meals -> MealScreen(
+                    api,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                Screen.Repairs -> RepairScreen(
+                    api = api,
+                    startMessages = false,
+                    onBack = { navigate(Screen.Workspace) },
+                    onExpired = { unbind("会话已失效，请重新登录。") },
+                )
+                else -> {
+                    Column(Modifier.fillMaxSize().imePadding()) {
+                        when (activeScreen) {
+                            Screen.Profile -> PortalTopBar("个人信息", "工作台", { navigate(Screen.Workspace) }, busy)
+                            Screen.Password -> PortalTopBar("修改密码", "返回", { navigate(Screen.Profile) }, busy)
+                            Screen.Register -> PortalTopBar("注册社区账号", "登录", { navigate(Screen.Login) }, busy)
+                            else -> {
+                                Spacer(Modifier.statusBarsPadding())
+                                Box(Modifier.fillMaxWidth().height(3.dp)) {
+                                    if (busy) LinearProgressIndicator(Modifier.fillMaxSize())
+                                }
+                            }
                         }
-                        Screen.Login -> LoginForm(busy, onLogin = { username, password ->
-                            if (username.isBlank() || password.isEmpty()) {
-                                error = true
-                                message = "请填写账号和密码。"
-                            } else call { enter(api.login(username, password)) }
-                        }, onRegister = {
-                            navigate(Screen.Register)
-                            call { options = api.options() }
-                        }, onConnection = connectionScreen)
-                        Screen.Register -> RegisterForm(options, busy,
-                            retry = { call { options = api.options() } },
-                            cancel = { navigate(Screen.Login) },
-                            submit = { form -> call {
-                                val result = api.send("/register", "POST", form)
-                                navigate(Screen.Login)
-                                message = result.getString("message")
-                            } })
-                        Screen.Workspace -> if (current != null) Workspace(current, bitmap, busy,
-                            openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
-                            openRepairs = { navigate(Screen.Repairs) },
-                            openMeals = { navigate(Screen.Meals) },
-                            openPets = { navigate(Screen.Pets) },
-                            openBills = { navigate(Screen.Bills) },
-                            openCalendar = { navigate(Screen.Calendar) },
-                            openPlans = { navigate(Screen.Plans) },
-                            openIncidents = { navigate(Screen.Incidents) },
-                            openSquare = { navigate(Screen.Square) },
-                            openMessages = { navigate(Screen.RepairMessages) },
-                            openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
-                            signOut = { call {
-                                api.send("/logout", "POST")
-                                unbind("已退出登录。")
-                            } })
-                        Screen.Profile -> if (current != null) ProfileForm(current, bitmap, busy,
-                            save = { fields -> call {
-                                profile = api.send("/profile", "PUT", fields)
-                                message = "个人资料已保存。"
-                            } },
-                            chooseAvatar = { avatar -> call {
-                                profile = api.send("/profile/avatar", "PUT", obj("avatarId" to avatar))
-                                message = "头像已保存。"
-                            } },
-                            upload = { upload.launch("image/*") },
-                            password = { navigate(Screen.Password) },
-                            households = { navigate(Screen.Households) },
-                            back = { navigate(Screen.Workspace) })
-                        Screen.Repairs, Screen.RepairMessages, Screen.Meals, Screen.Pets, Screen.Bills, Screen.Households, Screen.Calendar, Screen.Plans, Screen.Incidents, Screen.Square, Screen.Staff -> Unit
-                        Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
-                            call {
-                                api.send("/profile/password", "POST", fields)
-                                unbind("密码已修改，请使用新密码登录。")
+                        Column(
+                            Modifier.weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 18.dp, vertical = 18.dp)
+                                .navigationBarsPadding(),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            if (message.isNotBlank()) PortalBanner(message, isError = error)
+                            when (activeScreen) {
+                                Screen.Loading -> {
+                                    Heading("检查登录状态")
+                                    Button(onClick = { call { enter(api.session()) } }, enabled = !busy) { Text("重试") }
+                                    if (!busy) TextButton(onClick = { navigate(Screen.Login) }) { Text("返回登录") }
+                                }
+                                Screen.Login -> LoginForm(busy, onLogin = { username, password ->
+                                    if (username.isBlank() || password.isEmpty()) {
+                                        error = true
+                                        message = "请填写账号和密码。"
+                                    } else call { enter(api.login(username, password)) }
+                                }, onRegister = {
+                                    navigate(Screen.Register)
+                                    call { options = api.options() }
+                                }, onConnection = connectionScreen)
+                                Screen.Register -> RegisterForm(options, busy,
+                                    retry = { call { options = api.options() } },
+                                    cancel = { navigate(Screen.Login) },
+                                    submit = { form -> call {
+                                        val result = api.send("/register", "POST", form)
+                                        navigate(Screen.Login)
+                                        message = result.getString("message")
+                                    } })
+                                Screen.Workspace -> if (current != null) Workspace(current, bitmap, busy,
+                                    openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
+                                    openRepairs = { navigate(Screen.Repairs) },
+                                    openMeals = { navigate(Screen.Meals) },
+                                    openPets = { navigate(Screen.Pets) },
+                                    openBills = { navigate(Screen.Bills) },
+                                    openCalendar = { navigate(Screen.Calendar) },
+                                    openPlans = { navigate(Screen.Plans) },
+                                    openIncidents = { navigate(Screen.Incidents) },
+                                    openSquare = { navigate(Screen.Square) },
+                                    openMessages = { navigate(Screen.RepairMessages) },
+                                    openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
+                                    signOut = { call {
+                                        api.send("/logout", "POST")
+                                        unbind("已退出登录。")
+                                    } })
+                                Screen.Profile -> if (current != null) ProfileForm(current, bitmap, busy,
+                                    save = { fields -> call {
+                                        profile = api.send("/profile", "PUT", fields)
+                                        message = "个人资料已保存。"
+                                    } },
+                                    chooseAvatar = { avatar -> call {
+                                        profile = api.send("/profile/avatar", "PUT", obj("avatarId" to avatar))
+                                        message = "头像已保存。"
+                                    } },
+                                    upload = { upload.launch("image/*") },
+                                    password = { navigate(Screen.Password) },
+                                    households = { navigate(Screen.Households) },
+                                    back = { navigate(Screen.Workspace) })
+                                Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
+                                    call {
+                                        api.send("/profile/password", "POST", fields)
+                                        unbind("密码已修改，请使用新密码登录。")
+                                    }
+                                }
+                                else -> Unit
                             }
                         }
                     }

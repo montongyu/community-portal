@@ -193,15 +193,16 @@ internal fun RestaurantMenuScreen(
             actionLabel = "刷新",
             onAction = { reload++; photoEpoch++ },
         )
+        PortalPageTransition(page, modifier = Modifier.weight(1f), forward = page != MenuPage.Overview) { cur ->
+        val pageScroll = if (cur == MenuPage.Overview) scroll else rememberScrollState()
         Column(
-            modifier = Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 14.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (notice.isNotEmpty()) PortalBanner(notice, isError = false)
             if (error.isNotEmpty()) PortalBanner(error, isError = true)
-            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-            when (val cur = page) {
+            when (cur) {
                 MenuPage.Overview -> {
                     if (data != null && restaurants.isEmpty()) {
                         PortalCard { Text("当前账号暂未分配餐厅。", style = MaterialTheme.typography.bodyMedium) }
@@ -636,6 +637,7 @@ internal fun RestaurantMenuScreen(
                     }
                 }
             }
+        }
         }
     }
 }

@@ -287,9 +287,11 @@ internal fun FamilyCalendarScreen(api: AccountApi, onBack: () -> Unit, onExpired
                                 onClick = { requestMonth(next) },
                             ) { Text("下月 ›") }
                         }
-                        MonthGrid(current.rows("days"), selected, current.field("today"), !busy) {
-                            selected = it
-                            notice = ""
+                        PortalFadeContent(current.field("month")) { _ ->
+                            MonthGrid(current.rows("days"), selected, current.field("today"), !busy) {
+                                selected = it
+                                notice = ""
+                            }
                         }
                         Row(
                             Modifier.fillMaxWidth(),

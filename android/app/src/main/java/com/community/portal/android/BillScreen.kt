@@ -282,26 +282,30 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                         }
                                     }, enabled = !busy) { Text("筛选账单") }
                                     OutlinedButton(onClick = {
-                                        filter = BillFilter(); applied = filter; listPage = 1; data = null; failure = ""; refresh++
+                                        filter = BillFilter(); applied = filter; listPage = 1; failure = ""; refresh++
                                     }, enabled = !busy) { Text("清除筛选") }
                                 }
                             }
                         }
                         val rows = data?.optJSONArray("entries")?.entries().orEmpty()
-                        if (data != null && rows.isEmpty()) PortalEmptyCard("暂无符合条件的账单。")
-                        rows.forEach { row ->
-                            val bill = row.getJSONObject("bill")
-                            PortalCard(onClick = { id = bill.getLong("id"); detail = null; visit(BillPage.Detail) }) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"), style = MaterialTheme.typography.titleMedium)
-                                    StatusPill(row.field("statusLabel"), statusTone(row.field("statusLabel")))
+                        PortalFadeContent(applied to listPage) { _ ->
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                if (data != null && rows.isEmpty()) PortalEmptyCard("暂无符合条件的账单。")
+                                rows.forEach { row ->
+                                    val bill = row.getJSONObject("bill")
+                                    PortalCard(onClick = { id = bill.getLong("id"); detail = null; visit(BillPage.Detail) }) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"), style = MaterialTheme.typography.titleMedium)
+                                            StatusPill(row.field("statusLabel"), statusTone(row.field("statusLabel")))
+                                        }
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("户号 " + bill.field("accountNumber"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text("¥" + bill.money("amountDue"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                                        }
+                                        Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (row.optBoolean("overdue")) StatusPill("已过截止日期 · 待确认", PortalTone.Danger)
+                                    }
                                 }
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("户号 " + bill.field("accountNumber"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("¥" + bill.money("amountDue"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                }
-                                Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (row.optBoolean("overdue")) StatusPill("已过截止日期 · 待确认", PortalTone.Danger)
                             }
                         }
                         if ((data?.optInt("lastPage") ?: 0) > 1) {

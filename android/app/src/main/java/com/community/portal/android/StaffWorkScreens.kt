@@ -169,10 +169,11 @@ internal fun StaffWorkScreen(
                 actionLabel = "刷新",
                 onAction = { error = ""; notice = ""; reload++ },
             )
-            PortalPageTransition(selectedId > 0L, modifier = Modifier.weight(1f)) { inDetail ->
+            PortalPageTransition(selectedId > 0L, modifier = Modifier.weight(1f), forward = selectedId > 0L) { inDetail ->
+                val pageScroll = if (!inDetail) scroll else rememberScrollState()
                 Column(
                     Modifier.fillMaxSize()
-                        .verticalScroll(scroll)
+                        .verticalScroll(pageScroll)
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),

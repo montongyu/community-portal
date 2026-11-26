@@ -174,10 +174,11 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                 actionLabel = "刷新",
                 onAction = { error = ""; notice = ""; reload++ },
             )
-            PortalPageTransition(page, modifier = Modifier.weight(1f)) { activePage ->
+            PortalPageTransition(page, modifier = Modifier.weight(1f), forward = page == InboxPage.Detail) { activePage ->
+                val pageScroll = if (activePage == InboxPage.List) scroll else rememberScrollState()
                 Column(
                     Modifier.fillMaxSize()
-                        .verticalScroll(scroll)
+                        .verticalScroll(pageScroll)
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .navigationBarsPadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -190,13 +191,13 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                             val unreadCount = listData?.optLong("unreadCount", 0L) ?: 0L
                             PortalCard {
                                 Row(
-                                    Modifier.fillMaxWidth(),
+                                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text("消息筛选", style = MaterialTheme.typography.titleSmall)
                                     if (unreadCount > 0) {
-                                        TextButton(onClick = ::markAllRead, enabled = !busy) {
+                                        TextButton(onClick = ::markAllRead, enabled = !saving) {
                                             Text("全部已读（$unreadCount）")
                                         }
                                     }
@@ -205,7 +206,7 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                                     listOf("ALL" to "全部", "UNREAD" to "未读", "READ" to "已读").forEach { (key, label) ->
                                         FilterChip(
                                             selected = filter == key,
-                                            enabled = !busy,
+                                            enabled = !saving,
                                             onClick = {
                                                 if (filter != key) {
                                                     filter = key
@@ -218,49 +219,53 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                                 }
                             }
                             val entries = listData?.optJSONArray("entries")?.entries().orEmpty()
-                            if (listData != null && entries.isEmpty() && !loading) {
-                                PortalEmptyCard("暂无符合条件的站内消息。")
-                            }
-                            entries.forEach { row ->
-                                val id = row.optLong("id")
-                                val unread = row.optBoolean("unread", false)
-                                val expired = row.optBoolean("expired", false)
-                                val statusText = when {
-                                    expired -> "已失效"
-                                    unread -> "未读"
-                                    else -> "已读"
-                                }
-                                PortalCard(onClick = {
-                                    if (!busy) {
-                                        selectedId = id
-                                        detail = null
-                                        outcome = ""
-                                        note = ""
-                                        page = InboxPage.Detail
+                            PortalFadeContent(filter to listPage) { _ ->
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (listData != null && entries.isEmpty()) {
+                                        PortalEmptyCard("暂无符合条件的站内消息。")
                                     }
-                                }) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            row.field("title"),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        StatusPill(statusText, statusTone(statusText))
+                                    entries.forEach { row ->
+                                        val id = row.optLong("id")
+                                        val unread = row.optBoolean("unread", false)
+                                        val expired = row.optBoolean("expired", false)
+                                        val statusText = when {
+                                            expired -> "已失效"
+                                            unread -> "未读"
+                                            else -> "已读"
+                                        }
+                                        PortalCard(onClick = {
+                                            if (!saving) {
+                                                selectedId = id
+                                                detail = null
+                                                outcome = ""
+                                                note = ""
+                                                page = InboxPage.Detail
+                                            }
+                                        }) {
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    row.field("title"),
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                StatusPill(statusText, statusTone(statusText))
+                                            }
+                                            Text(
+                                                row.field("summary"),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Text(
+                                                row.field("deliveredAt"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
                                     }
-                                    Text(
-                                        row.field("summary"),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        row.field("deliveredAt"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
                                 }
                             }
                             val last = listData?.optInt("lastPage", 1) ?: 1
