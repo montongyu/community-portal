@@ -290,7 +290,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                                 }
                                 PetTab.Visit -> item { Visit(api, model, taskId, revision, !saving, onExpired, ::prompt) }
                                 PetTab.Changes -> item {
-                                    Changes(model, newStart, newEnd, changeReason, !saving,
+                                    Changes(api, taskId, model, newStart, newEnd, changeReason, !saving,
                                         { newStart = it }, { newEnd = it }, { changeReason = it }, {
                                             val body = try {
                                                 JSONObject().put("start", LocalDateTime.parse(newStart.replace(' ', 'T')).toString())
@@ -305,7 +305,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                                                 revision++
                                                 notice = "改约已提出，原约定继续有效。"
                                             }
-                                        }, ::prompt)
+                                        }, ::prompt, onExpired)
                                 }
                             }
                         }
@@ -528,9 +528,9 @@ private fun ReceiptPhoto(api: AccountApi, id: Long, refresh: Int, onExpired: () 
 }
 
 @Composable
-private fun Changes(data: JSONObject, start: String, end: String, reason: String, enabled: Boolean,
+private fun Changes(api: AccountApi, taskId: Long, data: JSONObject, start: String, end: String, reason: String, enabled: Boolean,
     startChanged: (String) -> Unit, endChanged: (String) -> Unit, reasonChanged: (String) -> Unit,
-    propose: () -> Unit, action: (PetAction) -> Unit) {
+    propose: () -> Unit, action: (PetAction) -> Unit, onExpired: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("单次照护改约", style = MaterialTheme.typography.titleMedium)
         if (data.optBoolean("canPropose")) {
@@ -563,7 +563,7 @@ private fun Changes(data: JSONObject, start: String, end: String, reason: String
         }
         Text("办理历史", style = MaterialTheme.typography.titleMedium)
         data.rows("history").forEach { Entry(it) }
-        Text("换人、评价、举报和申诉请继续在网页原任务办理。")
+        PetExtraSection(api, taskId, isResident = true, onExpired = onExpired)
     }
 }
 

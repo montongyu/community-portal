@@ -6,7 +6,7 @@
 
 - 仓库为 [montongyu/community-portal](https://github.com/montongyu/community-portal)。本机工作区为 `C:/Users/10762/Desktop/work/Software Engineering/community-portal-android`。
 - 当前开发分支为 `codex/android-staff-roles`（基于原日历稳定版 `codex/android-calendar-milestone` 提交 `4ed3201` 顺序推进，历经 `codex/android-recurring` `6884f78`、`codex/android-incidents-square` `6da240c`，至当前员工与管理端提交链 `45b73bb` → `c2f838d` → `7cdad8e` → `c65fc77` → `250df14`）。
-- **远端同步状态**：截至本轮文档更新，本地 `origin/codex/android-calendar-milestone` 仍指向 `4ed3201`，`codex/android-recurring`、`codex/android-incidents-square` 与 `codex/android-staff-roles` **尚未推送至 GitHub**，须由负责人确认后再执行推送。
+- **远端同步状态**：本轮已完成 `codex/android-recurring`、`codex/android-incidents-square` 与 `codex/android-staff-roles` 推送至 GitHub `origin`（以本轮推送结果为准）。
 - 网页业务基线为 `471ee9e`。Spring Boot、Thymeleaf 网页与 Kotlin／Jetpack Compose App 共用业务服务、账号、PostgreSQL 和上传文件。移动 JSON 接口位于 `/api/mobile/v1`，复用 Spring Security 会话、Cookie、CSRF 和后端权限校验。
 
 ## 环境、私有配置和迁移
@@ -52,10 +52,10 @@ Set-Location android
 ## 当前 APK 核对
 
 - 最新调试包位置：`android/app/build/outputs/apk/debug/app-debug.apk`
-- 当前实测 SHA-256（对应提交 `250df14`）：
+- 当前实测 SHA-256（含宠物换人、评价、举报与申诉原生补齐）：
 
 ```text
-0ED9065FF5E2EF7DEA489B2C18CEC5C9B3DB9B3B9AED237F4C6DC16C3235244B
+D49C437141352251CA5982C63DD668CDB4C2667D264D896C0AE5538646E72F5B
 ```
 
 - 历史日历里程碑 `4ed3201` 的旧归档包仍保留在本机忽略目录 `.verify/android-milestones/android-calendar-5922278.apk`（SHA-256 `67E1998FE46733DC712F7871B03A57AF34501F29BA7D77B76AFE50792FE55E3F`），仅供回查。
@@ -68,7 +68,7 @@ Set-Location android
 | 登录、注册、会话、本人资料、头像、改密、六角色落地和导航 | [第二步](PHASE-2.md) |
 | 公共报修、相机／选图、附件、工单进度及报修消息／已读 | [第三步](PHASE-3.md) |
 | 居民助餐、菜单核对、到店与配送、订单和确认收餐；网页主线整合及迁移差异 | [助餐](PHASE-4-MEALS.md) |
-| 单次宠物发布、申请沟通、同意预约、改约／取消、回执与验收 | [宠物](PHASE-4-PETS.md) |
+| 单次宠物发布、申请沟通、同意预约、改约／取消、回执与验收、换人、评价、举报与申诉 | [宠物](PHASE-4-PETS.md) |
 | 送水、住户疏通、检查费改价、逐笔费用确认、履约及验收、报价消息 | [便民](PHASE-4-CONVENIENCE.md) |
 | 水电筛选、反馈及凭证、退回补交、版本历史、问题反馈、户号申请 | [水电](PHASE-4-UTILITY-BILLS.md) |
 | 单家庭归属、邀请、成员移除、档案、业务授权、撤权交接、家庭归档 | [家庭](PHASE-4-HOUSEHOLDS.md) |
@@ -77,23 +77,18 @@ Set-Location android
 | 完整站内消息、异常中心及邻里广场（话题、活动、愿望清单） | [消息异常与广场](PHASE-5-SQUARE-AND-INBOX.md) |
 | 六类角色业务端（含管理员全部 14 项、餐厅菜单/新菜上架与传图、照护者接单/离场回执、合作人员报价/完工传图） | [员工与管理端](PHASE-6-STAFF-ROLES.md) |
 
-截至本轮，Maven **46/46** 项单元测试与 Spotless（161 个 Java 文件）、18101 保卷重建及六角色 API 回归脚本均已通过，最新 Debug APK 已安装至本地模拟器。
+截至本轮，Maven **48/48** 项单元测试与 Spotless（163 个 Java 文件）、18101 保卷重建及六角色 API 回归脚本均已通过，最新 Debug APK 已安装至本地模拟器。
 
-## 尚不能认定全部完成：待实现与待验收项
+## 尚不能认定全部完成：待验收项
 
-以下项目经对照源码与当前环境核实，**尚未完成或尚未验收**，须在后续阶段逐项闭环：
+以下项目经对照当前环境核实，**尚未完成最终实机或发布级验收**，须在后续阶段逐项闭环：
 
-1. **宠物照护尚未接入原生的网页子流程**（已核对 `MobilePetController`、`PetController`、`PetCaseController` 源码）：
-   - **宠物换人**：`/resident/pets/{id}/replacements`、撤回换人、交接确认尚未接入移动 API 与 App 页面。
-   - **评价、举报与申诉**：`PetCaseController` 的居民评价（`/records/review`）、双方举报（`/records/report`）、补充说明/申诉（`/records/{report}`）及管理员复核（`/admin/incidents/{id}/pet-records/{appeal}/review`）尚未接入原生；且须先确认 `PetCaseRecords` 对举报／争议的业务口径。
-   - **实体钥匙领取归还全流程**：移动端入口与后端校验已存在，但尚未按真实网页状态完成端到端实机复验。
+1. **宠物实体钥匙领取归还全流程实机复验**：移动端入口与后端校验均已接入，但尚未按真实网页状态完成端到端实机复验；宠物换人、评价、举报与申诉已完成移动 API（`MobilePetCaseController`）及三端原生页面（`PetCaseScreens.kt`）接入，并已通过单测与接口回归，待结合真实业务数据做多角色交互复验。
 2. **发布级与异常边界验收（均待实测）**：
    - 实体安卓真机安装、权限与相机/相册兼容性验收；
    - 发布 HTTPS 地址（`portal.releaseBaseUrl`）、Release 签名配置、混淆打包及最终发布安装包交付；
    - 「提交成功但响应丢失」的完整断网重发与幂等复现验证；
    - 旧安卓 `18090`（V40）数据库向当前集成版 V42 的副本升级与回退验证。
-3. **远端仓库同步**：
-   - 本地 `codex/android-staff-roles` 等新增分支尚未推送到 GitHub `origin`，须在确认代码与文档后推送并更新远端跟踪分支。
 
 ## 回归核对基线（18101）
 

@@ -807,6 +807,7 @@ internal fun StaffWorkScreen(
                                             ) { Text("提交拒绝派单申请") }
                                         }
                                     }
+                                    PetExtraSection(api, selectedId, isResident = false, onExpired = onExpired)
                                 }
 
                                 else -> Unit

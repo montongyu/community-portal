@@ -12,6 +12,7 @@ import com.community.portal.household.MobileUtilityLinkController;
 import com.community.portal.meal.MobileMealController;
 import com.community.portal.meal.MobileStaffMealController;
 import com.community.portal.pet.MobileAdminPetController;
+import com.community.portal.pet.MobilePetCaseController;
 import com.community.portal.pet.MobilePetController;
 import com.community.portal.pet.MobileStaffPetController;
 import com.community.portal.recurring.MobileRecurringController;
@@ -56,6 +57,7 @@ import org.springframework.web.server.ResponseStatusException;
       MobileAdminController.class,
       MobileAdminBillController.class,
       MobileAdminPetController.class,
+      MobilePetCaseController.class,
       MobileAdminPartnerController.class,
       MobileAdminHouseholdController.class
     })

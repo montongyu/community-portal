@@ -263,6 +263,9 @@ internal fun AdminExtraWorkScreen(
                                 }
                             }
                         }
+                        if (inc.field("sourceLabel") == "宠物照护") {
+                            AdminPetAppealSection(api, selectedId, onExpired)
+                        }
                     }
 
                     StaffModule.AdminPartners -> {
