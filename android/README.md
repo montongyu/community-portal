@@ -47,3 +47,5 @@ adb shell am start -S -n com.community.portal.android/.MainActivity
 居民水电账单的接口、复做步骤和验收见 [安卓第四步 · 居民水电账单](PHASE-4-UTILITY-BILLS.md)。
 
 居民家庭档案、邀请、授权和归档的接口与验收见 [安卓第四步 · 家庭档案与授权](PHASE-4-HOUSEHOLDS.md)。
+
+居民家庭日历、业务详情和个人备忘录的接口与验收见 [安卓第四步 · 家庭日历和个人备忘录](PHASE-4-CALENDAR.md)。
