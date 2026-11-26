@@ -49,6 +49,10 @@ Set-Location android
 & $adb shell am start -S -n com.community.portal.android/.MainActivity --es portal_endpoint http://10.0.2.2:18101
 ```
 
+## 课程演示交付
+
+[安卓课程演示与交付](COURSE-DEMO.md)记录五分钟讲解、复现和换电脑运行方式。以 a86c49c 的应用代码构建并在华为 ADY-AL00 覆盖安装成功，留档 APK 为 `.verify/android-milestones/community-portal-course-a86c49c.apk`，哈希见下方。真机报修 #15 已通过网页表单完成受理、派单、处理与验收，App 通知可返回同一工单。助餐订单列表和家庭日历也在同一真机复查。
+
 ## 当前 APK 核对
 
 - 最新调试包位置：`android/app/build/outputs/apk/debug/app-debug.apk`
@@ -86,9 +90,10 @@ D570A11C4DF45B6CB6127AACC6BC3077B4A775279105CEF7E2602AC34045A298
 
 以下项目受当前本机环境条件限制，**尚未完全实测**：
 
-1. **实体安卓真机断网 / 切蜂窝网络恢复**：真机 `ADY-AL00` 已完成安装、局域网连接、登录、相机实拍、相册选图与权限模型核验；因电脑当前依赖手机个人热点联网，用户本轮跳过断网/切蜂窝测试，待非热点环境补测；
-2. **发布 HTTPS 与 Release 签名交付**：缺少 `portal.releaseBaseUrl` 公网 HTTPS 地址与 Release keystore 签名文件，尚未构建与验证 Release 包；
-3. **旧 `18090`（V40）数据库副本迁移**：缺少独立备份副本，尚未在隔离实例上验证旧安卓 V40 升级到当前 V42 及回退。
+按当前验收范围，真机 Wi-Fi 与蜂窝网络切换及恢复已移出计划。
+
+1. **发布 HTTPS 与 Release 签名交付**：缺少 `portal.releaseBaseUrl` 公网 HTTPS 地址与 Release keystore 签名文件，尚未构建与验证 Release 包；
+2. **旧 `18090`（V40）数据库副本迁移**：缺少独立备份副本，尚未在隔离实例上验证旧安卓 V40 升级到当前 V42 及回退。
 
 ## 回归核对基线（18101）
 
