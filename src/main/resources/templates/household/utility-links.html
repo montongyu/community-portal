@@ -2,37 +2,28 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('水电户号关联', ~{::main})}">
 <main>
-  <p><a th:href="@{/admin}">社区管理后台</a></p>
-  <h1>水电户号管理</h1>
-  <nav th:replace="~{household/utility-tabs :: tabs('accounts')}"></nav>
+  <th:block th:replace="~{household/utility-tabs :: heading('accounts', '水电户号管理', '关联家庭水电户号，或审核居民提交的关联申请。', @{/admin}, '返回工作台')}"></th:block>
   <p class="notice" data-operation-result="success" data-result-param="linked" th:if="${param.linked}">户号已关联。家属仍需单独获得权限。</p>
-  <p class="notice" th:if="${households.empty}">本社区暂无家庭档案。</p>
-  <section class="panel" th:unless="${households.empty}">
-    <form class="stack" method="post" th:action="@{/admin/utility-links}">
-      <label>家庭
-        <select name="householdId" required>
-          <option th:each="home : ${households}" th:value="${home.id}" th:text="${home.name}"></option>
-        </select>
-      </label>
-      <label>费用类型
-        <select name="kind" required>
-          <option th:each="kind : ${kinds}" th:value="${kind.name()}" th:text="${kind.label}"></option>
-        </select>
-      </label>
-      <label>户号<input name="number" maxlength="80" required></label>
-      <label>服务地址<input name="address" maxlength="250" required></label>
-      <button type="submit">关联户号</button>
+  <p class="page-actions"><a class="button" th:href="@{/admin/utility-links/new}">手动关联户号</a></p>
+  <section class="panel" aria-label="筛选户号关联申请">
+    <form class="business-filter" method="get" th:action="@{/admin/utility-links}">
+      <div class="business-filter-aux">
+        <label>申请状态<select name="status">
+          <option value="">全部状态</option>
+          <option th:each="option : ${requestStatuses}" th:value="${option.name()}" th:text="${option.label}"
+                  th:selected="${status == option}"></option>
+        </select></label>
+        <a class="filter-reset" th:href="@{/admin/utility-links}">清除筛选</a>
+        <button type="submit">应用筛选</button>
+      </div>
     </form>
   </section>
-  <section class="panel">
-    <h2>户号关联申请审核</h2>
-    <nav class="square-tabs" aria-label="申请状态">
-      <a class="button quiet" th:href="@{/admin/utility-links}" th:aria-current="${status == null ? 'page' : null}">全部</a>
-      <a class="button quiet" th:each="option : ${requestStatuses}" th:href="@{/admin/utility-links(status=${option.name()})}"
-         th:aria-current="${status == option ? 'page' : null}" th:text="${option.label}"></a>
-    </nav>
-    <p th:if="${requests.empty}">暂无申请。</p>
-    <ul class="record-list">
+  <section class="panel" aria-label="户号关联申请结果">
+    <div class="business-list-results">
+      <p class="secondary" th:text="|符合条件 ${requests.size()} 条|"></p>
+      <p class="empty-state" th:if="${requests.empty}">暂无符合条件的户号关联申请。</p>
+    </div>
+    <ul class="record-list" th:unless="${requests.empty}">
       <li th:each="entry : ${requests}">
         <a th:href="@{/admin/utility-links/requests/{id}(id=${entry.id})}"
            th:text="|${entry.kind.label} · ${entry.householdName} · ${entry.requesterName}|"></a>

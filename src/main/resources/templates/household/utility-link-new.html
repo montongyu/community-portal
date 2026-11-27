@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('手动关联户号', ~{::main})}">
+<main>
+  <th:block th:replace="~{household/utility-tabs :: heading('accounts', '手动关联户号', '', @{/admin/utility-links}, '返回户号管理')}"></th:block>
+  <section class="panel">
+    <p class="empty-state" th:if="${households.empty}">本社区暂无可关联户号的家庭档案。</p>
+    <form th:unless="${households.empty}" class="stack" method="post" th:action="@{/admin/utility-links}">
+      <label>家庭
+        <select name="householdId" required>
+          <option value="">请选择本社区家庭</option>
+          <option th:each="home : ${households}" th:value="${home.id}"
+                  th:text="|${home.name} · 负责人 ${home.ownerName}|"></option>
+        </select>
+      </label>
+      <div class="form-grid">
+        <label>费用类型
+          <select name="kind" required>
+            <option value="">请选择费用类型</option>
+            <option th:each="kind : ${kinds}" th:value="${kind.name()}" th:text="${kind.label}"></option>
+          </select>
+        </label>
+        <label>户号<input name="number" maxlength="80" required></label>
+      </div>
+      <label>服务地址<input name="address" maxlength="250" required></label>
+      <button type="submit">关联户号</button>
+    </form>
+  </section>
+</main>
+</html>

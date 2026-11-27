@@ -1,11 +1,9 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('录入水电账单', ~{::main})}">
 <main data-workflow-actions>
-  <th:block><nav th:replace="~{household/utility-tabs :: tabs('bills')}"></nav></th:block>
-  <p><a class="button quiet back-link" th:href="@{/admin/bills}">返回水电账单</a></p>
-  <h1>录入水电账单</h1>
+  <th:block th:replace="~{household/utility-tabs :: heading('bills', '录入水电账单', '', @{/admin/bills}, '返回水电账单')}"></th:block>
   <section class="panel">
-    <p th:if="${accounts.empty}">本社区暂无可用的水电户号。<a th:href="@{/admin/utility-links}">前往关联户号</a></p>
+    <p th:if="${accounts.empty}">本社区暂无可用的水电户号。<a th:href="@{/admin/utility-links/new}">前往关联户号</a></p>
     <form class="stack" method="post" th:action="@{/admin/bills}" th:unless="${accounts.empty}">
       <label>水电户号
         <select name="accountId" required>

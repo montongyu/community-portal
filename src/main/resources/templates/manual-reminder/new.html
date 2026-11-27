@@ -1,9 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('登记人工提醒', ~{::main})}">
 <main>
-  <th:block><nav th:replace="~{household/utility-tabs :: tabs('reminders')}"></nav></th:block>
-  <p><a class="button quiet back-link" th:href="@{/admin/utility-reminders}">返回人工提醒</a></p>
-  <h1 th:text="${batchMode == true ? '批量生成提醒草稿' : '登记人工提醒'}"></h1>
+  <th:block th:replace="~{household/utility-tabs :: heading('reminders', ${batchMode == true ? '批量生成提醒草稿' : '登记人工提醒'}, '', @{/admin/utility-reminders}, '返回人工提醒')}"></th:block>
   <section class="panel">
     <form method="post" th:action="${batchMode == true} ? @{/admin/utility-reminders/batch/preview} : @{/admin/utility-reminders}" class="stack">
       <fieldset th:if="${batchMode == true}">
