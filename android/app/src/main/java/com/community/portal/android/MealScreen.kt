@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -479,6 +480,8 @@ private fun LazyListScope.lineItems(detail: JSONObject) {
 private fun MealDish(api: AccountApi, restaurant: Long?, dish: JSONObject, amounts: MutableMap<Long, String>,
     enabled: Boolean, onExpired: () -> Unit) {
     val dishId = dish.getLong("id")
+    val soldOut = dish.optBoolean("soldOut") || dish.field("unavailable").contains("售罄")
+    var showProof by remember(restaurant, dishId) { mutableStateOf(false) }
     var bitmap by remember(restaurant, dishId) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(restaurant, dishId) {
         if (restaurant != null && dish.optBoolean("hasPhoto")) {
@@ -495,18 +498,25 @@ private fun MealDish(api: AccountApi, restaurant: Long?, dish: JSONObject, amoun
     }
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(dish.field("name"), style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(dish.field("name"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (soldOut) StatusPill("已售罄", PortalTone.Danger)
+            }
             bitmap?.let { Image(it.asImageBitmap(), dish.field("name"), Modifier.fillMaxWidth().heightIn(max = 160.dp),
                 contentScale = ContentScale.Fit) }
             if (dish.field("description").isNotBlank()) Text(dish.field("description"))
             textIfPresent("食材", dish.field("ingredients"))
-            textIfPresent("当前供应", dish.field("unavailable"))
+            if (!soldOut) textIfPresent("当前供应", dish.field("unavailable"))
+            if (dish.optBoolean("hasProof") || dish.field("proofNote").isNotBlank()) {
+                TextButton(onClick = { showProof = true }) { Text("食材快照与证明") }
+            }
             textIfPresent("余量", dish.field("remaining"))
             dish.entries("options").forEach { option ->
                 val id = option.getLong("id")
                 val label = option.field("portion") + "／" + option.field("texture")
                 val supply = option.field("supply")
-                Text("$label · ¥" + option.field("price") + " · $supply")
+                Text("$label · ¥" + option.field("price") + if (soldOut) "" else " · $supply")
                 val available = option.optBoolean("available")
                 if (dish.field("unavailable").isBlank() && available || amounts.containsKey(id)) {
                     OutlinedTextField(amounts[id].orEmpty(), { value ->
@@ -519,5 +529,9 @@ private fun MealDish(api: AccountApi, restaurant: Long?, dish: JSONObject, amoun
                 }
             }
         }
+    }
+    if (showProof && restaurant != null) {
+        MenuImageDialog("食材快照与证明", dish.field("proofNote"), { showProof = false },
+            load = if (dish.optBoolean("hasProof")) {{ api.mealProof(restaurant, dishId) }} else null)
     }
 }

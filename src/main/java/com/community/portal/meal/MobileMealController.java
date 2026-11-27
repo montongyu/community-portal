@@ -87,6 +87,9 @@ public class MobileMealController {
       String description,
       String ingredients,
       boolean hasPhoto,
+      boolean hasProof,
+      String proofNote,
+      boolean soldOut,
       String unavailable,
       Long remaining,
       List<Option> options) {}
@@ -227,6 +230,9 @@ public class MobileMealController {
                             card.dish().description(),
                             card.dish().ingredients(),
                             card.dish().hasPhoto(),
+                            card.dish().hasProof(),
+                            card.dish().proofNote(),
+                            timing(selected) != null && card.soldOut(),
                             timing(selected) == null
                                 ? "所选时段已不可订。"
                                 : card.stopped()
@@ -261,6 +267,17 @@ public class MobileMealController {
       WebRequest request) {
     actor.requireRole(Role.RESIDENT);
     var image = catalog.attachment(restaurant, dish, MealCatalog.AssetPurpose.PHOTO, actor);
+    return thumbnails.response(image.content(), image.mediaType(), request);
+  }
+
+  @GetMapping("/restaurants/{restaurant}/dishes/{dish}/proof")
+  ResponseEntity<Resource> proof(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @ModelAttribute("currentActor") Actor actor,
+      WebRequest request) {
+    actor.requireRole(Role.RESIDENT);
+    var image = catalog.attachment(restaurant, dish, MealCatalog.AssetPurpose.PROOF, actor);
     return thumbnails.response(image.content(), image.mediaType(), request);
   }
 

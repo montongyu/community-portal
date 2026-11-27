@@ -154,42 +154,59 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         repairPreview(request("/staff/meals/menu/$restaurant/dishes/$dish/photo"))
     }
 
-    suspend fun submitStaffDish(path: String, fields: Map<String, String>, photoUri: Uri?): JSONObject =
-        withContext(Dispatchers.IO) {
-            val bytes = photoUri?.let { uri ->
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val result = java.io.ByteArrayOutputStream()
-                    val chunk = ByteArray(8192)
-                    while (true) {
-                        val count = stream.read(chunk)
-                        if (count < 0) break
-                        if (result.size() + count > 5 * 1024 * 1024) {
-                            throw ApiError(400, "VALIDATION", "照片大小须在 5 MB 以内。")
-                        }
-                        result.write(chunk, 0, count)
-                    }
-                    result.toByteArray()
-                } ?: throw ApiError(400, "VALIDATION", "无法读取选中的图片。")
-            }
-            multipart(path, fields, "photo", "dish-photo.jpg", bytes)
+    suspend fun staffDishProof(restaurant: Long, dish: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/staff/meals/menu/$restaurant/dishes/$dish/proof"))
+    }
+
+    suspend fun mealProof(restaurant: Long, dish: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/meals/restaurants/$restaurant/dishes/$dish/proof"))
+    }
+
+    suspend fun submitStaffDish(path: String, fields: Map<String, String>, photoUri: Uri?,
+        snapshotUri: Uri? = null): JSONObject = withContext(Dispatchers.IO) {
+        val parts = buildList {
+            photoUri?.let { add(UploadPart("photo", "dish-photo", readMenuImage(it))) }
+            snapshotUri?.let { add(UploadPart("snapshot", "ingredient-snapshot", readMenuImage(it))) }
         }
+        multipart(path, fields, parts)
+    }
+
+    private fun readMenuImage(uri: Uri): ByteArray =
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val buffer = java.io.ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            while (true) {
+                val count = stream.read(chunk)
+                if (count < 0) break
+                if (buffer.size() + count > 5 * 1024 * 1024) {
+                    throw ApiError(400, "VALIDATION", "照片大小须在 5 MB 以内。")
+                }
+                buffer.write(chunk, 0, count)
+            }
+            buffer.toByteArray()
+        } ?: throw ApiError(400, "VALIDATION", "无法读取选中的图片。")
+
+    private data class UploadPart(val field: String, val filename: String, val bytes: ByteArray)
 
     private fun multipart(path: String, fields: Map<String, String>, part: String, filename: String,
-        bytes: ByteArray?): JSONObject {
+        bytes: ByteArray?): JSONObject = multipart(path, fields,
+        bytes?.let { listOf(UploadPart(part, filename, it)) }.orEmpty())
+
+    private fun multipart(path: String, fields: Map<String, String>, parts: List<UploadPart>): JSONObject {
         val boundary = UUID.randomUUID().toString()
-        val start = buildString {
-            fields.forEach { (name, value) ->
-                append("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n")
-                append("Content-Type: text/plain; charset=UTF-8\r\n\r\n$value\r\n")
-            }
-            if (bytes != null) {
-                append("--$boundary\r\nContent-Disposition: form-data; name=\"$part\"; filename=\"$filename\"\r\n")
-                append("Content-Type: application/octet-stream\r\n\r\n")
-            }
+        val body = java.io.ByteArrayOutputStream()
+        fields.forEach { (name, value) ->
+            body.write("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n".toByteArray())
+            body.write("Content-Type: text/plain; charset=UTF-8\r\n\r\n$value\r\n".toByteArray())
         }
-        val end = (if (bytes == null) "" else "\r\n") + "--$boundary--\r\n"
-        return json(request(path, "POST", start.toByteArray() + (bytes ?: byteArrayOf()) + end.toByteArray(),
-            "multipart/form-data; boundary=$boundary"))
+        parts.forEach { part ->
+            body.write("--$boundary\r\nContent-Disposition: form-data; name=\"${part.field}\"; filename=\"${part.filename}\"\r\n".toByteArray())
+            body.write("Content-Type: application/octet-stream\r\n\r\n".toByteArray())
+            body.write(part.bytes)
+            body.write("\r\n".toByteArray())
+        }
+        body.write("--$boundary--\r\n".toByteArray())
+        return json(request(path, "POST", body.toByteArray(), "multipart/form-data; boundary=$boundary"))
     }
 
     private fun json(bytes: ByteArray) = JSONObject(bytes.decodeToString())
@@ -206,7 +223,7 @@ internal class AccountApi(private val context: Context, private val endpoint: St
             connection.readTimeout = 7000
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
-            connection.setRequestProperty("Accept", if (method == "GET" && (path.endsWith("/photo") || path == "/profile/avatar" || "/photos/" in path)) "image/*, application/json" else "application/json")
+            connection.setRequestProperty("Accept", if (method == "GET" && (path.endsWith("/photo") || path.endsWith("/proof") || path == "/profile/avatar" || "/photos/" in path)) "image/*, application/json" else "application/json")
             cookie?.let { connection.setRequestProperty("Cookie", "JSESSIONID=$it") }
             csrf?.let { connection.setRequestProperty(it.getString("header"), it.getString("token")) }
             if (body != null) {

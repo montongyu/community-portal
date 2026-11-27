@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class PortalIconKind {
-    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Default
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Default
 }
 
 @Composable
@@ -292,6 +292,16 @@ internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.d
                 }
             }
 
+            PortalIconKind.Refresh -> {
+                drawArc(
+                    color = tint, startAngle = -50f, sweepAngle = 300f, useCenter = false,
+                    topLeft = Offset(w * 0.17f, h * 0.17f), size = Size(w * 0.66f, h * 0.66f),
+                    style = stroke,
+                )
+                val end = Offset(w * 0.71f, h * 0.25f)
+                drawLine(tint, end, Offset(w * 0.85f, h * 0.25f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, end, Offset(w * 0.71f, h * 0.10f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
             PortalIconKind.Default -> {
                 val r = w * 0.11f
                 drawCircle(tint, radius = r, center = Offset(w * 0.32f, h * 0.32f))

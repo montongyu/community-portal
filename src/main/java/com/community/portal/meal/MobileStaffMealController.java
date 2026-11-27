@@ -5,11 +5,13 @@ import com.community.portal.identity.Role;
 import com.community.portal.identity.SecurityConfig;
 import com.community.portal.web.BusinessList;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.springframework.core.io.Resource;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -213,6 +215,8 @@ public class MobileStaffMealController {
       String portion,
       String texture,
       BigDecimal price,
+      BigDecimal variantPrice,
+      boolean enabled,
       String supply,
       String supplyLabel) {}
 
@@ -229,6 +233,8 @@ public class MobileStaffMealController {
       String elderNote,
       String childNote,
       boolean hasPhoto,
+      boolean hasProof,
+      boolean soldOut,
       Integer stockTotal,
       long stockBooked,
       Long stockRemaining,
@@ -241,6 +247,7 @@ public class MobileStaffMealController {
       long restaurantId,
       String name,
       String address,
+      boolean enabled,
       Long activeSlotId,
       String activeSlotLabel,
       List<MenuSlot> slots,
@@ -248,7 +255,7 @@ public class MobileStaffMealController {
 
   record MenuOverview(List<RestaurantMenu> restaurants) {}
 
-  record CreateSlotInput(String serviceDate, String startTime, String endTime) {}
+  record CreateSlotInput(String serviceDate, String startTime, String endTime, Boolean open) {}
 
   record ToggleInput(boolean enable) {}
 
@@ -277,6 +284,7 @@ public class MobileStaffMealController {
                       r.id(),
                       r.name(),
                       r.address(),
+                      r.enabled(),
                       selected == null ? null : selected.id(),
                       selected == null
                           ? ""
@@ -312,6 +320,8 @@ public class MobileStaffMealController {
                                     d.elderNote() == null ? "" : d.elderNote(),
                                     d.childNote() == null ? "" : d.childNote(),
                                     d.hasPhoto(),
+                                    d.hasProof(),
+                                    c.soldOut(),
                                     st == null ? null : st.total(),
                                     st == null ? 0L : st.booked(),
                                     st == null ? null : st.remaining(),
@@ -324,6 +334,8 @@ public class MobileStaffMealController {
                                                     o.portion(),
                                                     o.texture(),
                                                     o.price(),
+                                                    o.variantPrice(),
+                                                    o.enabled(),
                                                     o.supply().name(),
                                                     o.supply().label))
                                         .toList());
@@ -340,7 +352,22 @@ public class MobileStaffMealController {
       @PathVariable long dish,
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESTAURANT);
-    var asset = catalog.attachment(restaurant, dish, MealCatalog.AssetPurpose.PHOTO, actor);
+    catalog.staff(restaurant, actor);
+    return image(restaurant, dish, MealCatalog.AssetPurpose.PHOTO, actor);
+  }
+
+  @GetMapping("/menu/{restaurant}/dishes/{dish}/proof")
+  ResponseEntity<Resource> dishProof(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @ModelAttribute("currentActor") Actor actor) {
+    catalog.staff(restaurant, actor);
+    return image(restaurant, dish, MealCatalog.AssetPurpose.PROOF, actor);
+  }
+
+  private ResponseEntity<Resource> image(
+      long restaurant, long dish, MealCatalog.AssetPurpose purpose, Actor actor) {
+    var asset = catalog.attachment(restaurant, dish, purpose, actor);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .contentType(MediaType.parseMediaType(asset.mediaType()))
@@ -365,6 +392,7 @@ public class MobileStaffMealController {
       @RequestParam(defaultValue = "标准份") String portion,
       @RequestParam(defaultValue = "适中") String texture,
       @RequestParam(required = false) MultipartFile photo,
+      @RequestParam(required = false) MultipartFile snapshot,
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESTAURANT);
     var form =
@@ -380,7 +408,7 @@ public class MobileStaffMealController {
             childRecommended);
     var initial =
         dishId == null ? new MealCatalog.InitialSupply(slotId, total, portion, texture) : null;
-    catalog.saveDish(restaurant, dishId, form, photo, null, initial, actor);
+    catalog.saveDish(restaurant, dishId, form, photo, snapshot, initial, actor);
     return menu(slotId, actor);
   }
 
@@ -462,7 +490,10 @@ public class MobileStaffMealController {
       var start = java.time.LocalTime.parse(input.startTime().trim());
       var end = java.time.LocalTime.parse(input.endTime().trim());
       created =
-          catalog.saveSlot(restaurant, new MealCatalog.SlotForm(date, start, end, true), actor);
+          catalog.saveSlot(
+              restaurant,
+              new MealCatalog.SlotForm(date, start, end, input.open() == null || input.open()),
+              actor);
     } catch (java.time.format.DateTimeParseException ex) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST, "日期或时间格式不正确，请使用 yyyy-MM-dd 与 HH:mm。");
@@ -512,6 +543,109 @@ public class MobileStaffMealController {
     }
     catalog.setSupply(restaurant, input.slotId(), input.variantId(), input.supply(), actor);
     return menu(input.slotId(), actor);
+  }
+
+  record OperationInput(MealMenuOperations.Operation operation) {}
+
+  record MenuImpact(
+      MealMenuOperations.Entry entry,
+      int orders,
+      int plans,
+      int proposals,
+      boolean referenced,
+      List<MenuRelatedOrder> relatedOrders) {}
+
+  record MenuRelatedOrder(long id, LocalDate date, String status) {}
+
+  @GetMapping("/menu/{restaurant}/manage/{kind}/{id}")
+  MenuImpact manage(
+      @PathVariable long restaurant,
+      @PathVariable MealMenuOperations.Kind kind,
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor) {
+    var entry = operations.entry(restaurant, kind, id, actor);
+    var impact = operations.impact(restaurant, kind, id);
+    return new MenuImpact(
+        entry,
+        impact.orders(),
+        impact.plans(),
+        impact.proposals(),
+        impact.referenced(),
+        operations.relatedOrders(restaurant, kind, id).stream()
+            .map(
+                order ->
+                    new MenuRelatedOrder(
+                        order.id(), order.serviceDate(), order.status().labelFor(order.mode())))
+            .toList());
+  }
+
+  @PostMapping("/menu/{restaurant}/manage/{kind}/{id}")
+  MenuOverview manageOperation(
+      @PathVariable long restaurant,
+      @PathVariable MealMenuOperations.Kind kind,
+      @PathVariable long id,
+      @RequestParam(required = false) Long slotId,
+      @RequestBody OperationInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    if (input == null || input.operation() == null) {
+      throw MealCatalog.invalid("请选择要执行的操作。");
+    }
+    operations.change(restaurant, kind, id, input.operation(), actor);
+    return menu(
+        kind == MealMenuOperations.Kind.SLOT
+                && input.operation() == MealMenuOperations.Operation.DELETE
+            ? null
+            : slotId,
+        actor);
+  }
+
+  record BatchSupplyInput(long variantId, List<Long> slots, MealCatalog.Supply supply) {}
+
+  record BatchSlot(long id, String date, String window, boolean open, String supplyLabel) {}
+
+  record BatchAvailability(List<BatchSlot> slots) {}
+
+  @GetMapping("/menu/{restaurant}/dishes/{dish}/availability")
+  BatchAvailability availability(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @RequestParam long variantId,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+      @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+      @ModelAttribute("currentActor") Actor actor) {
+    catalog.staff(restaurant, actor);
+    catalog.requireDish(restaurant, dish);
+    if (catalog.option(restaurant, 0, variantId, false).dishId() != dish) {
+      throw MealCatalog.invalid("所选规格不属于这道菜。");
+    }
+    return new BatchAvailability(
+        operations.availability(restaurant, variantId, from, to).stream()
+            .map(
+                slot ->
+                    new BatchSlot(
+                        slot.id(),
+                        slot.serviceDate().toString(),
+                        shortTime(slot.startTime()) + "–" + shortTime(slot.endTime()),
+                        slot.open(),
+                        slot.supply().label))
+            .toList());
+  }
+
+  @PostMapping("/menu/{restaurant}/dishes/{dish}/availability")
+  MenuOverview setBatchSupply(
+      @PathVariable long restaurant,
+      @PathVariable long dish,
+      @RequestParam(required = false) Long slotId,
+      @RequestBody BatchSupplyInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    if (input == null || input.supply() == null) {
+      throw MealCatalog.invalid("请选择供应状态。");
+    }
+    if (input.slots() != null && input.slots().stream().anyMatch(java.util.Objects::isNull)) {
+      throw MealCatalog.invalid("请选择有效的供餐时段。");
+    }
+    operations.supply(restaurant, dish, input.variantId(), input.slots(), input.supply(), actor);
+    return menu(slotId, actor);
   }
 
   private static void requireMealStaff(Actor actor) {

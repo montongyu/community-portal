@@ -1,7 +1,6 @@
 package com.community.portal.android
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -21,623 +20,628 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalDate
 
-private sealed interface MenuPage {
-    data object Overview : MenuPage
-    data class NewDish(val restaurantId: Long, val activeSlotId: Long) : MenuPage
-    data class ManageDish(val restaurantId: Long, val dishId: Long) : MenuPage
+private enum class MenuPage { Slots, Dishes, New, Edit }
+
+internal data class MenuManagementTarget(val restaurant: Long, val kind: String, val id: Long, val title: String) {
+    val path get() = "/staff/meals/menu/$restaurant/manage/$kind/$id"
 }
 
+private val supplyChoices = listOf("AVAILABLE" to "可订", "SOLD_OUT" to "售罄", "UNAVAILABLE" to "不可供")
+
 @Composable
-internal fun RestaurantMenuScreen(
-    api: AccountApi,
-    onBack: () -> Unit,
-    onExpired: () -> Unit,
-) {
-    val context = LocalContext.current
+internal fun RestaurantMenuScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val scroll = rememberScrollState()
-    var page by remember { mutableStateOf<MenuPage>(MenuPage.Overview) }
-    var data by remember { mutableStateOf<JSONObject?>(null) }
-    var selectedSlotId by remember { mutableStateOf<Long?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    var loading by remember { mutableStateOf(false) }
+    var overview by remember { mutableStateOf<JSONObject?>(null) }
+    var restaurantId by remember { mutableLongStateOf(0) }
+    var slotId by remember { mutableStateOf<Long?>(null) }
+    var dishId by remember { mutableLongStateOf(0) }
+    var page by remember { mutableStateOf(MenuPage.Slots) }
+    var attempt by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
-    var photoEpoch by remember { mutableIntStateOf(0) }
+    var management by remember { mutableStateOf<MenuManagementTarget?>(null) }
+    var relatedOrderId by remember { mutableStateOf<Long?>(null) }
+    var photoVersion by remember { mutableIntStateOf(0) }
 
-    // Slot creation inputs
-    var showSlotForm by remember { mutableStateOf(false) }
-    var slotDate by remember { mutableStateOf("") }
-    var slotWindow by remember { mutableStateOf("11:00-13:00") }
-
-    // Dish editor inputs
-    var dishName by remember { mutableStateOf("") }
-    var dishDesc by remember { mutableStateOf("") }
-    var dishPrice by remember { mutableStateOf("") }
-    var dishIngredients by remember { mutableStateOf("") }
-    var dishProof by remember { mutableStateOf("") }
-    var dishElder by remember { mutableStateOf("") }
-    var dishChild by remember { mutableStateOf("") }
-    var elderRec by remember { mutableStateOf(false) }
-    var childRec by remember { mutableStateOf(false) }
-    var initTotal by remember { mutableStateOf("20") }
-    var initPortion by remember { mutableStateOf("标准份") }
-    var initTexture by remember { mutableStateOf("适中") }
-    var pickedPhotoUri by remember { mutableStateOf<Uri?>(null) }
-    var pickedBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    // Stock & Variant inputs on ManageDish
-    var stockTotalInput by remember { mutableStateOf("") }
-    var newPortion by remember { mutableStateOf("") }
-    var newTexture by remember { mutableStateOf("") }
-
-    fun problem(failure: Exception, fallback: String = "暂时无法连接服务器，请重试。"): String {
+    fun problem(failure: Exception): String {
         if (failure is CancellationException) throw failure
         if (failure is ApiError && failure.code == "SESSION_EXPIRED") onExpired()
-        return if (failure is ApiError) failure.message.orEmpty() else fallback
-    }
-
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri != null) {
-            pickedPhotoUri = uri
-            scope.launch {
-                pickedBitmap = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-                }
-            }
-        }
+        return if (failure is ApiError) failure.message.orEmpty() else "暂时无法连接服务器，请重试。"
     }
 
     fun back() {
         if (saving) return
-        if (page != MenuPage.Overview) {
-            page = MenuPage.Overview
-            pickedPhotoUri = null
-            pickedBitmap = null
-            error = ""
-            notice = ""
-        } else {
-            onBack()
+        when (page) {
+            MenuPage.Slots -> onBack()
+            MenuPage.Dishes -> page = MenuPage.Slots
+            MenuPage.New, MenuPage.Edit -> page = MenuPage.Dishes
         }
+        error = ""
+        notice = ""
     }
 
-    BackHandler { back() }
-
-    LaunchedEffect(selectedSlotId, reload) {
+    val query = slotId?.let { "?slotId=$it" }.orEmpty()
+    LaunchedEffect(query, attempt) {
         loading = true
         error = ""
         try {
-            val query = selectedSlotId?.let { "?slotId=$it" }.orEmpty()
-            data = api.get("/staff/meals/menu$query")
+            overview = api.get("/staff/meals/menu$query")
         } catch (failure: Exception) {
-            error = problem(failure, "暂时无法加载菜单数据。")
+            error = problem(failure)
         } finally {
             loading = false
         }
     }
+    val restaurants = overview?.optJSONArray("restaurants")?.entries().orEmpty()
+    val restaurant = restaurants.firstOrNull { it.optLong("restaurantId") == restaurantId } ?: restaurants.firstOrNull()
+    val restId = restaurant?.optLong("restaurantId") ?: 0L
+    val activeSlot = restaurant?.optLong("activeSlotId")?.takeIf { it > 0 }
+    val slots = restaurant?.optJSONArray("slots")?.entries().orEmpty()
+    val dishes = restaurant?.optJSONArray("dishes")?.entries().orEmpty()
+    val dish = dishes.firstOrNull { it.optLong("id") == dishId }
+    val menuPath = "/staff/meals/menu/$restId"
+    val dishPath = "$menuPath/dishes/$dishId"
 
-    fun postJson(path: String, body: JSONObject, okMsg: String) {
+    fun save(message: String, operation: suspend () -> JSONObject, done: () -> Unit = {}) {
+        if (saving || loading) return
+        saving = true
+        error = ""
+        notice = ""
         scope.launch {
-            saving = true
-            error = ""
-            notice = ""
             try {
-                data = api.send(path, "POST", body)
-                notice = okMsg
+                overview = operation()
+                notice = message
+                done()
             } catch (failure: Exception) {
-                error = problem(failure, "操作失败，请检查输入。")
+                error = problem(failure)
             } finally {
                 saving = false
             }
         }
     }
 
-    fun openNewDish(restId: Long, activeSlotId: Long) {
-        dishName = ""
-        dishDesc = ""
-        dishPrice = ""
-        dishIngredients = ""
-        dishProof = ""
-        dishElder = ""
-        dishChild = ""
-        elderRec = false
-        childRec = false
-        initTotal = "20"
-        initPortion = "标准份"
-        initTexture = "适中"
-        pickedPhotoUri = null
-        pickedBitmap = null
-        error = ""
-        notice = ""
-        page = MenuPage.NewDish(restId, activeSlotId)
+    relatedOrderId?.let {
+        StaffWorkScreen(api, StaffModule.MealOrders, { relatedOrderId = null }, onExpired, initialId = it)
+        return
     }
 
-    fun openManageDish(restId: Long, dish: JSONObject) {
-        dishName = dish.field("name")
-        dishDesc = dish.field("description")
-        dishPrice = dish.opt("price")?.toString().orEmpty()
-        dishIngredients = dish.field("ingredients")
-        dishProof = dish.field("proofNote")
-        dishElder = dish.field("elderNote")
-        dishChild = dish.field("childNote")
-        elderRec = dish.optBoolean("elderRecommended")
-        childRec = dish.optBoolean("childRecommended")
-        stockTotalInput = if (dish.isNull("stockTotal")) "" else dish.optInt("stockTotal").toString()
-        newPortion = ""
-        newTexture = ""
-        pickedPhotoUri = null
-        pickedBitmap = null
-        error = ""
-        notice = ""
-        page = MenuPage.ManageDish(restId, dish.getLong("id"))
+    BackHandler { back() }
+    val enabled = !loading && !saving
+    val title = when (page) {
+        MenuPage.Slots -> "菜单维护"
+        MenuPage.Dishes -> "菜品管理"
+        MenuPage.New -> "新增菜品"
+        MenuPage.Edit -> "编辑菜品"
     }
-
-    val restaurants = data?.optJSONArray("restaurants")?.entries().orEmpty()
-
-    Column(Modifier.fillMaxSize()) {
-        PortalTopBar(
-            title = when (page) {
-                MenuPage.Overview -> "菜单和供餐管理"
-                is MenuPage.NewDish -> "新菜品上架"
-                is MenuPage.ManageDish -> "菜品与库存管理"
-            },
-            backLabel = if (page == MenuPage.Overview) "工作台" else "菜单",
-            onBack = ::back,
-            busy = loading || saving,
-            actionLabel = "刷新",
-            onAction = { reload++; photoEpoch++ },
-        )
-        PortalPageTransition(page, modifier = Modifier.weight(1f), forward = page != MenuPage.Overview) { cur ->
-        val pageScroll = if (cur == MenuPage.Overview) scroll else rememberScrollState()
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (notice.isNotEmpty()) PortalBanner(notice, isError = false)
-            if (error.isNotEmpty()) PortalBanner(error, isError = true)
-
-            when (cur) {
-                MenuPage.Overview -> {
-                    if (data != null && restaurants.isEmpty()) {
-                        PortalCard { Text("当前账号暂未分配餐厅。", style = MaterialTheme.typography.bodyMedium) }
+    Column(Modifier.fillMaxSize().imePadding()) {
+        PortalTopBar(title, when (page) {
+            MenuPage.Slots -> "工作台"
+            MenuPage.Dishes -> "菜单维护"
+            else -> "菜品管理"
+        }, ::back, !enabled, actionLabel = "刷新", onAction = { attempt++; photoVersion++ })
+        if (page in listOf(MenuPage.Slots, MenuPage.Dishes)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(page == MenuPage.Slots, { page = MenuPage.Slots }, { Text("菜单维护") }, enabled = !saving)
+                FilterChip(page == MenuPage.Dishes, { page = MenuPage.Dishes }, { Text("菜品管理") }, enabled = !saving)
+            }
+        }
+        if (notice.isNotBlank()) PortalBanner(notice, isError = false, modifier = Modifier.padding(horizontal = 16.dp))
+        if (error.isNotBlank()) PortalBanner(error, isError = true, modifier = Modifier.padding(horizontal = 16.dp))
+        key(page, restId) {
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (overview != null && restaurant == null) PortalEmptyCard("当前账号暂未分配餐厅。")
+                if (restaurant != null) {
+                    if (page in listOf(MenuPage.Slots, MenuPage.Dishes)) PortalCard {
+                        Text(restaurant.field("name"), style = MaterialTheme.typography.titleLarge)
+                        if (restaurants.size > 1) {
+                            ChoiceMenu("我的餐厅", restId.toString(), restaurants.map {
+                                it.field("restaurantId") to it.field("name")
+                            }, enabled) {
+                                restaurantId = it.toLong()
+                                slotId = null
+                                notice = ""
+                            }
+                        }
+                        if (!restaurant.optBoolean("enabled", true)) Text("餐厅已停用，现有订单仍可办理。")
                     }
-                    restaurants.forEach { r ->
-                        val restId = r.getLong("restaurantId")
-                        val activeSlotId = r.optLong("activeSlotId", 0L)
-                        val activeSlotLabel = r.field("activeSlotLabel")
-                        val slots = r.optJSONArray("slots")?.entries().orEmpty()
-                        val dishes = r.optJSONArray("dishes")?.entries().orEmpty()
-
-                        PortalCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(r.field("name"), style = MaterialTheme.typography.titleMedium)
-                                    Text(r.field("address"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Button(
-                                    onClick = { openNewDish(restId, activeSlotId) },
-                                    enabled = !saving && activeSlotId > 0L,
-                                ) { Text("+ 上架新菜") }
-                            }
-                            if (activeSlotLabel.isNotBlank()) PortalInfoRow("当前查看时段", activeSlotLabel)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("供餐时段（点击切换）", style = MaterialTheme.typography.titleSmall)
-                                TextButton(onClick = { showSlotForm = !showSlotForm }, enabled = !saving) {
-                                    Text(if (showSlotForm) "收起" else "+ 新增时段")
-                                }
-                            }
-                            if (showSlotForm) {
-                                OutlinedTextField(slotDate, { slotDate = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("服务日期（如 2026-12-05）") })
-                                OutlinedTextField(slotWindow, { slotWindow = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("起止时间（如 11:00-13:00）") })
-                                Button(
-                                    onClick = {
-                                        val parts = slotWindow.trim().split("-", "–", "~")
-                                        postJson(
-                                            "/staff/meals/menu/$restId/slots",
-                                            JSONObject()
-                                                .put("serviceDate", slotDate.trim())
-                                                .put("startTime", parts.getOrNull(0)?.trim().orEmpty())
-                                                .put("endTime", parts.getOrNull(1)?.trim().orEmpty()),
-                                            "新供餐时段已创建。",
-                                        )
-                                        showSlotForm = false
-                                    },
-                                    enabled = !saving && slotDate.isNotBlank() && slotWindow.contains("-"),
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("保存新时段") }
-                            }
-                            slots.take(10).forEach { s ->
-                                val sid = s.getLong("id")
-                                val isOpen = s.optBoolean("open")
-                                val isCur = sid == activeSlotId
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    TextButton(
-                                        onClick = { selectedSlotId = sid },
-                                        enabled = !saving && !isCur,
-                                    ) {
-                                        Text(
-                                            "${if (isCur) "● " else ""}${s.field("date")} ${s.field("window")}",
-                                            color = if (isCur) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                        )
-                                    }
-                                    OutlinedButton(
-                                        onClick = {
-                                            postJson(
-                                                "/staff/meals/menu/$restId/slots/$sid/toggle",
-                                                JSONObject().put("enable", !isOpen),
-                                                if (isOpen) "时段已关闭。" else "时段已开放。",
-                                            )
-                                        },
-                                        enabled = !saving,
-                                    ) { Text(if (isOpen) "关闭" else "开放") }
+                    when (page) {
+                        MenuPage.Slots -> PortalCard {
+                            Text("服务日期与时段", style = MaterialTheme.typography.titleMedium)
+                            RestaurantSlotChoice(slots, activeSlot, "要维护的时段", enabled) { slotId = it }
+                            if (activeSlot != null) OutlinedButton(onClick = {
+                                error = ""
+                                management = MenuManagementTarget(restId, "SLOT", activeSlot, restaurant.field("activeSlotLabel"))
+                            }, enabled = enabled) { Text("管理当前时段") }
+                            if (slots.none { it.optBoolean("open") }) Text("暂无开放时段。")
+                            RestaurantNewSlotForm(enabled) { fields, close ->
+                                save("供餐时段已保存。", { api.send("$menuPath/slots", "POST", fields) }) {
+                                    slotId = overview?.optJSONArray("restaurants")?.entries()
+                                        ?.firstOrNull { it.optLong("restaurantId") == restId }?.optLong("activeSlotId")?.takeIf { it > 0 }
+                                    close()
                                 }
                             }
                         }
-
-                        dishes.forEach { dish ->
-                            val dishId = dish.getLong("id")
-                            val dishEnabled = dish.optBoolean("enabled")
-                            val hasPhoto = dish.optBoolean("hasPhoto")
-                            val stockStopped = dish.optBoolean("stockStopped")
-                            val stockText = when {
-                                stockStopped -> "本时段已停供"
-                                !dish.isNull("stockRemaining") -> "余 ${dish.optLong("stockRemaining")} / 共 ${dish.optInt("stockTotal")} 份"
-                                else -> "未设库存"
-                            }
-                            var thumb by remember(restId, dishId, hasPhoto, photoEpoch) { mutableStateOf<Bitmap?>(null) }
-                            LaunchedEffect(restId, dishId, hasPhoto, photoEpoch) {
-                                if (hasPhoto) {
-                                    thumb = runCatching { api.staffDishPhoto(restId, dishId) }.getOrNull()
-                                }
-                            }
-                            PortalCard(onClick = { openManageDish(restId, dish) }) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    if (thumb != null) {
-                                        Image(
-                                            bitmap = thumb!!.asImageBitmap(),
-                                            contentDescription = dish.field("name"),
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.size(68.dp).clip(RoundedCornerShape(12.dp)),
-                                        )
-                                    } else {
-                                        Surface(
-                                            shape = RoundedCornerShape(12.dp),
-                                            color = MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier.size(68.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(if (hasPhoto) "加载中" else "无图", style = MaterialTheme.typography.labelSmall)
-                                            }
-                                        }
-                                    }
-                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(dish.field("name"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                            StatusPill(if (dishEnabled) "在售" else "已停售", if (dishEnabled) PortalTone.Success else PortalTone.Neutral)
-                                        }
-                                        Text("¥${dish.opt("price")} · $stockText", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                        Text("点击管理照片、编辑菜品、库存与规格 ›", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                is MenuPage.NewDish -> {
-                    PortalCard {
-                        Text("菜品照片（必填）", style = MaterialTheme.typography.titleMedium)
-                        if (pickedBitmap != null) {
-                            Image(
-                                bitmap = pickedBitmap!!.asImageBitmap(),
-                                contentDescription = "已选菜品图",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)),
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = { photoPicker.launch("image/*") },
-                            enabled = !saving,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (pickedPhotoUri == null) "从相册选择菜品照片" else "重新选择菜品照片") }
-                    }
-                    PortalCard {
-                        Text("菜品基本信息", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(dishName, { dishName = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("菜名 *") })
-                        OutlinedTextField(dishPrice, { dishPrice = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("价格（元）*") })
-                        OutlinedTextField(dishDesc, { dishDesc = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("菜品介绍") })
-                        OutlinedTextField(dishIngredients, { dishIngredients = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("主要食材 *") })
-                        OutlinedTextField(dishProof, { dishProof = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("食材证明说明 *") })
-                        OutlinedTextField(dishElder, { dishElder = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("老人适用说明 *") })
-                        OutlinedTextField(dishChild, { dishChild = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("儿童适用说明 *") })
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("长者推荐", style = MaterialTheme.typography.bodyMedium)
-                            Switch(checked = elderRec, onCheckedChange = { elderRec = it }, enabled = !saving)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("儿童推荐", style = MaterialTheme.typography.bodyMedium)
-                            Switch(checked = childRec, onCheckedChange = { childRec = it }, enabled = !saving)
-                        }
-                    }
-                    PortalCard {
-                        Text("初始供应与规格", style = MaterialTheme.typography.titleMedium)
-                        OutlinedTextField(initTotal, { initTotal = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("本时段总供应份数 *") })
-                        OutlinedTextField(initPortion, { initPortion = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("初始规格（如 标准份）*") })
-                        OutlinedTextField(initTexture, { initTexture = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("初始口感（如 软糯/适中）*") })
-                        Button(
-                            onClick = {
-                                if (pickedPhotoUri == null) {
-                                    error = "新增菜品必须选择一张菜品照片。"
-                                    return@Button
-                                }
-                                scope.launch {
-                                    saving = true
-                                    error = ""
-                                    notice = ""
-                                    try {
-                                        data = api.submitStaffDish(
-                                            "/staff/meals/menu/${cur.restaurantId}/dishes",
-                                            mapOf(
-                                                "name" to dishName.trim(),
-                                                "description" to dishDesc.trim(),
-                                                "price" to dishPrice.trim(),
-                                                "ingredients" to dishIngredients.trim(),
-                                                "proofNote" to dishProof.trim(),
-                                                "elderNote" to dishElder.trim(),
-                                                "childNote" to dishChild.trim(),
-                                                "elderRecommended" to elderRec.toString(),
-                                                "childRecommended" to childRec.toString(),
-                                                "slotId" to cur.activeSlotId.toString(),
-                                                "total" to initTotal.trim(),
-                                                "portion" to initPortion.trim(),
-                                                "texture" to initTexture.trim(),
-                                            ),
-                                            pickedPhotoUri,
-                                        )
-                                        photoEpoch++
-                                        notice = "新菜品已上架！"
-                                        page = MenuPage.Overview
-                                    } catch (failure: Exception) {
-                                        error = problem(failure, "上架失败，请检查必填项与图片。")
-                                    } finally {
-                                        saving = false
-                                    }
-                                }
-                            },
-                            enabled = !saving && dishName.isNotBlank() && dishPrice.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("确认上架新菜品") }
-                    }
-                }
-
-                is MenuPage.ManageDish -> {
-                    val rest = restaurants.firstOrNull { it.getLong("restaurantId") == cur.restaurantId }
-                    val activeSlotId = rest?.optLong("activeSlotId", 0L) ?: 0L
-                    val dish = rest?.optJSONArray("dishes")?.entries()?.firstOrNull { it.getLong("id") == cur.dishId }
-                    if (dish != null) {
-                        val dishEnabled = dish.optBoolean("enabled")
-                        val hasPhoto = dish.optBoolean("hasPhoto")
-                        val stockStopped = dish.optBoolean("stockStopped")
-                        val variants = dish.optJSONArray("variants")?.entries().orEmpty()
-                        var currentPhoto by remember(cur.restaurantId, cur.dishId, photoEpoch) { mutableStateOf<Bitmap?>(null) }
-                        LaunchedEffect(cur.restaurantId, cur.dishId, hasPhoto, photoEpoch) {
-                            if (hasPhoto) currentPhoto = runCatching { api.staffDishPhoto(cur.restaurantId, cur.dishId) }.getOrNull()
-                        }
-
-                        PortalCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("菜品照片与上下架", style = MaterialTheme.typography.titleMedium)
-                                OutlinedButton(
-                                    onClick = {
-                                        val q = if (activeSlotId > 0L) "?slotId=$activeSlotId" else ""
-                                        postJson(
-                                            "/staff/meals/menu/${cur.restaurantId}/dishes/${cur.dishId}/toggle$q",
-                                            JSONObject().put("enable", !dishEnabled),
-                                            if (dishEnabled) "菜品已停售。" else "菜品已恢复上架。",
-                                        )
-                                    },
-                                    enabled = !saving,
-                                ) { Text(if (dishEnabled) "停售菜品" else "恢复上架") }
-                            }
-                            val displayBmp = pickedBitmap ?: currentPhoto
-                            if (displayBmp != null) {
-                                Image(
-                                    bitmap = displayBmp.asImageBitmap(),
-                                    contentDescription = dish.field("name"),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(14.dp)),
-                                )
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(
-                                    onClick = { photoPicker.launch("image/*") },
-                                    enabled = !saving,
-                                    modifier = Modifier.weight(1f),
-                                ) { Text("选择新照片") }
-                                if (pickedPhotoUri != null) {
-                                    Button(
-                                        onClick = {
-                                            scope.launch {
-                                                saving = true
-                                                error = ""
-                                                notice = ""
-                                                try {
-                                                    val fields = if (activeSlotId > 0L) mapOf("slotId" to activeSlotId.toString()) else emptyMap()
-                                                    data = api.submitStaffDish("/staff/meals/menu/${cur.restaurantId}/dishes/${cur.dishId}/photo", fields, pickedPhotoUri)
-                                                    pickedPhotoUri = null
-                                                    pickedBitmap = null
-                                                    photoEpoch++
-                                                    notice = "菜品照片已更新。"
-                                                } catch (failure: Exception) {
-                                                    error = problem(failure, "照片上传失败。")
-                                                } finally {
-                                                    saving = false
-                                                }
-                                            }
-                                        },
-                                        enabled = !saving,
-                                        modifier = Modifier.weight(1f),
-                                    ) { Text("上传新照片") }
-                                }
-                            }
-                        }
-
-                        if (activeSlotId > 0L) {
+                        MenuPage.Dishes -> {
                             PortalCard {
-                                Text("当前时段库存管理", style = MaterialTheme.typography.titleMedium)
-                                PortalInfoRow(
-                                    "当前状态",
-                                    if (stockStopped) "已停供" else if (!dish.isNull("stockRemaining")) "余 ${dish.optLong("stockRemaining")} / 共 ${dish.optInt("stockTotal")} 份（已订 ${dish.optLong("stockBooked")}）" else "未设限量",
-                                )
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedTextField(
-                                        value = stockTotalInput,
-                                        onValueChange = { stockTotalInput = it },
-                                        label = { Text("总供应份数") },
-                                        singleLine = true,
-                                        modifier = Modifier.weight(1f),
-                                        enabled = !saving,
-                                    )
-                                    Button(
-                                        onClick = {
-                                            val total = stockTotalInput.trim().toIntOrNull()
-                                            if (total == null || total < 0) error = "请输入非负整数。"
-                                            else postJson(
-                                                "/staff/meals/menu/${cur.restaurantId}/dishes/${cur.dishId}/stock",
-                                                JSONObject().put("slotId", activeSlotId).put("total", total).put("stopped", false),
-                                                "总供应数量已保存。",
-                                            )
-                                        },
-                                        enabled = !saving && stockTotalInput.isNotBlank(),
-                                    ) { Text("保存库存") }
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        postJson(
-                                            "/staff/meals/menu/${cur.restaurantId}/dishes/${cur.dishId}/stock",
-                                            JSONObject().put("slotId", activeSlotId).put("total", JSONObject.NULL).put("stopped", !stockStopped),
-                                            if (stockStopped) "已恢复该时段供应。" else "已停止该时段供应。",
-                                        )
-                                    },
-                                    enabled = !saving,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text(if (stockStopped) "恢复本时段供应" else "停止本时段供应") }
+                                RestaurantSlotChoice(slots, activeSlot, "供餐范围", enabled) { slotId = it }
+                                Button(onClick = { page = MenuPage.New }, enabled = enabled && activeSlot != null) { Text("新增菜品") }
                             }
-                        }
-
-                        PortalCard {
-                            Text("规格与供应状态（${variants.size}）", style = MaterialTheme.typography.titleMedium)
-                            variants.forEach { v ->
-                                val vid = v.getLong("id")
-                                val avail = v.field("supply") == "AVAILABLE"
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${v.field("portion")} · ${v.field("texture")} · ¥${v.opt("price")}（${v.field("supplyLabel")}）", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
-                                    if (activeSlotId > 0L) {
-                                        TextButton(
-                                            onClick = {
-                                                postJson(
-                                                    "/staff/meals/menu/${cur.restaurantId}/supply",
-                                                    JSONObject()
-                                                        .put("slotId", activeSlotId)
-                                                        .put("variantId", vid)
-                                                        .put("supply", if (avail) "SOLD_OUT" else "AVAILABLE"),
-                                                    if (avail) "已标记售罄。" else "已恢复可订。",
-                                                )
-                                            },
-                                            enabled = !saving,
-                                        ) { Text(if (avail) "标为售罄" else "恢复可订") }
-                                    }
-                                }
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            Text("新增规格", style = MaterialTheme.typography.titleSmall)
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedTextField(newPortion, { newPortion = it }, Modifier.weight(1f), enabled = !saving, singleLine = true, label = { Text("份量") })
-                                OutlinedTextField(newTexture, { newTexture = it }, Modifier.weight(1f), enabled = !saving, singleLine = true, label = { Text("口感") })
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    val q = if (activeSlotId > 0L) "?slotId=$activeSlotId" else ""
-                                    postJson(
-                                        "/staff/meals/menu/${cur.restaurantId}/dishes/${cur.dishId}/variants$q",
-                                        JSONObject().put("portion", newPortion.trim()).put("texture", newTexture.trim()),
-                                        "新规格已添加。",
-                                    )
-                                    newPortion = ""
-                                    newTexture = ""
-                                },
-                                enabled = !saving && newPortion.isNotBlank() && newTexture.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("添加规格") }
-                        }
-
-                        PortalCard {
-                            Text("编辑菜品信息", style = MaterialTheme.typography.titleMedium)
-                            OutlinedTextField(dishName, { dishName = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("菜名") })
-                            OutlinedTextField(dishPrice, { dishPrice = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("价格（元）") })
-                            OutlinedTextField(dishDesc, { dishDesc = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("菜品介绍") })
-                            OutlinedTextField(dishIngredients, { dishIngredients = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("主要食材") })
-                            OutlinedTextField(dishProof, { dishProof = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("食材证明说明") })
-                            OutlinedTextField(dishElder, { dishElder = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("老人适用说明") })
-                            OutlinedTextField(dishChild, { dishChild = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("儿童适用说明") })
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("长者推荐", style = MaterialTheme.typography.bodyMedium)
-                                Switch(checked = elderRec, onCheckedChange = { elderRec = it }, enabled = !saving)
-                            }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("儿童推荐", style = MaterialTheme.typography.bodyMedium)
-                                Switch(checked = childRec, onCheckedChange = { childRec = it }, enabled = !saving)
-                            }
-                            Button(
-                                onClick = {
-                                    scope.launch {
-                                        saving = true
-                                        error = ""
-                                        notice = ""
-                                        try {
-                                            val fields = mutableMapOf(
-                                                "dishId" to cur.dishId.toString(),
-                                                "name" to dishName.trim(),
-                                                "description" to dishDesc.trim(),
-                                                "price" to dishPrice.trim(),
-                                                "ingredients" to dishIngredients.trim(),
-                                                "proofNote" to dishProof.trim(),
-                                                "elderNote" to dishElder.trim(),
-                                                "childNote" to dishChild.trim(),
-                                                "elderRecommended" to elderRec.toString(),
-                                                "childRecommended" to childRec.toString(),
-                                            )
-                                            if (activeSlotId > 0L) fields["slotId"] = activeSlotId.toString()
-                                            data = api.submitStaffDish("/staff/meals/menu/${cur.restaurantId}/dishes", fields, pickedPhotoUri)
-                                            pickedPhotoUri = null
-                                            pickedBitmap = null
-                                            photoEpoch++
-                                            notice = "菜品信息已保存。"
-                                        } catch (failure: Exception) {
-                                            error = problem(failure, "保存失败，请检查输入。")
-                                        } finally {
-                                            saving = false
+                            if (dishes.isEmpty()) PortalEmptyCard("这家餐厅还没有菜品。")
+                            dishes.forEach { item ->
+                                val id = item.getLong("id")
+                                key(id) {
+                                    PortalCard {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically) {
+                                            MenuThumbnail(api, restId, id, item, photoVersion)
+                                            Column(Modifier.weight(1f)) {
+                                                Text(item.field("name"), style = MaterialTheme.typography.titleMedium)
+                                                Text(dishStatus(item, slots, activeSlot), style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                        if (activeSlot != null) Text(stockSummary(item), style = MaterialTheme.typography.bodySmall)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(onClick = { dishId = id; page = MenuPage.Edit }, enabled = enabled) { Text("编辑菜品") }
+                                            TextButton(onClick = {
+                                                error = ""
+                                                management = MenuManagementTarget(restId, "DISH", id, item.field("name"))
+                                            }, enabled = enabled) { Text("删除菜品") }
                                         }
                                     }
-                                },
-                                enabled = !saving && dishName.isNotBlank() && dishPrice.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("保存菜品修改") }
+                                }
+                            }
+                        }
+                        MenuPage.New, MenuPage.Edit -> {
+                            if (page == MenuPage.New || dish != null) {
+                                key(page, dishId) {
+                                    RestaurantDishForm(api, restId, if (page == MenuPage.Edit) dish else null,
+                                        slots, activeSlot, enabled, photoVersion, { slotId = it }, { error = it }) {
+                                            fields, photo, snapshot, clear ->
+                                        save("菜品已保存。", { api.submitStaffDish("$menuPath/dishes", fields, photo, snapshot) }) {
+                                            photoVersion++
+                                            clear()
+                                            if (page == MenuPage.New) page = MenuPage.Dishes
+                                        }
+                                    }
+                                }
+                            } else if (enabled) PortalEmptyCard("此菜品已不存在。")
+                            if (page == MenuPage.Edit && dish != null) {
+                                OutlinedButton(onClick = {
+                                    error = ""
+                                    management = MenuManagementTarget(restId, "DISH", dishId, dish.field("name"))
+                                }, enabled = enabled) { Text("上架、下架或删除") }
+                                RestaurantDishSupply(api, menuPath, dishPath, dish, activeSlot, slots, enabled,
+                                    selectSlot = { slotId = it }, save = { path, fields, message ->
+                                        save(message, { api.send(path, "POST", fields) })
+                                    }, saveBatch = { path, fields, done ->
+                                        save("已保存所选时段的供应状态。", { api.send(path, "POST", fields) }, done)
+                                    }, manage = { id, label ->
+                                        error = ""
+                                        management = MenuManagementTarget(restId, "VARIANT", id, label)
+                                    }, problem = ::problem)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+    management?.let { target ->
+        MenuManagementDialog(api, target, enabled, error, ::problem, close = { management = null },
+            openOrder = { management = null; relatedOrderId = it }) { op ->
+            save("菜单设置已保存。", { api.send(target.path + activeSlot?.let { "?slotId=$it" }.orEmpty(),
+                "POST", JSONObject().put("operation", op)) }) {
+                if (op == "DELETE" && target.kind == "SLOT") slotId = null
+                if (op == "DELETE" && target.kind == "DISH" && page == MenuPage.Edit) page = MenuPage.Dishes
+                management = null
+            }
         }
     }
+}
+
+@Composable
+private fun RestaurantSlotChoice(slots: List<JSONObject>, selected: Long?, label: String, enabled: Boolean,
+    pick: (Long) -> Unit) {
+    if (slots.isNotEmpty()) ChoiceMenu(label, selected?.toString().orEmpty(), slots.map {
+        it.field("id") to slotLabel(it)
+    }, enabled) { value -> value.toLongOrNull()?.let(pick) }
+}
+
+private fun slotLabel(slot: JSONObject) =
+    slot.field("date") + " " + slot.field("window") + if (slot.optBoolean("open")) " · 已开放" else " · 已关闭"
+
+private fun stockSummary(dish: JSONObject) =
+    "总量 " + dish.field("stockTotal").ifBlank { "未设置" } + " · 已订 " + dish.optLong("stockBooked") +
+        " · 剩余 " + dish.field("stockRemaining").ifBlank { "未设置" }
+
+private fun dishStatus(dish: JSONObject, slots: List<JSONObject>, slot: Long?) = when {
+    !dish.optBoolean("enabled") -> "已下架"
+    dish.optBoolean("stockStopped") -> "停止供应"
+    dish.optBoolean("soldOut") -> "已售罄"
+    slot == null -> "未选时段"
+    slots.none { it.optLong("id") == slot && it.optBoolean("open") } -> "时段未开放"
+    dish.optJSONArray("variants")?.entries().orEmpty().any {
+        it.optBoolean("enabled") && it.field("supply") == "AVAILABLE"
+    } -> "当前可供"
+    else -> "当前不可供"
+}
+
+@Composable
+private fun RestaurantNewSlotForm(enabled: Boolean, submit: (JSONObject, () -> Unit) -> Unit) {
+    var show by remember { mutableStateOf(false) }
+    var date by remember { mutableStateOf("") }
+    var start by remember { mutableStateOf("11:00") }
+    var end by remember { mutableStateOf("13:00") }
+    var open by remember { mutableStateOf("true") }
+    TextButton(onClick = { show = !show }, enabled = enabled) { Text(if (show) "收起新增时段" else "新增时段") }
+    if (show) {
+        MenuField("服务日期 YYYY-MM-DD", date, { date = it }, enabled)
+        MenuField("开始时间 HH:mm", start, { start = it }, enabled)
+        MenuField("结束时间 HH:mm", end, { end = it }, enabled)
+        ChoiceMenu("时段状态", open, listOf("true" to "开放", "false" to "关闭"), enabled) { open = it }
+        Button(enabled = enabled && date.isNotBlank() && start.isNotBlank() && end.isNotBlank(), onClick = {
+            submit(JSONObject().put("serviceDate", date.trim()).put("startTime", start.trim())
+                .put("endTime", end.trim()).put("open", open == "true")) { show = false }
+        }) { Text("保存时段") }
+    }
+}
+
+@Composable
+private fun MenuField(label: String, value: String, change: (String) -> Unit, enabled: Boolean, multiline: Boolean = false) {
+    OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text(label) },
+        singleLine = !multiline, enabled = enabled)
+}
+
+@Composable
+private fun MenuThumbnail(api: AccountApi, restaurant: Long, id: Long, data: JSONObject, version: Int) {
+    var image by remember(id, version) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(id, version, data.optBoolean("hasPhoto")) {
+        if (data.optBoolean("hasPhoto")) image = menuImage { api.staffDishPhoto(restaurant, id) }
+    }
+    val loaded = image
+    if (loaded != null) Image(loaded.asImageBitmap(), data.field("name"),
+        Modifier.size(66.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
+    else Text("待补图", style = MaterialTheme.typography.labelSmall)
+}
+
+@Composable
+private fun RestaurantDishForm(api: AccountApi, restaurant: Long, dish: JSONObject?, slots: List<JSONObject>,
+    slot: Long?, enabled: Boolean, version: Int, pickSlot: (Long) -> Unit, onError: (String) -> Unit,
+    save: (Map<String, String>, Uri?, Uri?, () -> Unit) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val id = dish?.optLong("id")
+    val fieldLabels = remember { listOf("name" to "菜品名称", "price" to "基础价格（元／份）",
+        "description" to "菜品介绍", "ingredients" to "主要食材", "proofNote" to "食材说明",
+        "elderNote" to "老人适用说明", "childNote" to "儿童适用说明") }
+    val fields = remember(id) { mutableStateMapOf<String, String>().apply {
+        fieldLabels.forEach { (key, _) -> put(key, dish?.field(key).orEmpty()) }
+    } }
+    var elder by remember(id) { mutableStateOf(dish?.optBoolean("elderRecommended") ?: false) }
+    var child by remember(id) { mutableStateOf(dish?.optBoolean("childRecommended") ?: false) }
+    var total by remember { mutableStateOf("") }
+    var portion by remember { mutableStateOf("标准份") }
+    var texture by remember { mutableStateOf("适中") }
+    var photo by remember { mutableStateOf<Uri?>(null) }
+    var snapshot by remember { mutableStateOf<Uri?>(null) }
+    var photoPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var proofPreview by remember { mutableStateOf<Bitmap?>(null) }
+    var previewKind by remember { mutableStateOf<String?>(null) }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            try { photoPreview = loadPicture(context, uri).preview; photo = uri }
+            catch (failure: CancellationException) { throw failure }
+            catch (failure: Exception) { onError(failure.message.orEmpty().ifBlank { "无法打开菜品照片。" }) }
+        }
+    }
+    val proofPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) scope.launch {
+            try { proofPreview = loadPicture(context, uri).preview; snapshot = uri }
+            catch (failure: CancellationException) { throw failure }
+            catch (failure: Exception) { onError(failure.message.orEmpty().ifBlank { "无法打开食材快照。" }) }
+        }
+    }
+    PortalCard {
+        fieldLabels.forEach { (key, label) ->
+            MenuField(label, fields[key].orEmpty(), { fields[key] = it }, enabled,
+                multiline = key !in setOf("name", "price"))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = elder, onCheckedChange = { elder = it }, enabled = enabled)
+            Text("老人推荐")
+            Checkbox(checked = child, onCheckedChange = { child = it }, enabled = enabled)
+            Text("儿童推荐")
+        }
+    }
+    PortalCard {
+        Text("菜品图片与食材快照", style = MaterialTheme.typography.titleMedium)
+        OptionalMenuBitmap(photoPreview, "菜品图片预览")
+        OutlinedButton(onClick = { photoPicker.launch("image/*") }, enabled = enabled) {
+            Text(if (dish == null) "选择菜品图片（必填）" else "更换菜品图片")
+        }
+        if (photo != null) TextButton(onClick = { photo = null; photoPreview = null }, enabled = enabled) { Text("移除本次图片") }
+        if (dish?.optBoolean("hasPhoto") == true) TextButton(onClick = { previewKind = "PHOTO" }) { Text("查看原菜品图片") }
+        OptionalMenuBitmap(proofPreview, "食材快照预览")
+        OutlinedButton(onClick = { proofPicker.launch("image/*") }, enabled = enabled) { Text("选择食材快照（选填）") }
+        if (snapshot != null) TextButton(onClick = { snapshot = null; proofPreview = null }, enabled = enabled) { Text("移除本次快照") }
+        if (dish?.optBoolean("hasProof") == true) TextButton(onClick = { previewKind = "PROOF" }) { Text("查看原食材快照") }
+    }
+    if (dish == null) PortalCard {
+        Text("首次供餐", style = MaterialTheme.typography.titleMedium)
+        RestaurantSlotChoice(slots, slot, "服务日期与时段", enabled, pickSlot)
+        MenuField("总供应数量（份）", total, { total = it }, enabled)
+        MenuField("规格", portion, { portion = it }, enabled)
+        MenuField("口感", texture, { texture = it }, enabled)
+    }
+    Button(enabled = enabled && fields["name"].orEmpty().isNotBlank() && fields["price"].orEmpty().isNotBlank(),
+        modifier = Modifier.fillMaxWidth(), onClick = {
+            if (dish == null && (photo == null || slot == null || total.toIntOrNull() == null)) {
+                onError("请选择菜品图片、供餐时段，并填写有效的总供应数量。")
+            } else {
+                val values = fields.mapValues { it.value.trim() }.toMutableMap()
+                values["elderRecommended"] = elder.toString()
+                values["childRecommended"] = child.toString()
+                slot?.let { values["slotId"] = it.toString() }
+                if (id != null) values["dishId"] = id.toString()
+                else values.putAll(mapOf("total" to total.trim(), "portion" to portion.trim(), "texture" to texture.trim()))
+                save(values, photo, snapshot) { photo = null; snapshot = null; photoPreview = null; proofPreview = null }
+            }
+        }) { Text("保存菜品") }
+    val kind = previewKind
+    if (kind != null && id != null) key(version, kind) {
+        val isProof = kind == "PROOF"
+        MenuImageDialog(if (isProof) "食材快照" else "菜品图片", "", { previewKind = null }) {
+            if (isProof) api.staffDishProof(restaurant, id) else api.staffDishPhoto(restaurant, id)
+        }
+    }
+}
+
+@Composable
+internal fun MenuImageDialog(title: String, text: String, close: () -> Unit, load: (suspend () -> Bitmap?)? = null) {
+    var image by remember { mutableStateOf<Bitmap?>(null) }
+    var loading by remember { mutableStateOf(load != null) }
+    LaunchedEffect(Unit) {
+        if (load != null) image = menuImage(load)
+        loading = false
+    }
+    AlertDialog(onDismissRequest = close, title = { Text(title) }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (text.isNotBlank()) Text(text)
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            OptionalMenuBitmap(image, title)
+            if (!loading && load != null && image == null) Text("图片暂时无法读取。")
+        }
+    }, confirmButton = { TextButton(onClick = close) { Text("关闭") } })
+}
+
+@Composable
+private fun OptionalMenuBitmap(image: Bitmap?, title: String) {
+    if (image != null) Image(image.asImageBitmap(), title, Modifier.fillMaxWidth().heightIn(max = 220.dp),
+        contentScale = ContentScale.Fit)
+}
+
+private suspend fun menuImage(load: suspend () -> Bitmap?): Bitmap? = try { load() }
+catch (failure: CancellationException) { throw failure }
+catch (_: Exception) { null }
+
+@Composable
+private fun RestaurantDishSupply(api: AccountApi, menuPath: String, dishPath: String, dish: JSONObject,
+    slot: Long?, slots: List<JSONObject>, enabled: Boolean, selectSlot: (Long) -> Unit,
+    save: (String, JSONObject, String) -> Unit, saveBatch: (String, JSONObject, () -> Unit) -> Unit,
+    manage: (Long, String) -> Unit,
+    problem: (Exception) -> String) {
+    var total by remember(slot, dish.field("stockTotal")) { mutableStateOf(dish.field("stockTotal")) }
+    var newPortion by remember { mutableStateOf("") }
+    var newTexture by remember { mutableStateOf("") }
+    val variants = dish.optJSONArray("variants")?.entries().orEmpty()
+    val query = slot?.let { "?slotId=$it" }.orEmpty()
+    PortalCard {
+        Text("供餐与库存", style = MaterialTheme.typography.titleMedium)
+        RestaurantSlotChoice(slots, slot, "供餐日期与时段", enabled, selectSlot)
+        if (slot != null) {
+            Text(stockSummary(dish))
+            if (dish.optBoolean("stockStopped") || dish.optBoolean("soldOut")) {
+                StatusPill(if (dish.optBoolean("stockStopped")) "停止供应" else "已售罄", PortalTone.Warning)
+            }
+            MenuField("总供应数量（份）", total, { total = it }, enabled)
+            fun inventory(stopped: Boolean, quantity: Int?) =
+                JSONObject().put("slotId", slot).put("stopped", stopped).put("total", quantity ?: JSONObject.NULL)
+            val stopped = dish.optBoolean("stockStopped")
+            Button(enabled = enabled && (total.trim().toIntOrNull() ?: -1) >= 0, onClick = {
+                save("$dishPath/stock", inventory(stopped, total.trim().toInt()), "供应数量已保存。")
+            }) { Text("保存供应数量") }
+            OutlinedButton(enabled = enabled, onClick = {
+                save("$dishPath/stock", inventory(!stopped, null), if (stopped) "已恢复供应。" else "已停止供应。")
+            }) { Text(if (stopped) "恢复供应" else "停止供应") }
+        }
+    }
+    if (slot != null && variants.isNotEmpty()) PortalCard {
+        Text("规格供应状态", style = MaterialTheme.typography.titleMedium)
+        variants.forEach { variant ->
+            val vid = variant.getLong("id")
+            key(vid) {
+                var state by remember(slot, variant.field("supply")) { mutableStateOf(variant.field("supply")) }
+                ChoiceMenu(variantLabel(variant), state, supplyChoices, enabled) { state = it }
+                TextButton(enabled = enabled, onClick = {
+                    save("$menuPath/supply", JSONObject().put("slotId", slot).put("variantId", vid).put("supply", state),
+                        "供应状态已保存。")
+                }) { Text("保存供应状态") }
+            }
+        }
+        RestaurantBatchSupply(api, dishPath, query, variants, enabled, saveBatch, problem)
+    }
+    PortalCard {
+        Text("规格和口感", style = MaterialTheme.typography.titleMedium)
+        variants.forEach { variant ->
+            val vid = variant.getLong("id")
+            key(vid) {
+                var portion by remember(variant.field("portion")) { mutableStateOf(variant.field("portion")) }
+                var texture by remember(variant.field("texture")) { mutableStateOf(variant.field("texture")) }
+                var price by remember(variant.field("variantPrice")) { mutableStateOf(variant.field("variantPrice")) }
+                HorizontalDivider()
+                Text(variantLabel(variant) + " · ¥" + variant.field("price"))
+                MenuField("规格", portion, { portion = it }, enabled)
+                MenuField("口感", texture, { texture = it }, enabled)
+                MenuField("规格价格（留空沿用基础价格）", price, { price = it }, enabled)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(enabled = enabled && portion.isNotBlank() && texture.isNotBlank() &&
+                        (price.isBlank() || price.trim().toBigDecimalOrNull() != null), onClick = {
+                        save("$dishPath/variants/$vid$query", JSONObject().put("portion", portion.trim())
+                            .put("texture", texture.trim()).put("price", price.trim().toBigDecimalOrNull() ?: JSONObject.NULL),
+                            "规格已保存。")
+                    }) { Text("保存规格") }
+                    TextButton(onClick = { manage(vid, variantLabel(variant)) }, enabled = enabled) { Text("启停或删除") }
+                }
+            }
+        }
+        MenuField("新规格", newPortion, { newPortion = it }, enabled)
+        MenuField("新口感", newTexture, { newTexture = it }, enabled)
+        OutlinedButton(enabled = enabled && newPortion.isNotBlank() && newTexture.isNotBlank(), onClick = {
+            save("$dishPath/variants$query", JSONObject().put("portion", newPortion.trim())
+                .put("texture", newTexture.trim()), "规格已添加。")
+        }) { Text("添加规格") }
+    }
+}
+
+private fun variantLabel(variant: JSONObject) =
+    variant.field("portion") + " · " + variant.field("texture") + if (variant.optBoolean("enabled")) "" else " · 已停用"
+
+@Composable
+private fun RestaurantBatchSupply(api: AccountApi, dishPath: String, query: String, variants: List<JSONObject>,
+    enabled: Boolean, save: (String, JSONObject, () -> Unit) -> Unit, problem: (Exception) -> String) {
+    val scope = rememberCoroutineScope()
+    val today = remember { LocalDate.now(java.time.ZoneId.of("Asia/Singapore")) }
+    var expanded by remember { mutableStateOf(false) }
+    var variant by remember { mutableStateOf(variants.first().field("id")) }
+    var start by remember { mutableStateOf(today.toString()) }
+    var end by remember { mutableStateOf(today.plusDays(30).toString()) }
+    var supply by remember { mutableStateOf("AVAILABLE") }
+    var results by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var fetchedVariant by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val picked = remember { mutableStateListOf<Long>() }
+    TextButton(onClick = { expanded = !expanded }, enabled = enabled) {
+        Text(if (expanded) "收起批量设置" else "批量设置供应状态")
+    }
+    if (!expanded) return
+    var queryKey by remember { mutableIntStateOf(0) }
+    fun reset() { results = null; picked.clear(); fetchedVariant = null; error = ""; queryKey++ }
+    ChoiceMenu("菜品规格", variant, variants.map { it.field("id") to variantLabel(it) }, enabled && !loading) {
+        if (variant != it) { variant = it; reset() }
+    }
+    MenuField("起始日期 YYYY-MM-DD", start, { start = it; reset() }, enabled && !loading)
+    MenuField("截止日期 YYYY-MM-DD", end, { end = it; reset() }, enabled && !loading)
+    Button(enabled = enabled && !loading && variant.isNotBlank(), onClick = {
+        val from = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
+        val to = runCatching { LocalDate.parse(end.trim()) }.getOrNull()
+        if (from == null || to == null || to < from) {
+            error = "请输入有效的查询日期范围。"
+        } else {
+            reset()
+            val key = queryKey
+            val currentVariant = variant
+            loading = true
+            scope.launch {
+                try {
+                    val response = api.get("$dishPath/availability?variantId=$currentVariant&from=$from&to=$to")
+                    if (key == queryKey) {
+                        results = response.optJSONArray("slots")?.entries().orEmpty()
+                        fetchedVariant = currentVariant
+                    }
+                } catch (failure: Exception) {
+                    error = problem(failure)
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }) { Text("查看时段") }
+    if (error.isNotBlank()) PortalBanner(error, isError = true)
+    results?.let { data ->
+        if (data.isEmpty()) Text("所选日期内没有营业时段。")
+        else {
+            data.forEach { slot ->
+                val id = slot.getLong("id")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = id in picked, onCheckedChange = { if (it) picked.add(id) else picked.remove(id) },
+                        enabled = enabled && !loading)
+                    Text(slotLabel(slot) + " · 规格" + slot.field("supplyLabel"),
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                }
+            }
+            ChoiceMenu("应用供应状态", supply, supplyChoices, enabled && !loading) { supply = it }
+            Button(enabled = enabled && picked.isNotEmpty() && fetchedVariant == variant, onClick = {
+                val applied = picked.toSet()
+                val status = supplyChoices.first { it.first == supply }.second
+                save("$dishPath/availability$query", JSONObject().put("variantId", variant.toLong())
+                    .put("slots", JSONArray(picked.toList())).put("supply", supply)) {
+                    results = data.map { slot ->
+                        if (slot.getLong("id") in applied) JSONObject(slot.toString()).put("supplyLabel", status) else slot
+                    }
+                    picked.clear()
+                }
+            }) { Text("保存所选时段") }
+        }
+    }
+}
+
+@Composable
+private fun MenuManagementDialog(api: AccountApi, target: MenuManagementTarget, enabled: Boolean, saveError: String,
+    problem: (Exception) -> String, close: () -> Unit, openOrder: (Long) -> Unit, apply: (String) -> Unit) {
+    var data by remember(target) { mutableStateOf<JSONObject?>(null) }
+    var error by remember(target) { mutableStateOf("") }
+    var confirmingDelete by remember(target) { mutableStateOf(false) }
+    LaunchedEffect(target) {
+        try { data = api.get(target.path) }
+        catch (failure: Exception) { error = problem(failure) }
+    }
+    val impact = data
+    val entry = impact?.optJSONObject("entry")
+    val active = entry?.optBoolean("enabled") == true
+    val operationLabel = when (target.kind) {
+        "SLOT" -> if (active) "确认关闭" else "确认开放"
+        "VARIANT" -> if (active) "确认停用" else "确认启用"
+        else -> if (active) "确认下架" else "确认上架"
+    }
+    AlertDialog(onDismissRequest = { if (enabled) close() }, title = {
+        Text(if (confirmingDelete) "确认删除" else "管理 · " + target.title)
+    }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (saveError.isNotBlank()) Text(saveError, color = MaterialTheme.colorScheme.error)
+            if (error.isNotBlank()) Text(error)
+            else if (impact == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+            else {
+                Text("关联订单 " + impact.optInt("orders") + " 笔、周期计划 " + impact.optInt("plans") +
+                    " 个、替换提案 " + impact.optInt("proposals") + " 份。")
+                if (impact.optBoolean("referenced")) Text("已有业务引用，可以调整后续供应，原记录会保留。")
+                else if (confirmingDelete) Text("确认后，将删除管理项和专属供应设置。")
+                else Text("当前没有业务引用，可以删除。")
+                if (!confirmingDelete) {
+                    impact.optJSONArray("relatedOrders")?.entries().orEmpty().forEach { order ->
+                        TextButton(onClick = { openOrder(order.optLong("id")) }) {
+                            Text("订单 #" + order.optLong("id") + " · " + order.field("date") + " · " + order.field("status"))
+                        }
+                    }
+                    if (!impact.optBoolean("referenced")) OutlinedButton(onClick = { confirmingDelete = true },
+                        enabled = enabled) { Text("删除") }
+                }
+            }
+        }
+    }, confirmButton = {
+        if (entry != null) TextButton(enabled = enabled, onClick = {
+            apply(if (confirmingDelete) "DELETE" else if (active) "DISABLE" else "ENABLE")
+        }) { Text(if (confirmingDelete) "确认删除" else operationLabel) }
+    }, dismissButton = {
+        TextButton(enabled = enabled, onClick = { if (confirmingDelete) confirmingDelete = false else close() }) { Text("取消") }
+    })
 }

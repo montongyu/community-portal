@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -21,16 +22,19 @@ private enum class SquareTab(val label: String) { Posts("话题广场"), Events(
 private enum class SquareSubPage { Home, PostDetail, PostForm, WishDetail, WishForm }
 
 @Composable
-internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
+internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
+    homeHeader: @Composable (busy: Boolean, refresh: () -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
-    val scroll = rememberScrollState()
-    var tab by remember { mutableStateOf(SquareTab.Posts) }
+    val postScroll = rememberScrollState()
+    val eventScroll = rememberScrollState()
+    val wishScroll = rememberScrollState()
+    var tab by rememberSaveable { mutableStateOf(SquareTab.Posts) }
     var subPage by remember { mutableStateOf(SquareSubPage.Home) }
-    var sort by remember { mutableStateOf("latest") }
-    var minePosts by remember { mutableStateOf(false) }
-    var category by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var mineEvents by remember { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf("latest") }
+    var minePosts by rememberSaveable { mutableStateOf(false) }
+    var category by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var mineEvents by rememberSaveable { mutableStateOf(false) }
     var postsData by remember { mutableStateOf<JSONObject?>(null) }
     var eventsData by remember { mutableStateOf<List<JSONObject>?>(null) }
     var wishesData by remember { mutableStateOf<List<JSONObject>?>(null) }
@@ -67,19 +71,15 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
     }
 
     fun back() {
-        if (saving) return
-        if (subPage != SquareSubPage.Home) {
-            subPage = SquareSubPage.Home
-            showReport = false
-            error = ""
-            notice = ""
-            reload++
-        } else {
-            onBack()
-        }
+        if (saving || subPage == SquareSubPage.Home) return
+        subPage = SquareSubPage.Home
+        showReport = false
+        error = ""
+        notice = ""
+        reload++
     }
 
-    BackHandler { back() }
+    BackHandler(enabled = subPage != SquareSubPage.Home, onBack = ::back)
 
     LaunchedEffect(tab, subPage, sort, minePosts, category, mineEvents, selectedPostId, selectedWishId, reload) {
         if (subPage in listOf(SquareSubPage.PostForm, SquareSubPage.WishForm)) return@LaunchedEffect
@@ -269,16 +269,20 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
     }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
-            PortalTopBar(
-                title = topTitle,
-                backLabel = if (subPage == SquareSubPage.Home) "工作台" else "返回",
-                onBack = ::back,
-                busy = busy,
-                actionLabel = if (subPage !in listOf(SquareSubPage.PostForm, SquareSubPage.WishForm)) "刷新" else null,
-                onAction = if (subPage !in listOf(SquareSubPage.PostForm, SquareSubPage.WishForm)) {
-                    { error = ""; notice = ""; reload++ }
-                } else null,
-            )
+            val refresh = { error = ""; notice = ""; reload++; Unit }
+            if (subPage == SquareSubPage.Home) {
+                homeHeader(busy, refresh)
+            } else {
+                val showRefresh = subPage != SquareSubPage.PostForm && subPage != SquareSubPage.WishForm
+                PortalTopBar(
+                    title = topTitle,
+                    backLabel = "返回广场",
+                    onBack = ::back,
+                    busy = busy,
+                    actionLabel = if (showRefresh) "刷新" else null,
+                    onAction = if (showRefresh) refresh else null,
+                )
+            }
             if (subPage == SquareSubPage.Home) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -308,9 +312,12 @@ internal fun SquareScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> 
                     ) { activeTab ->
                         Column(
                             Modifier.fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
-                                .navigationBarsPadding(),
+                                .verticalScroll(when (activeTab) {
+                                    SquareTab.Posts -> postScroll
+                                    SquareTab.Events -> eventScroll
+                                    SquareTab.Wishes -> wishScroll
+                                })
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             if (error.isNotBlank()) PortalBanner(error, isError = true)

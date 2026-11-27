@@ -28,7 +28,7 @@ private data class InboxDestination(
 
 @Composable
 internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit,
-    onUnreadCount: (Long) -> Unit, onMessageRead: () -> Unit) {
+    onUnreadCount: (Long) -> Unit, onMessageRead: () -> Unit, rootBackLabel: String) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     var page by remember { mutableStateOf(InboxPage.List) }
@@ -184,7 +184,7 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
         Column(Modifier.fillMaxSize().imePadding()) {
             PortalTopBar(
                 title = if (page == InboxPage.List) "站内消息" else "消息详情",
-                backLabel = if (page == InboxPage.List) "工作台" else "消息列表",
+                backLabel = if (page == InboxPage.List) rootBackLabel else "消息列表",
                 onBack = ::back,
                 busy = busy,
                 actionLabel = "刷新",

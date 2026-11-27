@@ -18,7 +18,10 @@ import java.util.Locale
 
 internal data class WorkbenchLink(val title: String, val href: String, val queue: Boolean = false)
 
-internal enum class WorkbenchSection { Tasks, Upcoming, Operations }
+internal enum class WorkbenchSection { Tasks, Upcoming, Operations, RecentIncidents, RecentHistory }
+
+private const val recentIncidentsPath = "/app/workbench/recent-incidents"
+private const val recentHistoryPath = "/app/workbench/recent-history"
 
 @Composable
 internal fun LiveWorkbench(api: AccountApi, section: WorkbenchSection, resume: Int,
@@ -67,9 +70,20 @@ internal fun LiveWorkbench(api: AccountApi, section: WorkbenchSection, resume: I
             "近期预约与账单提醒", "未来两周暂无预约或到期账单。", data, "upcoming", openLink,
         )
         WorkbenchSection.Operations -> {
-            WorkbenchRows("近期异常", "暂无需要跟进的异常。", data, "incidents", openLink)
-            WorkbenchRows("最近办理记录", "暂无办理记录。", data, "history", openLink)
+            PortalCard {
+                WorkbenchRow("近期异常", count = data.optJSONArray("incidents")?.length()?.toString()) {
+                    openLink(WorkbenchLink("近期异常", recentIncidentsPath))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                WorkbenchRow("最近办理记录", count = data.optJSONArray("history")?.length()?.toString()) {
+                    openLink(WorkbenchLink("最近办理记录", recentHistoryPath))
+                }
+            }
         }
+        WorkbenchSection.RecentIncidents ->
+            WorkbenchRows("近期异常", "暂无需要跟进的异常。", data, "incidents", openLink)
+        WorkbenchSection.RecentHistory ->
+            WorkbenchRows("最近办理记录", "暂无办理记录。", data, "history", openLink)
     }
 }
 
@@ -96,7 +110,7 @@ private fun WorkbenchRows(title: String, empty: String, data: JSONObject, key: S
 }
 
 @Composable
-private fun WorkbenchRow(title: String, context: String, count: String? = null, risk: Boolean = false,
+private fun WorkbenchRow(title: String, context: String = "", count: String? = null, risk: Boolean = false,
     open: () -> Unit) {
     Surface(onClick = open, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -170,6 +184,10 @@ private fun WorkbenchDestination(api: AccountApi, href: String, onBack: () -> Un
     val path = uri?.path.orEmpty()
     val leaf = path.substringAfterLast('/').toLongOrNull()
     when {
+        path == recentIncidentsPath ->
+            WorkbenchRecords(api, "近期异常", WorkbenchSection.RecentIncidents, onBack, onExpired)
+        path == recentHistoryPath ->
+            WorkbenchRecords(api, "最近办理记录", WorkbenchSection.RecentHistory, onBack, onExpired)
         path.startsWith("/resident/repairs/") && leaf != null ->
             RepairScreen(api, false, onBack, onExpired, initialOrderId = leaf)
         path.startsWith("/resident/meals/orders/") -> {
@@ -220,6 +238,27 @@ private fun WorkbenchDestination(api: AccountApi, href: String, onBack: () -> Un
                 StaffWorkScreen(api, module, onBack, onExpired, initialId,
                     queueState = state, reviewId = if (initialId == null) leaf else null)
             }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchRecords(api: AccountApi, title: String, section: WorkbenchSection,
+    onBack: () -> Unit, onExpired: () -> Unit) {
+    var detail by remember(section) { mutableStateOf<WorkbenchLink?>(null) }
+    var reload by remember(section) { mutableIntStateOf(0) }
+    val scroll = rememberScrollState()
+    val target = detail
+    if (target != null) {
+        WorkbenchLinkScreen(api, target, { detail = null }, onExpired)
+        return
+    }
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize()) {
+        PortalTopBar(title, "运营", onBack, false, actionLabel = "刷新", onAction = { reload++ })
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(16.dp)
+            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LiveWorkbench(api, section, reload, { detail = it }, onExpired)
         }
     }
 }
