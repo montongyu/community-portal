@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -23,7 +24,8 @@ private data class InboxDestination(
 )
 
 @Composable
-internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
+internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit,
+    onUnreadCount: (Long) -> Unit, onMessageRead: () -> Unit) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     var page by remember { mutableStateOf(InboxPage.List) }
@@ -84,11 +86,17 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
         try {
             when (page) {
                 InboxPage.List -> {
-                    listData = api.get("/messages?filter=$filter&page=$listPage")
+                    val data = api.get("/messages?filter=$filter&page=$listPage")
+                    listData = data
+                    onUnreadCount(data.optLong("unreadCount"))
                 }
                 InboxPage.Detail -> if (selectedId > 0) {
                     val data = api.get("/messages/$selectedId")
                     detail = data
+                    if (data.optBoolean("unread") && !data.optBoolean("expired")) {
+                        detail = api.send("/messages/$selectedId/read", "POST")
+                        onMessageRead()
+                    }
                     val outcomes = data.optJSONArray("outcomes")?.entries().orEmpty()
                     if (outcome.isBlank() && outcomes.isNotEmpty()) {
                         outcome = outcomes.first().field("id")
@@ -109,7 +117,8 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
         notice = ""
         scope.launch {
             try {
-                api.send("/messages/read-all", "POST")
+                val updated = api.send("/messages/read-all", "POST")
+                onUnreadCount(updated.optLong("unreadCount"))
                 notice = "已将全部未读消息标为已读。"
                 reload++
             } catch (failure: Exception) {
@@ -128,6 +137,7 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
         scope.launch {
             try {
                 detail = api.send("/messages/$id/read", "POST")
+                onMessageRead()
                 notice = "已标为已读。"
             } catch (failure: Exception) {
                 error = problem(failure)
@@ -190,21 +200,10 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                         InboxPage.List -> {
                             val unreadCount = listData?.optLong("unreadCount", 0L) ?: 0L
                             PortalCard {
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 40.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text("消息筛选", style = MaterialTheme.typography.titleSmall)
-                                    if (unreadCount > 0) {
-                                        TextButton(onClick = ::markAllRead, enabled = !saving) {
-                                            Text("全部已读（$unreadCount）")
-                                        }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf("ALL" to "全部", "UNREAD" to "未读", "READ" to "已读").forEach { (key, label) ->
-                                        FilterChip(
+                                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                    val filters = listOf("ALL" to "全部", "UNREAD" to "未读", "READ" to "已读")
+                                    filters.forEachIndexed { index, (key, label) ->
+                                        SegmentedButton(
                                             selected = filter == key,
                                             enabled = !saving,
                                             onClick = {
@@ -213,57 +212,65 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                                                     listPage = 1
                                                 }
                                             },
-                                            label = { Text(label) },
-                                        )
+                                            shape = SegmentedButtonDefaults.itemShape(index, filters.size),
+                                            icon = {},
+                                        ) { Text(label, maxLines = 1) }
+                                    }
+                                }
+                                if (unreadCount > 0) {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(onClick = ::markAllRead, enabled = !saving) {
+                                            Text("全部标记已读")
+                                        }
                                     }
                                 }
                             }
                             val entries = listData?.optJSONArray("entries")?.entries().orEmpty()
                             PortalFadeContent(filter to listPage) { _ ->
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    if (listData != null && entries.isEmpty()) {
-                                        PortalEmptyCard("暂无符合条件的站内消息。")
-                                    }
-                                    entries.forEach { row ->
-                                        val id = row.optLong("id")
-                                        val unread = row.optBoolean("unread", false)
-                                        val expired = row.optBoolean("expired", false)
-                                        val statusText = when {
-                                            expired -> "已失效"
-                                            unread -> "未读"
-                                            else -> "已读"
-                                        }
-                                        PortalCard(onClick = {
-                                            if (!saving) {
-                                                selectedId = id
-                                                detail = null
-                                                outcome = ""
-                                                note = ""
-                                                page = InboxPage.Detail
+                                if (listData != null && entries.isEmpty()) {
+                                    PortalEmptyCard("暂无符合条件的站内消息。")
+                                } else if (entries.isNotEmpty()) {
+                                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surface,
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                                        Column(Modifier.fillMaxWidth()) {
+                                            entries.forEachIndexed { index, row ->
+                                                if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant,
+                                                    modifier = Modifier.padding(horizontal = 14.dp))
+                                                val unread = row.optBoolean("unread") && !row.optBoolean("expired")
+                                                Surface(
+                                                    onClick = {
+                                                        selectedId = row.optLong("id")
+                                                        detail = null
+                                                        outcome = ""
+                                                        note = ""
+                                                        page = InboxPage.Detail
+                                                    },
+                                                    enabled = !saving,
+                                                    color = if (unread) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                                        else MaterialTheme.colorScheme.surface,
+                                                ) {
+                                                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        Row(verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            if (unread) UnreadDot()
+                                                            Text(row.field("title"),
+                                                                color = if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                                fontWeight = if (unread) FontWeight.SemiBold else FontWeight.Normal,
+                                                                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                                            val status = if (row.optBoolean("expired")) "已失效" else if (unread) "未读" else "已读"
+                                                            Text(status, style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        }
+                                                        if (row.field("summary").isNotBlank()) {
+                                                            Text(row.field("summary"), style = MaterialTheme.typography.bodySmall)
+                                                        }
+                                                        Text("收到 " + row.field("deliveredAt"),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    }
+                                                }
                                             }
-                                        }) {
-                                            Row(
-                                                Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Text(
-                                                    row.field("title"),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                                StatusPill(statusText, statusTone(statusText))
-                                            }
-                                            Text(
-                                                row.field("summary"),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            Text(
-                                                row.field("deliveredAt"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
                                         }
                                     }
                                 }
@@ -296,6 +303,7 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(current.field("title"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                                        if (unread && !expired) UnreadDot(Modifier.padding(end = 6.dp))
                                         StatusPill(statusText, statusTone(statusText))
                                     }
                                     Text(current.field("summary"), style = MaterialTheme.typography.bodyMedium)

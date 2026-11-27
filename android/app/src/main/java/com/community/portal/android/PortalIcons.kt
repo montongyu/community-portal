@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class PortalIconKind {
-    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Default
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Default
 }
 
 @Composable
@@ -238,6 +238,58 @@ internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.d
                     size = Size(w * 0.36f, h * 0.30f),
                     style = stroke,
                 )
+            }
+
+            PortalIconKind.Envelope -> {
+                drawRoundRect(tint, topLeft = Offset(w * 0.11f, h * 0.22f), size = Size(w * 0.78f, h * 0.56f),
+                    cornerRadius = CornerRadius(w * 0.1f), style = stroke)
+                val flap = Path().apply {
+                    moveTo(w * 0.14f, h * 0.29f)
+                    lineTo(w * 0.5f, h * 0.56f)
+                    lineTo(w * 0.86f, h * 0.29f)
+                }
+                drawPath(flap, tint, style = stroke)
+            }
+            PortalIconKind.Sun -> {
+                drawCircle(tint, radius = w * 0.2f, style = stroke)
+                for (ray in 0..7) {
+                    val angle = ray * kotlin.math.PI / 4
+                    val direction = Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat())
+                    drawLine(tint, center + direction * (w * 0.32f), center + direction * (w * 0.43f),
+                        strokeWidth = stroke.width, cap = StrokeCap.Round)
+                }
+            }
+            PortalIconKind.Moon -> {
+                val crescent = Path().apply {
+                    moveTo(w * 0.51f, h * 0.13f)
+                    cubicTo(w * 0.34f, h * 0.55f, w * 0.55f, h * 0.73f, w * 0.86f, h * 0.66f)
+                    cubicTo(w * 0.68f, h * 1.0f, w * 0.23f, h * 0.91f, w * 0.17f, h * 0.57f)
+                    cubicTo(w * 0.13f, h * 0.35f, w * 0.29f, h * 0.17f, w * 0.51f, h * 0.13f)
+                    close()
+                }
+                drawPath(crescent, tint, style = stroke)
+            }
+            PortalIconKind.Monitor -> {
+                drawRoundRect(tint, topLeft = Offset(w * 0.10f, h * 0.15f), size = Size(w * 0.80f, h * 0.55f),
+                    cornerRadius = CornerRadius(w * 0.08f), style = stroke)
+                drawLine(tint, Offset(w * 0.50f, h * 0.70f), Offset(w * 0.50f, h * 0.86f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.32f, h * 0.86f), Offset(w * 0.68f, h * 0.86f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.Palette -> {
+                val palette = Path().apply {
+                    moveTo(w * 0.46f, h * 0.88f)
+                    cubicTo(w * 0.18f, h * 0.88f, w * 0.09f, h * 0.65f, w * 0.13f, h * 0.45f)
+                    cubicTo(w * 0.20f, h * 0.12f, w * 0.63f, h * 0.05f, w * 0.82f, h * 0.25f)
+                    cubicTo(w * 1.00f, h * 0.43f, w * 0.89f, h * 0.61f, w * 0.70f, h * 0.60f)
+                    cubicTo(w * 0.51f, h * 0.58f, w * 0.66f, h * 0.88f, w * 0.46f, h * 0.88f)
+                    close()
+                }
+                drawPath(palette, tint, style = stroke)
+                listOf(Offset(0.30f, 0.48f), Offset(0.42f, 0.29f), Offset(0.64f, 0.31f)).forEach {
+                    drawCircle(tint, radius = w * 0.045f, center = Offset(w * it.x, h * it.y))
+                }
             }
 
             PortalIconKind.Default -> {

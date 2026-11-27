@@ -10,7 +10,6 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -36,6 +35,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -44,9 +46,11 @@ import org.json.JSONObject
 private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans, Incidents, Square, Staff }
 
 @Composable
-internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () -> Unit) {
+internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppearance, onAppearanceChange: (PortalAppearance) -> Unit, connectionScreen: () -> Unit) {
     val scope = rememberCoroutineScope()
     var screen by remember { mutableStateOf(Screen.Loading) }
+    var workspacePage by remember { mutableStateOf(WorkspacePage.Home) }
+    var unreadCount by remember { mutableLongStateOf(0) }
     var staffModule by remember { mutableStateOf<StaffModule?>(null) }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var options by remember { mutableStateOf<JSONObject?>(null) }
@@ -63,6 +67,8 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
     fun unbind(reason: String) {
         api.clear()
         profile = null
+        workspacePage = WorkspacePage.Home
+        unreadCount = 0
         navigate(Screen.Login)
         message = reason
     }
@@ -112,7 +118,27 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
         })
     }
 
+    BackHandler(screen == Screen.Workspace && workspacePage != WorkspacePage.Home) {
+        workspacePage = WorkspacePage.Home
+    }
+
     val current = profile
+    val role = current?.field("role").orEmpty()
+    val workspacePages = workspacePages(role)
+    val showNavigation = workspacePages.size > 1 && screen in setOf(Screen.Workspace, Screen.Square, Screen.RepairMessages)
+    LaunchedEffect(role, current?.optLong("accountId"), screen, resume) {
+        if (role != "RESIDENT" || screen !in setOf(Screen.Workspace, Screen.Square)) return@LaunchedEffect
+        while (true) {
+            try {
+                unreadCount = api.get("/messages?page=1").optLong("unreadCount")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // Keep the last successful count during a connection interruption.
+            }
+            delay(20_000)
+        }
+    }
     val avatarId = current?.optString("avatarId").orEmpty()
     var bitmap by remember(avatarId, current?.optLong("accountId")) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(avatarId, current?.optLong("accountId")) {
@@ -137,10 +163,10 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
     }
 
     val activeStaff = staffModule
-    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         PortalPageTransition(
             targetState = screen,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.weight(1f).fillMaxWidth(),
             forward = screen != Screen.Workspace && screen != Screen.Login && screen != Screen.Profile,
         ) { activeScreen ->
             when (activeScreen) {
@@ -166,6 +192,8 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                     api,
                     onBack = { navigate(Screen.Workspace) },
                     onExpired = { unbind("会话已失效，请重新登录。") },
+                    onUnreadCount = { unreadCount = it },
+                    onMessageRead = { unreadCount = (unreadCount - 1).coerceAtLeast(0) },
                 )
                 Screen.Plans -> RecurringPlanScreen(
                     api,
@@ -206,6 +234,10 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                 else -> {
                     Column(Modifier.fillMaxSize().imePadding()) {
                         when (activeScreen) {
+                            Screen.Workspace -> if (current != null) WorkspaceHeading(
+                                workspacePage, current, bitmap, busy, appearance, onAppearanceChange,
+                                openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
+                            )
                             Screen.Profile -> PortalTopBar("个人信息", "工作台", { navigate(Screen.Workspace) }, busy)
                             Screen.Password -> PortalTopBar("修改密码", "返回", { navigate(Screen.Profile) }, busy)
                             Screen.Register -> PortalTopBar("注册社区账号", "登录", { navigate(Screen.Login) }, busy)
@@ -216,12 +248,16 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                                 }
                             }
                         }
+                        val bodyScroll = if (activeScreen == Screen.Workspace) key(workspacePage) {
+                            rememberScrollState()
+                        } else rememberScrollState()
                         Column(
                             Modifier.weight(1f)
                                 .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(bodyScroll)
                                 .padding(horizontal = 18.dp, vertical = 18.dp)
-                                .navigationBarsPadding(),
+                                .then(if (activeScreen == Screen.Workspace && showNavigation) Modifier
+                                    else Modifier.navigationBarsPadding()),
                             verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             if (message.isNotBlank()) PortalBanner(message, isError = error)
@@ -248,8 +284,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                                         navigate(Screen.Login)
                                         message = result.getString("message")
                                     } })
-                                Screen.Workspace -> if (current != null) Workspace(current, bitmap, busy,
-                                    openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
+                                Screen.Workspace -> if (current != null) Workspace(role, workspacePage, busy,
                                     openRepairs = { navigate(Screen.Repairs) },
                                     openMeals = { navigate(Screen.Meals) },
                                     openPets = { navigate(Screen.Pets) },
@@ -257,14 +292,8 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                                     openCalendar = { navigate(Screen.Calendar) },
                                     openPlans = { navigate(Screen.Plans) },
                                     openIncidents = { navigate(Screen.Incidents) },
-                                    openSquare = { navigate(Screen.Square) },
-                                    openMessages = { navigate(Screen.RepairMessages) },
-                                    openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
-                                    signOut = { call {
-                                        api.send("/logout", "POST")
-                                        unbind("已退出登录。")
-                                    } })
-                                Screen.Profile -> if (current != null) ProfileForm(current, bitmap, busy,
+                                    openStaff = { module -> staffModule = module; navigate(Screen.Staff) })
+                                Screen.Profile -> if (current != null) ProfileForm(current, busy,
                                     save = { fields -> call {
                                         profile = api.send("/profile", "PUT", fields)
                                         message = "个人资料已保存。"
@@ -276,6 +305,11 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                                     upload = { upload.launch("image/*") },
                                     password = { navigate(Screen.Password) },
                                     households = { navigate(Screen.Households) },
+                                    serverSettings = connectionScreen,
+                                    signOut = { call {
+                                        api.send("/logout", "POST")
+                                        unbind("已退出登录。")
+                                    } },
                                     back = { navigate(Screen.Workspace) })
                                 Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                                     call {
@@ -286,6 +320,23 @@ internal fun AccountScreen(api: AccountApi, resume: Int, connectionScreen: () ->
                                 else -> Unit
                             }
                         }
+                    }
+                }
+            }
+        }
+        if (showNavigation) {
+            val activePage = when (screen) {
+                Screen.Square -> WorkspacePage.Square
+                Screen.RepairMessages -> WorkspacePage.Inbox
+                else -> workspacePage
+            }
+            WorkspaceNavigation(workspacePages, activePage, unreadCount > 0, !busy) { page ->
+                when (page) {
+                    WorkspacePage.Square -> navigate(Screen.Square)
+                    WorkspacePage.Inbox -> navigate(Screen.RepairMessages)
+                    else -> {
+                        workspacePage = page
+                        navigate(Screen.Workspace)
                     }
                 }
             }
@@ -371,7 +422,7 @@ private fun LoginForm(busy: Boolean, onLogin: (String, String) -> Unit,
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = onRegister, enabled = !busy) { Text("注册社区账号") }
-        TextButton(onClick = onConnection, enabled = !busy) { Text("检测后端连接") }
+        TextButton(onClick = onConnection, enabled = !busy) { Text("设置后端地址") }
     }
 }
 
@@ -480,7 +531,7 @@ private fun Avatar(profile: JSONObject, bitmap: Bitmap?) {
         else -> null
     }
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer,
-        modifier = Modifier.size(56.dp)) {
+        modifier = Modifier.size(38.dp)) {
         when {
             bitmap != null -> Image(bitmap.asImageBitmap(), "当前头像", contentScale = ContentScale.Crop)
             preset != null -> Image(painterResource(preset), "当前头像", Modifier.clip(CircleShape))
@@ -489,22 +540,87 @@ private fun Avatar(profile: JSONObject, bitmap: Bitmap?) {
     }
 }
 
-private data class Group(val title: String, val stage: Int, val items: List<String>)
-private fun entries(role: String): List<Group> = when (role) {
-    "RESIDENT" -> listOf(
-        Group("报修与消息", 3, listOf("报修与便民", "站内消息")),
-        Group("助餐与照护", 4, listOf("社区助餐", "宠物照护")),
-        Group("社区服务", 4, listOf("水电账单", "家庭日历", "周期计划", "异常中心")),
-        Group("社区交流", 5, listOf("邻里广场")))
-    "ADMIN" -> listOf(
-        Group("社区业务", 6, listOf("水电管理", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")),
-        Group("社区运营", 6, listOf("社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对")),
-        Group("邻里广场", 6, listOf("帖子审核", "处理举报", "活动管理", "愿望清单")))
-    "PARTNER" -> listOf(Group("社区服务", 6, listOf("我的派单")))
-    "RESTAURANT" -> listOf(Group("助餐办理", 6, listOf("助餐订单", "周期订单变更", "菜单和供餐")))
-    "COURIER" -> listOf(Group("配送办理", 6, listOf("我的配送")))
-    "CARER" -> listOf(Group("照护办理", 6, listOf("照护需求与任务", "周期到访变更")))
+private enum class WorkspacePage(val label: String, val icon: PortalIconKind) {
+    Home("工作台", PortalIconKind.Community),
+    Services("服务", PortalIconKind.Repair),
+    Schedule("日程", PortalIconKind.Calendar),
+    Operations("运营", PortalIconKind.Recurring),
+    Community("广场", PortalIconKind.Square),
+    Square("广场", PortalIconKind.Square),
+    Inbox("消息", PortalIconKind.Envelope),
+}
+
+private fun workspacePages(role: String) = when (role) {
+    "RESIDENT" -> listOf(WorkspacePage.Home, WorkspacePage.Services, WorkspacePage.Schedule, WorkspacePage.Square, WorkspacePage.Inbox)
+    "ADMIN" -> listOf(WorkspacePage.Home, WorkspacePage.Services, WorkspacePage.Operations, WorkspacePage.Community)
+    else -> listOf(WorkspacePage.Home)
+}
+
+private fun workspaceItems(role: String, page: WorkspacePage): List<String> = when (role) {
+    "RESIDENT" -> when (page) {
+        WorkspacePage.Home -> listOf("报修与便民", "水电账单")
+        WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "水电账单", "异常中心")
+        WorkspacePage.Schedule -> listOf("家庭日历", "周期计划")
+        else -> emptyList()
+    }
+    "ADMIN" -> when (page) {
+        WorkspacePage.Home -> listOf("水电管理", "报修与便民")
+        WorkspacePage.Services -> listOf("水电管理", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")
+        WorkspacePage.Operations -> listOf("社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对")
+        WorkspacePage.Community -> listOf("帖子审核", "处理举报", "活动管理", "愿望清单")
+        else -> emptyList()
+    }
+    "PARTNER" -> listOf("我的派单")
+    "RESTAURANT" -> listOf("助餐订单", "周期订单变更", "菜单和供餐")
+    "COURIER" -> listOf("我的配送")
+    "CARER" -> listOf("照护需求与任务", "周期到访变更")
     else -> emptyList()
+}
+
+@Composable
+private fun WorkspaceHeading(page: WorkspacePage, profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
+    appearance: PortalAppearance, onAppearanceChange: (PortalAppearance) -> Unit, openProfile: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxWidth().statusBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(page.label, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                PortalAppearanceButtons(appearance, onAppearanceChange)
+                if (page == WorkspacePage.Home) {
+                    IconButton(onClick = openProfile, enabled = !busy,
+                        modifier = Modifier.semantics { contentDescription = "个人信息" }) {
+                        Avatar(profile, bitmap)
+                    }
+                }
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceNavigation(pages: List<WorkspacePage>, activePage: WorkspacePage, unread: Boolean,
+    enabled: Boolean, select: (WorkspacePage) -> Unit) {
+    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+        pages.forEach { page ->
+            val showDot = page == WorkspacePage.Inbox && unread
+            NavigationBarItem(
+                selected = activePage == page,
+                onClick = { if (page != activePage) select(page) },
+                enabled = enabled,
+                modifier = if (showDot) Modifier.semantics { contentDescription = "消息，有未读消息" } else Modifier,
+                icon = {
+                    Box {
+                        PortalVectorIcon(page.icon, if (activePage == page) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (showDot) UnreadDot(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp))
+                    }
+                },
+                label = { Text(page.label, maxLines = 1) },
+                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
+            )
+        }
+    }
 }
 
 private data class ServiceStyle(val icon: PortalIconKind, val subtitle: String, val bg: Color, val fg: Color)
@@ -541,207 +657,109 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
 }
 
 @Composable
-private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
-    openProfile: () -> Unit, openRepairs: () -> Unit, openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit, openPlans: () -> Unit, openIncidents: () -> Unit, openSquare: () -> Unit, openMessages: () -> Unit, openStaff: (StaffModule) -> Unit, signOut: () -> Unit) {
-    val role = profile.getString("role")
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        shadowElevation = 2.dp,
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(Color(0xFF1F546D), Color(0xFF2C6D88))))
-                .padding(18.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(Modifier.border(2.dp, Color.White.copy(alpha = 0.6f), CircleShape).padding(2.dp)) {
-                        Avatar(profile, bitmap)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            profile.getString("displayName"),
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Surface(shape = CircleShape, color = Color.White.copy(alpha = 0.18f)) {
-                                Text(
-                                    profile.getString("roleName"),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                )
-                            }
+private fun Workspace(role: String, page: WorkspacePage, busy: Boolean, openRepairs: () -> Unit,
+    openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit,
+    openPlans: () -> Unit, openIncidents: () -> Unit, openStaff: (StaffModule) -> Unit) {
+    val items = workspaceItems(role, page).mapNotNull { item ->
+        val target: (() -> Unit)? = when (role) {
+            "RESIDENT" -> when (item) {
+                "报修与便民" -> openRepairs
+                "社区助餐" -> openMeals
+                "宠物照护" -> openPets
+                "水电账单" -> openBills
+                "家庭日历" -> openCalendar
+                "周期计划" -> openPlans
+                "异常中心" -> openIncidents
+                else -> null
+            }
+            "PARTNER" -> when (item) {
+                "我的派单" -> { { openStaff(StaffModule.RepairDispatches) } }
+                else -> null
+            }
+            "RESTAURANT" -> when (item) {
+                "助餐订单" -> { { openStaff(StaffModule.MealOrders) } }
+                "周期订单变更" -> { { openStaff(StaffModule.PlanChanges) } }
+                "菜单和供餐" -> { { openStaff(StaffModule.RestaurantMenu) } }
+                else -> null
+            }
+            "COURIER" -> when (item) {
+                "我的配送" -> { { openStaff(StaffModule.CourierDeliveries) } }
+                else -> null
+            }
+            "CARER" -> when (item) {
+                "照护需求与任务" -> { { openStaff(StaffModule.CarerTasks) } }
+                "周期到访变更" -> { { openStaff(StaffModule.PlanChanges) } }
+                else -> null
+            }
+            "ADMIN" -> when (item) {
+                "水电管理" -> { { openStaff(StaffModule.AdminBills) } }
+                "报修与便民" -> { { openStaff(StaffModule.AdminRepairs) } }
+                "异常中心" -> { { openStaff(StaffModule.AdminIncidents) } }
+                "账号审核" -> { { openStaff(StaffModule.AdminRegistrations) } }
+                "宠物照护审核" -> { { openStaff(StaffModule.AdminPetQualifications) } }
+                "拒绝派单申请" -> { { openStaff(StaffModule.AdminPetRefusals) } }
+                "社区基础资料" -> { { openStaff(StaffModule.AdminCatalog) } }
+                "合作人员" -> { { openStaff(StaffModule.AdminPartners) } }
+                "家庭业务交接" -> { { openStaff(StaffModule.AdminHandoffs) } }
+                "家庭归属核对" -> { { openStaff(StaffModule.AdminHouseholdAudit) } }
+                "帖子审核" -> { { openStaff(StaffModule.AdminPostReviews) } }
+                "处理举报" -> { { openStaff(StaffModule.AdminReports) } }
+                "活动管理" -> { { openStaff(StaffModule.AdminEvents) } }
+                "愿望清单" -> { { openStaff(StaffModule.AdminWishes) } }
+                else -> null
+            }
+            else -> null
+        }
+        target?.let { item to it }
+    }
+    if (page == WorkspacePage.Home) {
+        Text("常用入口", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        items.chunked(2).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                rowItems.forEach { (item, action) ->
+                    val style = serviceStyle(item)
+                    val interaction = remember { MutableInteractionSource() }
+                    val pressed by interaction.collectIsPressedAsState()
+                    val scale by animateFloatAsState(
+                        targetValue = if (pressed) 0.96f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "tile-press",
+                    )
+                    Card(
+                        onClick = action,
+                        enabled = !busy,
+                        interactionSource = interaction,
+                        modifier = Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    ) {
+                        Column(
+                            Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 40)
                             Text(
-                                profile.getString("communityName"),
-                                color = Color.White.copy(alpha = 0.85f),
+                                item,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                style.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = openProfile,
-                        enabled = !busy,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color.White,
-                            contentColor = Color(0xFF1F546D),
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) { Text("个人信息", fontWeight = FontWeight.SemiBold) }
-                    OutlinedButton(
-                        onClick = signOut,
-                        enabled = !busy,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) { Text("退出登录") }
-                }
-            }
-        }
-    }
-
-    entries(role).forEach { group ->
-        val resolved = group.items.map { item ->
-            val target: (() -> Unit)? = when (role) {
-                "RESIDENT" -> when (item) {
-                    "报修与便民" -> openRepairs
-                    "站内消息" -> openMessages
-                    "社区助餐" -> openMeals
-                    "宠物照护" -> openPets
-                    "水电账单" -> openBills
-                    "家庭日历" -> openCalendar
-                    "周期计划" -> openPlans
-                    "异常中心" -> openIncidents
-                    "邻里广场" -> openSquare
-                    else -> null
-                }
-                "PARTNER" -> when (item) {
-                    "我的派单" -> { { openStaff(StaffModule.RepairDispatches) } }
-                    else -> null
-                }
-                "RESTAURANT" -> when (item) {
-                    "助餐订单" -> { { openStaff(StaffModule.MealOrders) } }
-                    "周期订单变更" -> { { openStaff(StaffModule.PlanChanges) } }
-                    "菜单和供餐" -> { { openStaff(StaffModule.RestaurantMenu) } }
-                    else -> null
-                }
-                "COURIER" -> when (item) {
-                    "我的配送" -> { { openStaff(StaffModule.CourierDeliveries) } }
-                    else -> null
-                }
-                "CARER" -> when (item) {
-                    "照护需求与任务" -> { { openStaff(StaffModule.CarerTasks) } }
-                    "周期到访变更" -> { { openStaff(StaffModule.PlanChanges) } }
-                    else -> null
-                }
-                "ADMIN" -> when (item) {
-                    "水电管理" -> { { openStaff(StaffModule.AdminBills) } }
-                    "报修与便民" -> { { openStaff(StaffModule.AdminRepairs) } }
-                    "异常中心" -> { { openStaff(StaffModule.AdminIncidents) } }
-                    "账号审核" -> { { openStaff(StaffModule.AdminRegistrations) } }
-                    "宠物照护审核" -> { { openStaff(StaffModule.AdminPetQualifications) } }
-                    "拒绝派单申请" -> { { openStaff(StaffModule.AdminPetRefusals) } }
-                    "社区基础资料" -> { { openStaff(StaffModule.AdminCatalog) } }
-                    "合作人员" -> { { openStaff(StaffModule.AdminPartners) } }
-                    "家庭业务交接" -> { { openStaff(StaffModule.AdminHandoffs) } }
-                    "家庭归属核对" -> { { openStaff(StaffModule.AdminHouseholdAudit) } }
-                    "帖子审核" -> { { openStaff(StaffModule.AdminPostReviews) } }
-                    "处理举报" -> { { openStaff(StaffModule.AdminReports) } }
-                    "活动管理" -> { { openStaff(StaffModule.AdminEvents) } }
-                    "愿望清单" -> { { openStaff(StaffModule.AdminWishes) } }
-                    else -> null
-                }
-                else -> null
-            }
-            item to target
-        }
-        val activeItems = resolved.filter { it.second != null }
-        val upcomingItems = resolved.filter { it.second == null }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                group.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(horizontal = 2.dp),
-            )
-            activeItems.chunked(2).forEach { rowItems ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rowItems.forEach { (item, action) ->
-                        val style = serviceStyle(item)
-                        val interaction = remember { MutableInteractionSource() }
-                        val pressed by interaction.collectIsPressedAsState()
-                        val scale by animateFloatAsState(
-                            targetValue = if (pressed) 0.96f else 1f,
-                            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                            label = "tile-press",
-                        )
-                        Card(
-                            onClick = { action?.invoke() },
-                            enabled = !busy,
-                            interactionSource = interaction,
-                            modifier = Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale },
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                        ) {
-                            Column(
-                                Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 40)
-                                Text(
-                                    item,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    style.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                    if (rowItems.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
-            if (upcomingItems.isNotEmpty()) {
-                PortalCard {
-                    upcomingItems.forEachIndexed { idx, (item, _) ->
-                        if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(item, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            StatusPill("第 ${group.stage} 步", PortalTone.Neutral)
-                        }
-                    }
-                }
+                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -750,21 +768,17 @@ private fun Workspace(profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
 internal fun JSONObject.field(name: String): String = if (isNull(name)) "" else optString(name)
 
 @Composable
-private fun ProfileForm(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, save: (JSONObject) -> Unit,
-    chooseAvatar: (String) -> Unit, upload: () -> Unit, password: () -> Unit, households: () -> Unit, back: () -> Unit) {
+private fun ProfileForm(profile: JSONObject, busy: Boolean, save: (JSONObject) -> Unit,
+    chooseAvatar: (String) -> Unit, upload: () -> Unit, password: () -> Unit, households: () -> Unit,
+    serverSettings: () -> Unit, signOut: () -> Unit, back: () -> Unit) {
     var name by remember(profile.field("displayName")) { mutableStateOf(profile.field("displayName")) }
     var phone by remember(profile.field("phone")) { mutableStateOf(profile.field("phone")) }
     var email by remember(profile.field("email")) { mutableStateOf(profile.field("email")) }
     val choices = profile.getJSONArray("avatars").entries().map { it.getString("id") to it.getString("label") }
     PortalCard {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Avatar(profile, bitmap)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(profile.getString("displayName"), style = MaterialTheme.typography.titleLarge)
-                Text(profile.getString("communityName") + " · " + profile.getString("roleName"),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        Text(profile.getString("displayName"), style = MaterialTheme.typography.titleLarge)
+        Text(profile.getString("communityName") + " · " + profile.getString("roleName"),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         PortalInfoRow("账号", profile.getString("username"))
         if (profile.field("role") == "RESIDENT") {
@@ -790,6 +804,8 @@ private fun ProfileForm(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, sav
             OutlinedButton(onClick = password, enabled = !busy, modifier = Modifier.weight(1f)) { Text("修改密码") }
         }
     }
+    TextButton(onClick = serverSettings, enabled = !busy) { Text("设置后端地址") }
+    OutlinedButton(onClick = signOut, enabled = !busy) { Text("退出登录") }
     TextButton(onClick = back, enabled = !busy) { Text("‹ 返回工作台") }
 }
 

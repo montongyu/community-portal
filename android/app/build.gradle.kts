@@ -11,7 +11,7 @@ val local = Properties().apply {
 }
 val debugUrl = providers.gradleProperty("portal.debugBaseUrl").orNull
     ?: local.getProperty("portal.debugBaseUrl")
-    ?: "http://10.0.2.2:18101"
+    ?: ""
 val releaseUrl = providers.gradleProperty("portal.releaseBaseUrl").orNull
     ?: local.getProperty("portal.releaseBaseUrl").orEmpty()
 require(releaseUrl.isEmpty() || URI(releaseUrl).let {
@@ -19,7 +19,7 @@ require(releaseUrl.isEmpty() || URI(releaseUrl).let {
         it.rawQuery == null && it.rawFragment == null && it.rawPath in listOf("", "/")
 }) { "portal.releaseBaseUrl must be an HTTPS origin" }
 val endpoint = URI(debugUrl)
-require(endpoint.scheme in listOf("http", "https") && endpoint.host != null &&
+require(debugUrl.isEmpty() || endpoint.scheme in listOf("http", "https") && endpoint.host != null &&
     endpoint.rawUserInfo == null && endpoint.rawQuery == null && endpoint.rawFragment == null &&
     endpoint.rawPath in listOf("", "/")) { "portal.debugBaseUrl must be an HTTP(S) origin" }
 

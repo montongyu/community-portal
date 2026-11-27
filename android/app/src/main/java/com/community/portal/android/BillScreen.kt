@@ -295,13 +295,12 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                     val bill = row.getJSONObject("bill")
                                     PortalCard(onClick = { id = bill.getLong("id"); detail = null; visit(BillPage.Detail) }) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"), style = MaterialTheme.typography.titleMedium)
+                                            Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"),
+                                                style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
                                             StatusPill(row.field("statusLabel"), statusTone(row.field("statusLabel")))
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("户号 " + bill.field("accountNumber"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text("¥" + bill.money("amountDue"), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-                                        }
+                                        PortalInfoRow("户号", bill.field("accountNumber"))
+                                        PortalInfoRow("应缴金额", "¥" + bill.money("amountDue"))
                                         Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         if (row.optBoolean("overdue")) StatusPill("已过截止日期 · 待确认", PortalTone.Danger)
                                     }

@@ -73,6 +73,17 @@ private val PortalColors = lightColorScheme(
     onErrorContainer = Color(0xFF7A1D1D),
 )
 
+private val PortalDarkColors = darkColorScheme(
+    primary = Color(0xFF9DD1E8), onPrimary = Color(0xFF103445),
+    primaryContainer = Color(0xFF214E64), onPrimaryContainer = Color(0xFFDAF1FF),
+    secondary = Color(0xFFAACDD8), secondaryContainer = Color(0xFF2F4852),
+    background = Color(0xFF141A20), onBackground = Color(0xFFE6EDF2),
+    surface = Color(0xFF1D252D), onSurface = Color(0xFFE6EDF2),
+    surfaceVariant = Color(0xFF2A3540), onSurfaceVariant = Color(0xFFBBCAD5),
+    outline = Color(0xFF718393), outlineVariant = Color(0xFF41515F),
+    error = Color(0xFFFFB4AE), errorContainer = Color(0xFF76241D),
+)
+
 private val PortalShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
@@ -94,13 +105,23 @@ private val PortalTypography = Typography(
 )
 
 @Composable
-internal fun PortalTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = PortalColors,
-        typography = PortalTypography,
-        shapes = PortalShapes,
-        content = content,
-    )
+internal fun PortalTheme(dark: Boolean, hue: Int?, content: @Composable () -> Unit) {
+    val base = if (dark) PortalDarkColors else PortalColors
+    val colors = if (hue == null) base else {
+        val angle = hue.toFloat()
+        base.copy(
+            primary = if (dark) Color.hsl(angle, 0.67f, 0.76f) else Color.hsl(angle, 0.53f, 0.28f),
+            onPrimary = if (dark) Color(0xFF14212B) else Color.White,
+            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.27f) else Color.hsl(angle, 0.51f, 0.92f),
+            onPrimaryContainer = if (dark) Color.hsl(angle, 0.57f, 0.94f) else Color.hsl(angle, 0.54f, 0.22f),
+        )
+    }
+    MaterialTheme(colorScheme = colors, typography = PortalTypography, shapes = PortalShapes, content = content)
+}
+
+@Composable
+internal fun UnreadDot(modifier: Modifier = Modifier) {
+    Box(modifier.size(7.dp).background(Color(0xFFED444C), CircleShape))
 }
 
 internal enum class PortalTone(val background: Color, val content: Color) {

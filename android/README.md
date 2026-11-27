@@ -1,5 +1,7 @@
 # 安卓第一步交付
 
+> 当前运行和手机地址见 [18090 统一运行与安卓后端设置](CAMPUS-18090.md)。本文其余实例、账号与记录编号属于历史验收。
+
 网页基线为 b09228cbed8f27c4507fd4611bee5113f61d9c49。本地 main、origin/main 与 GitHub 主线一致。页面以该提交的 Role.java、portal-nav.html、各角色工作台和业务 Controller 为准，参考根目录 README、验收记录和功能缺口清单。登录页提交账号与密码，身份由服务器判断，注册仍按网页流程选身份。18090 的 /health 返回 HTTP 200 和 ready，/login 返回 HTTP 200，Flyway V39。
 
 | 角色及网页入口 | 关键操作及数据来源 | 安卓阶段 |

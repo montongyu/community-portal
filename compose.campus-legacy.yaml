@@ -1,0 +1,7 @@
+services:
+  app:
+    image: community-portal-campus-unified-app
+    environment:
+      SPRING_FLYWAY_LOCATIONS: filesystem:/app/campus-migrations
+    volumes:
+      - ./.verify/campus-legacy-migrations:/app/campus-migrations:ro

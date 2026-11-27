@@ -13,6 +13,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AdminExtraWorkScreen(
     api: AccountApi,
@@ -22,6 +23,7 @@ internal fun AdminExtraWorkScreen(
 ) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
+    var billPage by remember { mutableIntStateOf(1) }
     var selectedId by remember { mutableLongStateOf(0L) }
     var listData by remember { mutableStateOf<JSONObject?>(null) }
     var detailData by remember { mutableStateOf<JSONObject?>(null) }
@@ -56,7 +58,9 @@ internal fun AdminExtraWorkScreen(
 
     BackHandler { back() }
 
-    LaunchedEffect(module, selectedId, reload) {
+    LaunchedEffect(billPage) { scroll.scrollTo(0) }
+
+    LaunchedEffect(module, selectedId, billPage, reload) {
         loading = true
         error = ""
         try {
@@ -70,7 +74,7 @@ internal fun AdminExtraWorkScreen(
             } else {
                 listData = when (module) {
                     StaffModule.RestaurantMenu -> api.get("/staff/meals/menu")
-                    StaffModule.AdminBills -> api.get("/admin/bills?page=1")
+                    StaffModule.AdminBills -> api.get("/admin/bills?page=$billPage")
                     StaffModule.AdminIncidents -> api.get("/admin/incidents")
                     StaffModule.AdminPetQualifications -> api.get("/admin/pets/qualifications")
                     StaffModule.AdminPetRefusals -> api.get("/admin/pets/refusals")
@@ -108,7 +112,7 @@ internal fun AdminExtraWorkScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         PortalTopBar(
             title = if (selectedId > 0L) "${module.title} #$selectedId" else module.title,
             backLabel = if (selectedId > 0L) "列表" else "工作台",
@@ -132,15 +136,15 @@ internal fun AdminExtraWorkScreen(
                     StaffModule.AdminBills -> {
                         val b = d.getJSONObject("bill")
                         PortalCard {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("${b.field("kindLabel")}账单 #${b.getLong("id")}", style = MaterialTheme.typography.titleMedium)
-                                StatusPill(b.field("statusLabel"), PortalTone.Primary)
-                            }
+                            AdminBillHeading(b)
                             PortalInfoRow("户号", b.field("accountNumber"))
-                            PortalInfoRow("地址", b.field("address"))
+                            if (b.field("address").isNotBlank()) {
+                                Text("地址", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(b.field("address"), style = MaterialTheme.typography.bodyMedium)
+                            }
                             PortalInfoRow("账期", b.field("period"))
                             PortalInfoRow("金额", "¥${b.opt("amount")}")
-                            PortalInfoRow("截止日期", b.field("dueDate"))
+                            PortalInfoRow("截止日期", b.field("dueDate").ifBlank { "未提供" })
                         }
                         val feedbacks = d.optJSONArray("feedbacks")?.entries().orEmpty()
                         PortalCard {
@@ -158,7 +162,8 @@ internal fun AdminExtraWorkScreen(
                                 feedbacks.forEach { f ->
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     val dec = f.field("decision")
-                                    PortalInfoRow("提交人", "${f.field("submitter")} · ${f.field("submittedAt")}")
+                                    PortalInfoRow("提交人", f.field("submitter"))
+                                    PortalInfoRow("提交时间", f.field("submittedAt"))
                                     PortalInfoRow("缴费金额", "¥${f.opt("amount")}")
                                     if (f.field("note").isNotBlank()) PortalInfoRow("备注", f.field("note"))
                                     if (dec.isNotBlank()) {
@@ -475,12 +480,20 @@ internal fun AdminExtraWorkScreen(
                         if (entries.isEmpty()) PortalCard { Text("暂无水电账单。", style = MaterialTheme.typography.bodyMedium) }
                         entries.forEach { b ->
                             PortalCard(onClick = { selectedId = b.getLong("id") }) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("#${b.getLong("id")} · ${b.field("kindLabel")} ${b.field("period")}", style = MaterialTheme.typography.titleMedium)
-                                    StatusPill(b.field("statusLabel"), PortalTone.Primary)
-                                }
+                                AdminBillHeading(b)
                                 PortalInfoRow("户号", b.field("accountNumber"))
-                                PortalInfoRow("金额 / 截止", "¥${b.opt("amount")} · ${b.field("dueDate")}")
+                                PortalInfoRow("账期", b.field("period"))
+                                PortalInfoRow("金额", "¥${b.opt("amount")}")
+                                PortalInfoRow("截止日期", b.field("dueDate").ifBlank { "未提供" })
+                            }
+                        }
+                        val lastPage = data.optInt("lastPage", 1)
+                        if (lastPage > 1) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { billPage-- }, enabled = !loading && billPage > 1) { Text("上一页") }
+                                Text("$billPage / $lastPage")
+                                TextButton(onClick = { billPage++ }, enabled = !loading && billPage < lastPage) { Text("下一页") }
                             }
                         }
                     }
@@ -922,5 +935,17 @@ internal fun AdminExtraWorkScreen(
             }
         }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AdminBillHeading(bill: JSONObject) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("${bill.field("kindLabel")}账单 #${bill.getLong("id")}", style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.align(Alignment.CenterVertically))
+        val status = bill.field("statusLabel")
+        StatusPill(status, statusTone(status), Modifier.align(Alignment.CenterVertically))
     }
 }
