@@ -1,7 +1,8 @@
 :root {
   color-scheme: light;
   scrollbar-gutter: stable;
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --portal-font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  font-family: var(--portal-font-family);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   line-height: 1.6;
   color: var(--ink);
@@ -1414,6 +1415,30 @@ details:not(.portal-menu):not(.header-account) > summary {
   border-top: 1px solid var(--border);
   display: grid;
   gap: 10px;
+}
+.appearance-font-section {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 8px;
+}
+.appearance-font-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.appearance-font-grid .font-choice {
+  width: 100%;
+  justify-self: stretch;
+  padding: 6px 8px;
+  font-size: 0.85rem;
+  text-align: center;
+}
+.appearance-font-grid .font-choice[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: var(--accent);
 }
 .appearance-bg-actions {
   display: flex;

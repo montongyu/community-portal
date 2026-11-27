@@ -21,6 +21,33 @@
   const accountKey = root.dataset.appearanceAccount || "guest";
   const BG_IMG_KEY = `portal-bg-image-${accountKey}`;
   const BG_OPACITY_KEY = `portal-bg-opacity-${accountKey}`;
+  const FONT_KEY = `portal-font-style-${accountKey}`;
+  const FONT_PRESETS = {
+    sans: {
+      label: "默认无衬线",
+      family: '"Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif',
+    },
+    mono: {
+      label: "代码等宽",
+      family: "'Cascadia Code', Consolas, 'Courier New', \"Microsoft YaHei\", monospace",
+    },
+    tech: {
+      label: "极客等宽",
+      family: "'JetBrains Mono', 'Fira Code', 'Cascadia Mono', 'SFMono-Regular', Consolas, \"PingFang SC\", monospace",
+    },
+    serif: {
+      label: "优雅衬线",
+      family: 'Georgia, "Times New Roman", "Songti SC", "SimSun", "Noto Serif CJK SC", serif',
+    },
+    kai: {
+      label: "书卷楷体",
+      family: '"Kaiti SC", "STKaiti", "KaiTi", Georgia, serif',
+    },
+    round: {
+      label: "柔和圆体",
+      family: '"PingFang SC", "Hiragino Maru Gothic ProN", "YouYuan", "Microsoft YaHei UI", ui-rounded, sans-serif',
+    },
+  };
 
   function readLocal(key) {
     try { return localStorage.getItem(key); } catch { return null; }
@@ -32,6 +59,13 @@
       return true;
     } catch { return false; }
   }
+  function applyFont(key) {
+    const preset = FONT_PRESETS[key] || FONT_PRESETS.sans;
+    const activeKey = FONT_PRESETS[key] ? key : "sans";
+    root.dataset.fontStyle = activeKey;
+    root.style.setProperty("--portal-font-family", preset.family);
+    return { key: activeKey, label: preset.label };
+  }
   function applyBackground(dataUrl, opacityPct) {
     const pct = Math.min(100, Math.max(5, Number(opacityPct) || 60));
     root.toggleAttribute("data-custom-bg", Boolean(dataUrl));
@@ -40,6 +74,7 @@
   }
 
   apply(serverTheme);
+  applyFont(readLocal(FONT_KEY) || "sans");
   applyBackground(readLocal(BG_IMG_KEY), readLocal(BG_OPACITY_KEY) ?? 60);
   systemDark.addEventListener("change", () => apply(preview));
 
@@ -145,6 +180,29 @@
       syncControls();
       void save(preview);
     });
+
+    // Font style selector controls
+    const fontButtons = [...document.querySelectorAll("[data-font-choice]")];
+    const fontOutput = document.querySelector("#font-style-value");
+    function syncFontControls(activeKey) {
+      const info = applyFont(activeKey);
+      if (fontOutput) fontOutput.textContent = info.label;
+      fontButtons.forEach(btn => {
+        const key = btn.dataset.fontChoice;
+        btn.setAttribute("aria-pressed", String(key === info.key));
+        if (FONT_PRESETS[key]) btn.style.fontFamily = FONT_PRESETS[key].family;
+      });
+    }
+    if (fontButtons.length) {
+      syncFontControls(readLocal(FONT_KEY) || "sans");
+      fontButtons.forEach(btn => {
+        btn.addEventListener("click", () => {
+          const key = btn.dataset.fontChoice;
+          writeLocal(FONT_KEY, key);
+          syncFontControls(key);
+        });
+      });
+    }
 
     // Custom background image & opacity controls
     const bgInput = document.querySelector("#bg-image-input");
