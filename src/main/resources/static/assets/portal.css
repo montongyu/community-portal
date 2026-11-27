@@ -274,8 +274,23 @@ details[open] summary { margin-bottom: 12px; }
 .auth-main .primary-action { width: 100%; justify-self: stretch; }
 .auth-link { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
 .form-help { margin: 0; color: var(--muted); font-size: .92rem; }
-.password-row { display: grid; grid-template-columns: minmax(0, 1fr) 108px; align-items: end; gap: 8px; }
-.password-toggle { padding-inline: 6px; font-size: .9rem; }
+.password-row { position: relative; display: block; }
+.password-row input { padding-inline-end: 44px; }
+.password-toggle {
+  position: absolute;
+  inset: auto 2px 2px auto;
+  width: 40px;
+  height: 40px;
+  min-height: 0 !important;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+.password-toggle:hover { color: var(--ink); background: var(--surface-soft); }
 @media (max-width: 820px) {
   .auth-shell { grid-template-columns: 1fr; max-width: 620px; }
   .auth-hero {
