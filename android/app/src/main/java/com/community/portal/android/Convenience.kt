@@ -88,14 +88,20 @@ internal fun ConvenienceBooking(api: AccountApi, type: ConvenienceType, draft: C
         if (working || fetching || !water && !draft.reviewed) return
         val form = try {
             val day = LocalDate.parse(draft.day.trim())
+            val start = day.atTime(LocalTime.parse(draft.start.trim()))
+            val end = day.atTime(LocalTime.parse(draft.end.trim()))
+            if (!end.isAfter(start)) {
+                message = "预约结束时间须晚于开始时间。"
+                return
+            }
             JSONObject().put("itemId", draft.subject.toLongOrNull()).put("address", draft.address)
-                .put("startsAt", day.atTime(LocalTime.parse(draft.start.trim())).toString())
-                .put("endsAt", day.atTime(LocalTime.parse(draft.end.trim())).toString())
+                .put("startsAt", start.toString())
+                .put("endsAt", end.toString())
                 .put("spec", draft.spec).put("quantity", draft.quantity.toIntOrNull())
                 .put("exchangeBucket", draft.exchange).put("obstruction", draft.obstruction)
                 .put("symptoms", draft.symptoms)
         } catch (_: java.time.DateTimeException) {
-            message = "日期请使用 YYYY-MM-DD，时间请使用 HH:mm。"
+            message = "请选择预约日期和开始、结束时间。"
             return
         }
         val token = draft.token ?: UUID.randomUUID().toString()
@@ -152,9 +158,9 @@ internal fun ConvenienceBooking(api: AccountApi, type: ConvenienceType, draft: C
     }
     ChoiceMenu("服务对象", draft.subject, subjects, enabled) { draft.subject = it }
     ConvenienceField("服务地址", draft.address, { draft.address = it }, enabled, 250)
-    ConvenienceField("预约日期 YYYY-MM-DD", draft.day, { draft.day = it }, enabled, 10)
-    ConvenienceField("预约开始 HH:mm", draft.start, { draft.start = it }, enabled, 5)
-    ConvenienceField("预约结束 HH:mm", draft.end, { draft.end = it }, enabled, 5)
+    PortalDateChoice("预约日期", draft.day, enabled, earliest = LocalDate.parse(data.field("today"))) { draft.day = it }
+    PortalTimeChoice("预约开始", draft.start, enabled) { draft.start = it }
+    PortalTimeChoice("预约结束", draft.end, enabled) { draft.end = it }
     if (water) {
         ConvenienceField("品牌和规格", draft.spec, { draft.spec = it }, enabled, 120)
         ConvenienceField("数量（桶）", draft.quantity, { draft.quantity = it }, enabled, 2, KeyboardType.Number)

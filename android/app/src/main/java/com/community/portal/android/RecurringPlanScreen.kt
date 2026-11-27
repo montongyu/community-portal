@@ -250,7 +250,7 @@ internal fun RecurringPlanScreen(
         val parsedStart = runCatching { LocalTime.parse(moveStart.trim()) }.getOrNull()
         val parsedEnd = runCatching { LocalTime.parse(moveEnd.trim()) }.getOrNull()
         if (parsedDate == null || parsedStart == null || parsedEnd == null || !parsedEnd.isAfter(parsedStart)) {
-            error = "请填写有效的日期（YYYY-MM-DD）及开始、结束时间（HH:mm）。"
+            error = "请选择新的服务日期和开始、结束时间。"
             return
         }
         if (moveReason.trim().isEmpty()) {
@@ -684,35 +684,9 @@ internal fun RecurringPlanScreen(
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
-                                                    OutlinedTextField(
-                                                        value = moveDate,
-                                                        onValueChange = { moveDate = it },
-                                                        label = { Text("新服务日期 YYYY-MM-DD") },
-                                                        singleLine = true,
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        enabled = !busy,
-                                                    )
-                                                    Row(
-                                                        Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    ) {
-                                                        OutlinedTextField(
-                                                            value = moveStart,
-                                                            onValueChange = { moveStart = it },
-                                                            label = { Text("新开始 HH:mm") },
-                                                            singleLine = true,
-                                                            modifier = Modifier.weight(1f),
-                                                            enabled = !busy,
-                                                        )
-                                                        OutlinedTextField(
-                                                            value = moveEnd,
-                                                            onValueChange = { moveEnd = it },
-                                                            label = { Text("新结束 HH:mm") },
-                                                            singleLine = true,
-                                                            modifier = Modifier.weight(1f),
-                                                            enabled = !busy,
-                                                        )
-                                                    }
+                                                    PortalDateChoice("新服务日期", moveDate, !busy) { moveDate = it }
+                                                    PortalTimeChoice("新开始", moveStart, !busy) { moveStart = it }
+                                                    PortalTimeChoice("新结束", moveEnd, !busy) { moveEnd = it }
                                                     OutlinedTextField(
                                                         value = moveReason,
                                                         onValueChange = { if (it.length <= 250) moveReason = it },

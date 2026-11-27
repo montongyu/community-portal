@@ -95,6 +95,10 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }
 
+    suspend fun squareAvatar(accountId: Long, key: UUID): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/square/avatars/$accountId/$key"), maxEdge = 160)
+    }
+
     suspend fun upload(uri: Uri): JSONObject = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
             val result = java.io.ByteArrayOutputStream()
@@ -223,7 +227,9 @@ internal class AccountApi(private val context: Context, private val endpoint: St
             connection.readTimeout = 7000
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
-            connection.setRequestProperty("Accept", if (method == "GET" && (path.endsWith("/photo") || path.endsWith("/proof") || path == "/profile/avatar" || "/photos/" in path)) "image/*, application/json" else "application/json")
+            val image = method == "GET" && (path.endsWith("/photo") || path.endsWith("/proof") ||
+                path == "/profile/avatar" || path.startsWith("/square/avatars/") || "/photos/" in path)
+            connection.setRequestProperty("Accept", if (image) "image/*, application/json" else "application/json")
             cookie?.let { connection.setRequestProperty("Cookie", "JSESSIONID=$it") }
             csrf?.let { connection.setRequestProperty(it.getString("header"), it.getString("token")) }
             if (body != null) {

@@ -440,16 +440,22 @@ internal fun StaffWorkScreen(
                                 var evName by remember { mutableStateOf("") }
                                 var evLoc by remember { mutableStateOf("") }
                                 var evDesc by remember { mutableStateOf("") }
-                                var evStart by remember { mutableStateOf("") }
-                                var evEnd by remember { mutableStateOf("") }
+                                var evStart by remember { mutableStateOf(PortalDateTimeInput()) }
+                                var evEnd by remember { mutableStateOf(PortalDateTimeInput()) }
+                                val startsAt = evStart.timestamp()
+                                val endsAt = evEnd.timestamp()
+                                val validInterval = startsAt != null && endsAt != null && endsAt.isAfter(startsAt)
                                 var evCap by remember { mutableStateOf("") }
                                 PortalCard {
                                     Text("发布新社区活动", style = MaterialTheme.typography.titleMedium)
                                     OutlinedTextField(evName, { evName = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("活动名称") })
                                     OutlinedTextField(evLoc, { evLoc = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("活动地点") })
                                     OutlinedTextField(evDesc, { evDesc = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("活动简介") })
-                                    OutlinedTextField(evStart, { evStart = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("开始时间（如 2026-12-08 09:30）") })
-                                    OutlinedTextField(evEnd, { evEnd = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("结束时间（如 2026-12-08 11:30）") })
+                                    PortalDateTimeChoice("活动开始", evStart, !busy) { evStart = it }
+                                    PortalDateTimeChoice("活动结束", evEnd, !busy) { evEnd = it }
+                                    if (startsAt != null && endsAt != null && !validInterval) {
+                                        Text("结束时间须晚于开始时间。", color = MaterialTheme.colorScheme.error)
+                                    }
                                     OutlinedTextField(evCap, { evCap = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("人数上限（留空不限）") })
                                     Button(
                                         onClick = {
@@ -459,8 +465,8 @@ internal fun StaffWorkScreen(
                                                     .put("name", evName)
                                                     .put("location", evLoc)
                                                     .put("description", evDesc)
-                                                    .put("startsAt", evStart)
-                                                    .put("endsAt", evEnd)
+                                                    .put("startsAt", startsAt.toString())
+                                                    .put("endsAt", endsAt.toString())
                                                     .put("capacity", evCap.trim().toIntOrNull() ?: JSONObject.NULL),
                                                 "新社区活动已发布。",
                                             )
@@ -468,7 +474,7 @@ internal fun StaffWorkScreen(
                                             evLoc = ""
                                             evDesc = ""
                                         },
-                                        enabled = !busy && evName.isNotBlank() && evStart.isNotBlank() && evEnd.isNotBlank(),
+                                        enabled = !busy && evName.isNotBlank() && validInterval,
                                         modifier = Modifier.fillMaxWidth(),
                                     ) { Text("发布活动") }
                                 }
@@ -740,7 +746,7 @@ internal fun StaffWorkScreen(
                                         var applyNote by remember { mutableStateOf("") }
                                         PortalCard {
                                             Text("申请接单", style = MaterialTheme.typography.titleMedium)
-                                            OutlinedTextField(applyStart, { applyStart = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("可上门时间（如 09:30）") })
+                                            PortalTimeChoice("可上门时间", applyStart, !busy) { applyStart = it }
                                             OutlinedTextField(applyNote, { applyNote = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("接单说明") })
                                             Button(
                                                 onClick = {

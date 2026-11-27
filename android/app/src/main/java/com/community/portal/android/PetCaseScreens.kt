@@ -95,7 +95,7 @@ internal fun PetExtraSection(
                 Text("照护换人办理", style = MaterialTheme.typography.titleMedium)
                 if (rb.optBoolean("canPropose") && candidates.isNotEmpty()) {
                     ChoiceMenu("候选照护者", selectedCandidate, candidates, !saving) { selectedCandidate = it }
-                    OutlinedTextField(repStart, { repStart = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("新照护开始时间（如 09:30）") })
+                    PortalTimeChoice("新照护开始时间", repStart, !saving) { repStart = it }
                     OutlinedTextField(repReason, { repReason = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("换人原因 *") })
                     OutlinedTextField(repHandover, { repHandover = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("交接安排说明") })
                     Button(

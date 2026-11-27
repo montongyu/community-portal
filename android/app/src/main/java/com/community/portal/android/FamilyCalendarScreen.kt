@@ -154,7 +154,7 @@ internal fun FamilyCalendarScreen(api: AccountApi, onBack: () -> Unit, onExpired
         if (saving || createUncertain) return
         val deleting = draft.mode == MemoMode.Delete
         if (!deleting && runCatching { LocalDate.parse(draft.date.trim()).year in 1..9999 }.getOrDefault(false).not()) {
-            memoError = "请选择有效的备忘录日期，格式为 YYYY-MM-DD。"
+            memoError = "请选择有效的备忘录日期。"
             return
         }
         saving = true
@@ -315,8 +315,7 @@ internal fun FamilyCalendarScreen(api: AccountApi, onBack: () -> Unit, onExpired
                     PortalExpandable(showFilters) {
                         PortalCard {
                             Text("年月与筛选", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            OutlinedTextField(monthDraft, { monthDraft = it }, Modifier.fillMaxWidth(), enabled = !busy,
-                                label = { Text("年月 YYYY-MM") }, singleLine = true)
+                            PortalMonthChoice("年月", monthDraft, !busy) { monthDraft = it }
                             ChoiceMenu("类别", filterDraft.category, listOf("" to "全部类别") + categoryOptions, !busy) {
                                 filterDraft = filterDraft.copy(category = it)
                             }
@@ -329,7 +328,7 @@ internal fun FamilyCalendarScreen(api: AccountApi, onBack: () -> Unit, onExpired
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(enabled = !busy, shape = RoundedCornerShape(10.dp), onClick = {
                                     val yearMonth = runCatching { YearMonth.parse(monthDraft.trim()) }.getOrNull()
-                                    if (yearMonth == null || yearMonth.year !in 1..9999) error = "请输入有效年月，格式为 YYYY-MM。"
+                                    if (yearMonth == null || yearMonth.year !in 1..9999) error = "请选择有效年月。"
                                     else {
                                         applied = filterDraft
                                         showFilters = false
@@ -509,8 +508,7 @@ private fun MemoDialog(draft: MemoDraft, saving: Boolean, uncertain: Boolean, er
                     if (draft.body.isNotBlank()) Text(draft.body)
                 }
                 MemoMode.Edit -> {
-                    OutlinedTextField(draft.date, { change(draft.copy(date = it)) }, Modifier.fillMaxWidth(),
-                        label = { Text("日期 YYYY-MM-DD") }, enabled = !saving && !uncertain, singleLine = true)
+                    PortalDateChoice("备忘录日期", draft.date, !saving && !uncertain) { change(draft.copy(date = it)) }
                     OutlinedTextField(draft.title, { change(draft.copy(title = it)) }, Modifier.fillMaxWidth(),
                         label = { Text("标题") }, enabled = !saving && !uncertain, singleLine = true)
                     OutlinedTextField(draft.body, { change(draft.copy(body = it)) }, Modifier.fillMaxWidth(),

@@ -36,7 +36,7 @@ internal fun PortalAppearanceButtons(appearance: PortalAppearance, apply: (Porta
             modifier = Modifier.semantics { contentDescription = "调色盘" }) {
             PortalVectorIcon(PortalIconKind.Palette, ink)
         }
-        DropdownMenu(expanded = paletteOpen, onDismissRequest = { paletteOpen = false },
+        PortalSelectMenu(expanded = paletteOpen, onDismissRequest = { paletteOpen = false },
             modifier = Modifier.widthIn(max = 280.dp)) {
             Column(Modifier.width(270.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -72,13 +72,13 @@ internal fun PortalAppearanceButtons(appearance: PortalAppearance, apply: (Porta
             modifier = Modifier.semantics { contentDescription = "显示模式" }) {
             PortalVectorIcon(appearance.mode.icon, ink)
         }
-        DropdownMenu(expanded = modeOpen, onDismissRequest = { modeOpen = false }) {
+        PortalSelectMenu(expanded = modeOpen, onDismissRequest = { modeOpen = false }) {
             PortalDisplayMode.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(mode.label) },
+                PortalSelectOption(
+                    title = mode.label,
+                    selected = appearance.mode == mode,
                     onClick = { apply(appearance.copy(mode = mode)); modeOpen = false },
-                    leadingIcon = { PortalVectorIcon(mode.icon, ink) },
-                    trailingIcon = if (appearance.mode == mode) {{ Text("✓") }} else null,
+                    icon = { PortalVectorIcon(mode.icon, ink) },
                 )
             }
         }

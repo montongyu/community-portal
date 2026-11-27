@@ -124,12 +124,12 @@ internal fun buildPlanPayload(state: PlanFormState, options: JSONObject): Pair<J
     }
     val effective = if (state.editing) runCatching { LocalDate.parse(state.effectiveOn.trim()) }.getOrNull() else null
     if (state.editing && effective == null) {
-        return null to "请填写有效的生效日期（YYYY-MM-DD）。"
+        return null to "请选择有效的生效日期。"
     }
     val starts = runCatching { LocalDate.parse(state.startsOn.trim()) }.getOrNull()
     val ends = runCatching { LocalDate.parse(state.endsOn.trim()) }.getOrNull()
     if (starts == null || ends == null || ends.isBefore(starts)) {
-        return null to "请填写有效的计划起止日期（YYYY-MM-DD），且结束日期不早于开始日期。"
+        return null to "请选择计划起止日期，结束日期不能早于开始日期。"
     }
     if (effective != null && ends.isBefore(effective)) {
         return null to "计划结束日期不能早于生效日期。"
@@ -137,7 +137,7 @@ internal fun buildPlanPayload(state: PlanFormState, options: JSONObject): Pair<J
     val start = runCatching { LocalTime.parse(state.startTime.trim()) }.getOrNull()
     val end = runCatching { LocalTime.parse(state.endTime.trim()) }.getOrNull()
     if (start == null || end == null || !end.isAfter(start)) {
-        return null to "请填写有效的服务开始和结束时间（HH:mm）。"
+        return null to "请选择有效的服务开始和结束时间。"
     }
     if (state.weekdays.isEmpty()) {
         return null to "请至少选择一个重复星期。"
@@ -262,59 +262,23 @@ internal fun PlanFormView(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (state.editing) {
                 Text("对象 · ${state.planName}", style = MaterialTheme.typography.titleMedium)
-                OutlinedTextField(
-                    value = state.effectiveOn,
-                    onValueChange = { onChange(state.copy(effectiveOn = it)) },
-                    label = { Text("从哪天生效 YYYY-MM-DD") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    enabled = !busy,
-                )
+                PortalDateChoice("生效日期", state.effectiveOn, !busy) { onChange(state.copy(effectiveOn = it)) }
             } else {
                 ChoiceMenu(
                     label = "家庭对象",
                     selected = state.itemId,
-                    choices = targets.map { it.optLong("id").toString() to "${it.field("householdName")} · ${it.field("name")}" },
+                    choices = targets.map {
+                        val name = it.field("name")
+                        it.optLong("id").toString() to if (isMeal) name else "${it.field("householdName")} · $name"
+                    },
                     enabled = !busy,
                 ) { onChange(state.copy(itemId = it)) }
             }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.startsOn,
-                    onValueChange = { onChange(state.copy(startsOn = it)) },
-                    label = { Text("计划开始 YYYY-MM-DD") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                )
-                OutlinedTextField(
-                    value = state.endsOn,
-                    onValueChange = { onChange(state.copy(endsOn = it)) },
-                    label = { Text("计划结束 YYYY-MM-DD") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                )
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = state.startTime,
-                    onValueChange = { onChange(state.copy(startTime = it)) },
-                    label = { Text("服务开始 HH:mm") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                )
-                OutlinedTextField(
-                    value = state.endTime,
-                    onValueChange = { onChange(state.copy(endTime = it)) },
-                    label = { Text("服务结束 HH:mm") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f),
-                    enabled = !busy,
-                )
-            }
+            PortalDateChoice("计划开始日期", state.startsOn, !busy) { onChange(state.copy(startsOn = it)) }
+            PortalDateChoice("计划结束日期", state.endsOn, !busy) { onChange(state.copy(endsOn = it)) }
+            PortalTimeChoice("服务开始", state.startTime, !busy) { onChange(state.copy(startTime = it)) }
+            PortalTimeChoice("服务结束", state.endTime, !busy) { onChange(state.copy(endTime = it)) }
 
             Text("每周重复", style = MaterialTheme.typography.titleSmall)
             FlowRow(

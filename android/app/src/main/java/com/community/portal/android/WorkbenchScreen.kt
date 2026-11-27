@@ -23,10 +23,11 @@ internal enum class WorkbenchSection { Tasks, Upcoming, Operations, RecentIncide
 private const val recentIncidentsPath = "/app/workbench/recent-incidents"
 private const val recentHistoryPath = "/app/workbench/recent-history"
 
+internal data class WorkbenchFeed(val data: JSONObject?, val error: String, val retry: () -> Unit)
+
 @Composable
-internal fun LiveWorkbench(api: AccountApi, section: WorkbenchSection, resume: Int,
-    openLink: (WorkbenchLink) -> Unit, onExpired: () -> Unit) {
-    var board by remember { mutableStateOf<JSONObject?>(null) }
+internal fun rememberWorkbenchFeed(api: AccountApi, resume: Int, onExpired: () -> Unit): WorkbenchFeed {
+    var board by remember(api) { mutableStateOf<JSONObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf("") }
     LaunchedEffect(api, resume, reload) {
@@ -37,12 +38,18 @@ internal fun LiveWorkbench(api: AccountApi, section: WorkbenchSection, resume: I
             error = workbenchError(failure, onExpired)
         }
     }
-    val data = board
+    return WorkbenchFeed(board, error) { reload++ }
+}
+
+@Composable
+internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
+    openLink: (WorkbenchLink) -> Unit, showLoading: Boolean = false) {
+    val data = feed.data
     if (data == null) {
-        if (error.isNotBlank()) {
-            PortalBanner(error, isError = true)
-            TextButton(onClick = { reload++ }) { Text("重试") }
-        } else {
+        if (feed.error.isNotBlank()) {
+            PortalBanner(feed.error, isError = true)
+            TextButton(onClick = feed.retry) { Text("重试") }
+        } else if (showLoading) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
         }
         return
@@ -258,7 +265,8 @@ private fun WorkbenchRecords(api: AccountApi, title: String, section: WorkbenchS
         PortalTopBar(title, "运营", onBack, false, actionLabel = "刷新", onAction = { reload++ })
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(16.dp)
             .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LiveWorkbench(api, section, reload, { detail = it }, onExpired)
+            val feed = rememberWorkbenchFeed(api, reload, onExpired)
+            WorkbenchContent(feed, section, { detail = it }, showLoading = true)
         }
     }
 }
@@ -295,10 +303,8 @@ private fun WorkbenchOperations(api: AccountApi, onBack: () -> Unit, onExpired: 
             if (error.isNotBlank()) PortalBanner(error, isError = true)
             if (validation.isNotBlank()) PortalBanner(validation, isError = true)
             PortalCard {
-                OutlinedTextField(from, { from = it; validation = "" }, label = { Text("开始日期 YYYY-MM-DD") },
-                    enabled = !loading, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(to, { to = it; validation = "" }, label = { Text("结束日期 YYYY-MM-DD") },
-                    enabled = !loading, singleLine = true, modifier = Modifier.fillMaxWidth())
+                PortalDateChoice("开始日期", from, !loading) { from = it; validation = "" }
+                PortalDateChoice("结束日期", to, !loading) { to = it; validation = "" }
                 Button(enabled = !loading, onClick = {
                     val start = runCatching { LocalDate.parse(from.trim()) }.getOrNull()
                     val end = runCatching { LocalDate.parse(to.trim()) }.getOrNull()

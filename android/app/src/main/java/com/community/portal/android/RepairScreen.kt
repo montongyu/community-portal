@@ -48,14 +48,14 @@ private sealed interface RepairDestination {
 internal data class RepairPicture(val bytes: ByteArray, val preview: Bitmap)
 private const val MAX_PHOTO = 5 * 1024 * 1024
 
-internal fun repairPreview(bytes: ByteArray): Bitmap? {
+internal fun repairPreview(bytes: ByteArray, maxEdge: Int = 1400): Bitmap? {
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
     if (options.outWidth <= 0 || options.outHeight <= 0 ||
         options.outWidth.toLong() * options.outHeight > 16_000_000L) return null
     options.inJustDecodeBounds = false
     var sample = 1
-    while (maxOf(options.outWidth, options.outHeight) / sample > 1400) sample *= 2
+    while (maxOf(options.outWidth, options.outHeight) / sample > maxEdge) sample *= 2
     options.inSampleSize = sample
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }

@@ -263,7 +263,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                 ChoiceMenu("户号", filter.account, listOf("" to "全部") + accounts, !busy) {
                                     filter = filter.copy(account = it)
                                 }
-                                BillField("账期月份 YYYY-MM", filter.month, { filter = filter.copy(month = it) }, !busy)
+                                PortalMonthChoice("账期月份", filter.month, !busy, clearable = true) { filter = filter.copy(month = it) }
                                 ChoiceMenu("状态", filter.state, listOf("" to "全部") + opts.options("statuses"), !busy) {
                                     filter = filter.copy(state = it)
                                 }
@@ -271,7 +271,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                     Button(onClick = {
                                         val month = filter.month.trim()
                                         if (month.isNotEmpty() && runCatching { YearMonth.parse(month) }.isFailure) {
-                                            failure = "账期月份请填写 YYYY-MM。"
+                                            failure = "请选择有效的账期月份。"
                                         } else {
                                             failure = ""
                                             val next = filter.copy(month = month)
@@ -328,8 +328,8 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                         BillTitle(if (payment) "缴费反馈" else "反馈账单信息有误")
                         Text("账单 #$id · 第 $version 版")
                         if (payment) {
-                            BillField("原渠道缴费日期 YYYY-MM-DD", paidDate, { paidDate = it }, !busy)
-                            BillField("原渠道缴费时间 HH:mm", paidTime, { paidTime = it }, !busy)
+                            PortalDateChoice("原渠道缴费日期", paidDate, !busy) { paidDate = it }
+                            PortalTimeChoice("原渠道缴费时间", paidTime, !busy) { paidTime = it }
                             BillField("实际缴费金额", amount, { amount = it }, !busy, keyboard = KeyboardType.Decimal)
                             OutlinedButton(enabled = !busy, onClick = {
                                 picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))

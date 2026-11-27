@@ -1,5 +1,6 @@
 package com.community.portal.android
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
@@ -11,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -21,8 +23,43 @@ private enum class SquareTab(val label: String) { Posts("话题广场"), Events(
 
 private enum class SquareSubPage { Home, PostDetail, PostForm, WishDetail, WishForm }
 
+internal class SquareHomeFeed {
+    var posts by mutableStateOf<JSONObject?>(null)
+    var events by mutableStateOf<List<JSONObject>?>(null)
+    var wishes by mutableStateOf<List<JSONObject>?>(null)
+    val avatars = mutableStateMapOf<SquareAvatarRef, Bitmap>()
+}
+
+internal data class SquareAvatarRef(val authorId: Long, val key: UUID)
+
+private fun JSONObject.squareAvatarRef(): SquareAvatarRef? {
+    val avatar = field("authorAvatarId")
+    val authorId = optLong("authorId")
+    if (!avatar.startsWith("upload-") || authorId <= 0) return null
+    return runCatching { SquareAvatarRef(authorId, UUID.fromString(avatar.removePrefix("upload-"))) }.getOrNull()
+}
+
 @Composable
-internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
+private fun SquareAuthor(item: JSONObject, bitmap: Bitmap?, modifier: Modifier = Modifier) {
+    val name = item.field("author").trim()
+    val displayName = name.ifBlank { "社区居民" }
+    val initial = if (name.isBlank()) "" else String(Character.toChars(name.codePointAt(0)))
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        PortalAvatar(item.field("authorAvatarId"), initial, bitmap, "$displayName 的头像", Modifier.size(32.dp))
+        Column(Modifier.weight(1f)) {
+            Text(displayName, style = MaterialTheme.typography.labelLarge,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (item.field("createdAt").isNotBlank()) {
+                Text(item.field("createdAt"), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -> Unit,
     homeHeader: @Composable (busy: Boolean, refresh: () -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
     val postScroll = rememberScrollState()
@@ -35,9 +72,6 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
     var category by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var mineEvents by rememberSaveable { mutableStateOf(false) }
-    var postsData by remember { mutableStateOf<JSONObject?>(null) }
-    var eventsData by remember { mutableStateOf<List<JSONObject>?>(null) }
-    var wishesData by remember { mutableStateOf<List<JSONObject>?>(null) }
     var selectedPostId by remember { mutableLongStateOf(0L) }
     var selectedPostDraft by remember { mutableStateOf(false) }
     var postDetail by remember { mutableStateOf<JSONObject?>(null) }
@@ -63,6 +97,27 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
+
+    val avatarRows = when {
+        subPage == SquareSubPage.PostDetail -> listOfNotNull(postDetail?.optJSONObject("post")) +
+            postDetail?.optJSONArray("replies")?.entries().orEmpty()
+        subPage == SquareSubPage.Home && tab == SquareTab.Posts -> feed.posts?.optJSONArray("posts")?.entries().orEmpty()
+        else -> emptyList()
+    }
+    val uploads = avatarRows.mapNotNull { it.squareAvatarRef() }.distinct()
+    val avatarImages = feed.avatars
+    LaunchedEffect(api, uploads, reload) {
+        for (avatar in uploads) {
+            if (avatar in avatarImages) continue
+            try {
+                api.squareAvatar(avatar.authorId, avatar.key)?.let { avatarImages[avatar] = it }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // Keep the author's initial visible if the image is unavailable.
+            }
+        }
+    }
 
     fun problem(failure: Exception, fallback: String = "暂时无法连接服务器，请重试。"): String {
         if (failure is CancellationException) throw failure
@@ -91,13 +146,13 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                     SquareTab.Posts -> {
                         val encCat = java.net.URLEncoder.encode(category, "UTF-8")
                         val encQ = java.net.URLEncoder.encode(query.trim(), "UTF-8")
-                        postsData = api.get("/square/posts?sort=$sort&category=$encCat&q=$encQ&mine=$minePosts")
+                        feed.posts = api.get("/square/posts?sort=$sort&category=$encCat&q=$encQ&mine=$minePosts")
                     }
                     SquareTab.Events -> {
-                        eventsData = api.get("/square/events?mine=$mineEvents").optJSONArray("events")?.entries().orEmpty()
+                        feed.events = api.get("/square/events?mine=$mineEvents").optJSONArray("events")?.entries().orEmpty()
                     }
                     SquareTab.Wishes -> {
-                        wishesData = api.get("/square/wishes").optJSONArray("wishes")?.entries().orEmpty()
+                        feed.wishes = api.get("/square/wishes").optJSONArray("wishes")?.entries().orEmpty()
                     }
                 }
                 SquareSubPage.PostDetail -> if (selectedPostId > 0) {
@@ -324,7 +379,7 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                             if (notice.isNotBlank()) PortalBanner(notice, isError = false)
                             when (activeTab) {
                             SquareTab.Posts -> {
-                                val categories = postsData?.optJSONArray("categories")?.let { arr ->
+                                val categories = feed.posts?.optJSONArray("categories")?.let { arr ->
                                     List(arr.length()) { arr.optString(it) }
                                 }.orEmpty()
                                 PortalCard {
@@ -360,10 +415,10 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                                         OutlinedButton(onClick = { reload++ }, enabled = !saving) { Text("搜索") }
                                     }
                                 }
-                                val list = postsData?.optJSONArray("posts")?.entries().orEmpty()
+                                val list = feed.posts?.optJSONArray("posts")?.entries().orEmpty()
                                 PortalFadeContent(Triple(minePosts, sort, category)) { _ ->
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        if (postsData != null && list.isEmpty()) {
+                                        if (feed.posts != null && list.isEmpty()) {
                                             PortalEmptyCard("暂无符合条件的话题。")
                                         }
                                         list.forEach { post ->
@@ -389,12 +444,8 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                                                 if (post.field("excerpt").isNotBlank()) {
                                                     Text(post.field("excerpt"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                 }
-                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(
-                                                        "${post.field("author")} · ${post.field("createdAt")}",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    SquareAuthor(post, post.squareAvatarRef()?.let { avatarImages[it] }, Modifier.weight(1f))
                                                     Text(
                                                         "赞 ${post.optInt("votes")} · 回复 ${post.optLong("replyCount")}",
                                                         style = MaterialTheme.typography.labelMedium,
@@ -412,7 +463,7 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                                     FilterChip(selected = !mineEvents, onClick = { mineEvents = false }, label = { Text("全部活动") })
                                     FilterChip(selected = mineEvents, onClick = { mineEvents = true }, label = { Text("我报名的") })
                                 }
-                                val list = eventsData
+                                val list = feed.events
                                 PortalFadeContent(mineEvents) { _ ->
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         if (list != null && list.isEmpty()) {
@@ -462,7 +513,7 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                                     enabled = !saving,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) { Text("＋ 提出社区建议 / 愿望") }
-                                val list = wishesData
+                                val list = feed.wishes
                                 if (list != null && list.isEmpty()) {
                                     PortalEmptyCard("暂无社区愿望清单记录。")
                                 }
@@ -518,8 +569,8 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                                     Text(post.field("title"), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                                     StatusPill(post.field("category"), PortalTone.Primary)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${post.field("author")} · ${post.field("createdAt")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    SquareAuthor(post, post.squareAvatarRef()?.let { avatarImages[it] }, Modifier.weight(1f))
                                     if (!published) StatusPill(post.field("statusLabel"), statusTone(post.field("statusLabel")))
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -593,12 +644,9 @@ internal fun SquareScreen(api: AccountApi, onExpired: () -> Unit,
                                 val repLiked = rep.optBoolean("liked", false)
                                 val pinned = rep.optBoolean("pinned", false)
                                 PortalCard {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(rep.field("author"), style = MaterialTheme.typography.titleSmall)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            if (pinned) StatusPill("置顶", PortalTone.Warning)
-                                            Text(rep.field("createdAt"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        SquareAuthor(rep, rep.squareAvatarRef()?.let { avatarImages[it] }, Modifier.weight(1f))
+                                        if (pinned) StatusPill("置顶", PortalTone.Warning)
                                     }
                                     Text(rep.field("body"), style = MaterialTheme.typography.bodyMedium)
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

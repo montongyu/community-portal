@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -24,6 +25,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.LocalTime
 
 private enum class MenuPage { Slots, Dishes, New, Edit }
 
@@ -277,20 +279,30 @@ private fun dishStatus(dish: JSONObject, slots: List<JSONObject>, slot: Long?) =
 
 @Composable
 private fun RestaurantNewSlotForm(enabled: Boolean, submit: (JSONObject, () -> Unit) -> Unit) {
-    var show by remember { mutableStateOf(false) }
-    var date by remember { mutableStateOf("") }
-    var start by remember { mutableStateOf("11:00") }
-    var end by remember { mutableStateOf("13:00") }
-    var open by remember { mutableStateOf("true") }
+    var show by rememberSaveable { mutableStateOf(false) }
+    var serviceDay by rememberSaveable { mutableStateOf("") }
+    var startTime by rememberSaveable { mutableStateOf("11:00") }
+    var endTime by rememberSaveable { mutableStateOf("13:00") }
+    var open by rememberSaveable { mutableStateOf("true") }
+    val today = portalToday()
     TextButton(onClick = { show = !show }, enabled = enabled) { Text(if (show) "收起新增时段" else "新增时段") }
     if (show) {
-        MenuField("服务日期 YYYY-MM-DD", date, { date = it }, enabled)
-        MenuField("开始时间 HH:mm", start, { start = it }, enabled)
-        MenuField("结束时间 HH:mm", end, { end = it }, enabled)
+        val date = serviceDay.takeIf { it.isNotBlank() }?.let(LocalDate::parse)
+        val start = LocalTime.parse(startTime)
+        val end = LocalTime.parse(endTime)
+        val validWindow = end.isAfter(start)
+        PortalDateChoice("服务日期", serviceDay, enabled, earliest = today) { serviceDay = it }
+        PortalTimeChoice("开始时间", startTime, enabled) { startTime = it }
+        PortalTimeChoice("结束时间", endTime, enabled) { endTime = it }
+        if (!validWindow) Text("结束时间须晚于开始时间。", color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall)
         ChoiceMenu("时段状态", open, listOf("true" to "开放", "false" to "关闭"), enabled) { open = it }
-        Button(enabled = enabled && date.isNotBlank() && start.isNotBlank() && end.isNotBlank(), onClick = {
-            submit(JSONObject().put("serviceDate", date.trim()).put("startTime", start.trim())
-                .put("endTime", end.trim()).put("open", open == "true")) { show = false }
+        Button(enabled = enabled && date != null && !date.isBefore(today) && validWindow, onClick = {
+            submit(JSONObject().put("serviceDate", date.toString()).put("startTime", start.toString())
+                .put("endTime", end.toString()).put("open", open == "true")) {
+                show = false
+                serviceDay = ""
+            }
         }) { Text("保存时段") }
     }
 }
@@ -519,7 +531,7 @@ private fun variantLabel(variant: JSONObject) =
 private fun RestaurantBatchSupply(api: AccountApi, dishPath: String, query: String, variants: List<JSONObject>,
     enabled: Boolean, save: (String, JSONObject, () -> Unit) -> Unit, problem: (Exception) -> String) {
     val scope = rememberCoroutineScope()
-    val today = remember { LocalDate.now(java.time.ZoneId.of("Asia/Singapore")) }
+    val today = remember { portalToday() }
     var expanded by remember { mutableStateOf(false) }
     var variant by remember { mutableStateOf(variants.first().field("id")) }
     var start by remember { mutableStateOf(today.toString()) }
@@ -539,8 +551,8 @@ private fun RestaurantBatchSupply(api: AccountApi, dishPath: String, query: Stri
     ChoiceMenu("菜品规格", variant, variants.map { it.field("id") to variantLabel(it) }, enabled && !loading) {
         if (variant != it) { variant = it; reset() }
     }
-    MenuField("起始日期 YYYY-MM-DD", start, { start = it; reset() }, enabled && !loading)
-    MenuField("截止日期 YYYY-MM-DD", end, { end = it; reset() }, enabled && !loading)
+    PortalDateChoice("起始日期", start, enabled && !loading) { start = it; reset() }
+    PortalDateChoice("截止日期", end, enabled && !loading) { end = it; reset() }
     Button(enabled = enabled && !loading && variant.isNotBlank(), onClick = {
         val from = runCatching { LocalDate.parse(start.trim()) }.getOrNull()
         val to = runCatching { LocalDate.parse(end.trim()) }.getOrNull()

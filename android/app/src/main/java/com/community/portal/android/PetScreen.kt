@@ -25,7 +25,6 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.UUID
 
@@ -67,8 +66,8 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
     var notice by remember { mutableStateOf("") }
     var action by remember { mutableStateOf<PetAction?>(null) }
     var actionNote by remember { mutableStateOf("") }
-    var newStart by remember { mutableStateOf("") }
-    var newEnd by remember { mutableStateOf("") }
+    var newStart by remember { mutableStateOf(PortalDateTimeInput()) }
+    var newEnd by remember { mutableStateOf(PortalDateTimeInput()) }
     var changeReason by remember { mutableStateOf("") }
 
     fun problem(failure: Exception): String {
@@ -95,7 +94,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
         if (id != taskId) {
             messages.clear()
             messageRetry.clear()
-            newStart = ""; newEnd = ""; changeReason = ""
+            newStart = PortalDateTimeInput(); newEnd = PortalDateTimeInput(); changeReason = ""
         }
         taskId = id
         detail = null
@@ -165,14 +164,20 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
             return
         }
         val body = try {
+            val start = LocalTime.parse(draft["start"].orEmpty())
+            val end = LocalTime.parse(draft["end"].orEmpty())
+            if (!end.isAfter(start)) {
+                error = "可到访结束时间须晚于开始时间。"
+                return
+            }
             JSONObject(draft as Map<*, *>).put("petId", draft.getValue("petId").toLong())
                 .put("durationMinutes", draft.getValue("durationMinutes").toInt())
                 .put("date", LocalDate.parse(draft["date"].orEmpty()).toString())
-                .put("start", LocalTime.parse(draft["start"].orEmpty()).toString())
-                .put("end", LocalTime.parse(draft["end"].orEmpty()).toString())
+                .put("start", start.toString())
+                .put("end", end.toString())
                 .put("items", JSONArray(items.sorted()))
         } catch (_: java.time.DateTimeException) {
-            error = "日期请用 YYYY-MM-DD，时段请用 HH:mm。"
+            error = "请选择照护日期和可到访时段。"
             return
         }
         val token = publishRetry ?: newToken()
@@ -292,18 +297,18 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                                 PetTab.Changes -> item {
                                     Changes(api, taskId, model, newStart, newEnd, changeReason, !saving,
                                         { newStart = it }, { newEnd = it }, { changeReason = it }, {
-                                            val body = try {
-                                                JSONObject().put("start", LocalDateTime.parse(newStart.replace(' ', 'T')).toString())
-                                                    .put("end", LocalDateTime.parse(newEnd.replace(' ', 'T')).toString())
-                                                    .put("reason", changeReason)
-                                            } catch (_: java.time.DateTimeException) {
-                                                error = "新时段请使用 YYYY-MM-DD HH:mm。"
-                                                null
-                                            }
-                                            if (body != null) post("/pets/$taskId/reschedule", body) {
-                                                newStart = ""; newEnd = ""; changeReason = ""
-                                                revision++
-                                                notice = "改约已提出，原约定继续有效。"
+                                            val start = newStart.timestamp()
+                                            val end = newEnd.timestamp()
+                                            if (start != null && end != null && end.isAfter(start)) {
+                                                val body = JSONObject().put("start", start.toString())
+                                                    .put("end", end.toString()).put("reason", changeReason)
+                                                post("/pets/$taskId/reschedule", body) {
+                                                    newStart = PortalDateTimeInput()
+                                                    newEnd = PortalDateTimeInput()
+                                                    changeReason = ""
+                                                    revision++
+                                                    notice = "改约已提出，原约定继续有效。"
+                                                }
                                             }
                                         }, ::prompt, onExpired)
                                 }
@@ -357,11 +362,10 @@ private fun PublishForm(data: JSONObject, draft: MutableMap<String, String>, cho
         if (!data.getBoolean("verified") || data.rows("pets").isEmpty()) return@LazyColumn
         item { ChoiceMenu("家庭宠物", draft["petId"].orEmpty(), options(data, "pets", "name"), editing) { draft["petId"] = it } }
         item { ChoiceMenu("宠物类型", draft["petType"].orEmpty(), options(data, "kinds"), editing) { draft["petType"] = it } }
-        for ((id, label, max) in listOf(
-            Triple("date", "照护日期 YYYY-MM-DD", 10), Triple("start", "可到访开始 HH:mm", 5),
-            Triple("end", "可到访结束 HH:mm", 5), Triple("durationMinutes", "预计时长（分钟）", 3))) {
-            item { Field(label, draft[id].orEmpty(), { draft[id] = it }, editing, max) }
-        }
+        item { PortalDateChoice("照护日期", draft["date"].orEmpty(), editing) { draft["date"] = it } }
+        item { PortalTimeChoice("可到访开始", draft["start"].orEmpty(), editing) { draft["start"] = it } }
+        item { PortalTimeChoice("可到访结束", draft["end"].orEmpty(), editing) { draft["end"] = it } }
+        item { Field("预计时长（分钟）", draft["durationMinutes"].orEmpty(), { draft["durationMinutes"] = it }, editing, 3) }
         item { Text("基础照护清单") }
         items(options(data, "items")) { (id, label) ->
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -528,16 +532,23 @@ private fun ReceiptPhoto(api: AccountApi, id: Long, refresh: Int, onExpired: () 
 }
 
 @Composable
-private fun Changes(api: AccountApi, taskId: Long, data: JSONObject, start: String, end: String, reason: String, enabled: Boolean,
-    startChanged: (String) -> Unit, endChanged: (String) -> Unit, reasonChanged: (String) -> Unit,
+private fun Changes(api: AccountApi, taskId: Long, data: JSONObject, start: PortalDateTimeInput,
+    end: PortalDateTimeInput, reason: String, enabled: Boolean, startChanged: (PortalDateTimeInput) -> Unit,
+    endChanged: (PortalDateTimeInput) -> Unit, reasonChanged: (String) -> Unit,
     propose: () -> Unit, action: (PetAction) -> Unit, onExpired: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("单次照护改约", style = MaterialTheme.typography.titleMedium)
         if (data.optBoolean("canPropose")) {
-            Field("新到访开始 YYYY-MM-DD HH:mm", start, startChanged, enabled, 16)
-            Field("新窗口结束 YYYY-MM-DD HH:mm", end, endChanged, enabled, 16)
+            PortalDateTimeChoice("新到访开始", start, enabled, startChanged)
+            PortalDateTimeChoice("新窗口结束", end, enabled, endChanged)
+            val startsAt = start.timestamp()
+            val endsAt = end.timestamp()
+            val validInterval = startsAt != null && endsAt != null && endsAt.isAfter(startsAt)
+            if (startsAt != null && endsAt != null && !validInterval) {
+                Text("结束时间须晚于开始时间。", color = MaterialTheme.colorScheme.error)
+            }
             Field("改约原因", reason, reasonChanged, enabled, 300, multiline = true)
-            Button(enabled = enabled && listOf(start, end, reason).all { it.isNotBlank() }, onClick = propose) { Text("提出单次改约") }
+            Button(enabled = enabled && validInterval && reason.isNotBlank(), onClick = propose) { Text("提出单次改约") }
         }
         val rows = data.rows("changes")
         if (rows.isEmpty() && !data.optBoolean("canPropose")) Text("暂无可办理的改约。")

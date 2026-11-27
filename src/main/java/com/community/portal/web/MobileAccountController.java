@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -162,9 +163,21 @@ class MobileAccountController {
     if (!actor.avatarId().startsWith("upload-")) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "当前账号没有上传头像。");
     }
-    var photo =
-        avatars.visible(actor.accountId(), UUID.fromString(actor.avatarId().substring(7)), actor);
+    return visibleAvatar(actor.accountId(), UUID.fromString(actor.avatarId().substring(7)), actor);
+  }
+
+  @GetMapping("/square/avatars/{accountId}/{key}")
+  ResponseEntity<Resource> squareAvatar(
+      @PathVariable long accountId, @PathVariable UUID key, Authentication authentication) {
+    Actor actor = actor(authentication);
+    actor.requireRole(Role.RESIDENT);
+    return visibleAvatar(accountId, key, actor);
+  }
+
+  private ResponseEntity<Resource> visibleAvatar(long accountId, UUID key, Actor actor) {
+    var photo = avatars.visible(accountId, key, actor);
     return ResponseEntity.ok()
+        .cacheControl(CacheControl.noStore())
         .contentType(MediaType.parseMediaType(photo.mediaType()))
         .body(images.read(photo.key()));
   }
