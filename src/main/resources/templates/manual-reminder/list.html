@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电人工提醒', ~{::main})}">
 <main>
-  <p><a class="list-back back-link" th:href="@{/admin}">返回工作台</a></p>
-  <h1>水电人工提醒</h1>
-  <nav th:replace="~{household/utility-tabs :: tabs('reminders')}"></nav>
-  <section class="panel">
-    <div class="page-actions"><a class="button" th:href="@{/admin/utility-reminders/new}">登记人工提醒</a>
-      <a class="button quiet" th:href="@{/admin/utility-reminders/batch}">批量生成草稿</a></div>
+  <th:block th:replace="~{household/utility-tabs :: heading('reminders', '水电人工提醒', '登记人工提醒，核对接收范围后发送站内消息。', @{/admin}, '返回工作台')}"></th:block>
+  <p class="page-actions">
+    <a class="button" th:href="@{/admin/utility-reminders/new}">登记人工提醒</a>
+    <a class="button quiet" th:href="@{/admin/utility-reminders/batch}">批量生成草稿</a>
+  </p>
+  <section class="panel" aria-label="筛选提醒">
     <form method="get" th:action="@{/admin/utility-reminders}" class="business-filter">
       <div class="business-filter-aux">
         <label>户号<select name="accountId"><option value="">全部</option>
@@ -16,11 +16,16 @@
           <option th:each="entry : ${categories}" th:value="${entry}" th:selected="${entry == category}" th:text="${entry.label}"></option></select></label>
         <label>处理状态<select name="status"><option value="">全部</option>
           <option th:each="entry : ${statuses}" th:value="${entry}" th:selected="${entry == status}" th:text="${entry.label}"></option></select></label>
-        <a class="button quiet" th:href="@{/admin/utility-reminders}">清除筛选</a>
-        <noscript><button class="quiet" type="submit">应用筛选</button></noscript>
+        <a class="filter-reset" th:href="@{/admin/utility-reminders}">清除筛选</a>
+        <button type="submit">应用筛选</button>
       </div>
     </form>
-    <p class="empty-state" th:if="${reminders.empty}">暂无符合条件的人工提醒。</p>
+  </section>
+  <section class="panel" aria-label="提醒结果">
+    <div class="business-list-results">
+      <p class="secondary" th:text="|符合条件 ${reminders.size()} 条|"></p>
+      <p class="empty-state" th:if="${reminders.empty}">暂无符合条件的人工提醒。</p>
+    </div>
     <ul class="record-list" th:unless="${reminders.empty}">
       <li th:each="entry : ${reminders}">
         <a th:href="@{/admin/utility-reminders/{id}(id=${entry.id})}"

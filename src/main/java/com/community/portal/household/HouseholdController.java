@@ -236,9 +236,14 @@ public class HouseholdController {
     model.addAttribute("requests", utilityRequests.list(actor, status));
     model.addAttribute("status", status);
     model.addAttribute("requestStatuses", UtilityLinkRequests.Status.values());
+    return "household/utility-links";
+  }
+
+  @GetMapping("/admin/utility-links/new")
+  String newUtilityLink(@ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("households", households.adminList(actor));
     model.addAttribute("kinds", UtilityKind.values());
-    return "household/utility-links";
+    return "household/utility-link-new";
   }
 
   @GetMapping("/admin/household-membership-conflicts")

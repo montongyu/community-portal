@@ -1,8 +1,13 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame(${title}, ~{::main})}">
 <main>
-  <a class="list-back back-link" th:href="@{${back}}">返回列表</a>
-  <h1 th:text="${title}"></h1>
+  <th:block th:if="${back == '/admin/utility-reminders'}">
+    <th:block th:replace="~{household/utility-tabs :: heading('reminders', ${title}, '', @{/admin/utility-reminders}, '返回人工提醒')}"></th:block>
+  </th:block>
+  <th:block th:unless="${back == '/admin/utility-reminders'}">
+    <a class="list-back back-link" th:href="@{${back}}">返回列表</a>
+    <h1 th:text="${title}"></h1>
+  </th:block>
   <section class="panel" aria-label="逐条结果">
     <ul class="record-list">
       <li th:each="row : ${results}">
