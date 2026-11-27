@@ -22,6 +22,10 @@ val endpoint = URI(debugUrl)
 require(debugUrl.isEmpty() || endpoint.scheme in listOf("http", "https") && endpoint.host != null &&
     endpoint.rawUserInfo == null && endpoint.rawQuery == null && endpoint.rawFragment == null &&
     endpoint.rawPath in listOf("", "/")) { "portal.debugBaseUrl must be an HTTP(S) origin" }
+val migrateDebugEndpoint = providers.gradleProperty("portal.migrateDebugEndpoint").orNull?.toBooleanStrict() ?: false
+require(!migrateDebugEndpoint || endpoint.scheme == "https") {
+    "portal.migrateDebugEndpoint requires an HTTPS portal.debugBaseUrl"
+}
 
 android {
     namespace = "com.community.portal.android"
@@ -32,14 +36,21 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("boolean", "MIGRATE_SAVED_ENDPOINT", "false")
     }
     buildFeatures {
         compose = true
         buildConfig = true
     }
+    lint {
+        lintConfig = file("lint.xml")
+        abortOnError = true
+        warningsAsErrors = false
+    }
     buildTypes {
         debug {
             buildConfigField("String", "BASE_URL", "\"${endpoint.toASCIIString().trimEnd('/')}\"")
+            buildConfigField("boolean", "MIGRATE_SAVED_ENDPOINT", migrateDebugEndpoint.toString())
         }
         release {
             buildConfigField("String", "BASE_URL", "\"${URI(releaseUrl).toASCIIString().trimEnd('/')}\"")

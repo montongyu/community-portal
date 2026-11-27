@@ -54,7 +54,7 @@ internal class AccountApi(private val context: Context, private val endpoint: St
 
     fun clear() {
         cookie = null
-        preferences.edit().remove(storageKey).commit()
+        preferences.edit().remove(storageKey).apply()
     }
 
     private fun persistAuthenticatedCookie() {
@@ -65,7 +65,7 @@ internal class AccountApi(private val context: Context, private val endpoint: St
             cipher.updateAAD(endpoint.toByteArray())
             val encrypted = cipher.doFinal(value.toByteArray())
             preferences.edit().putString(storageKey, listOf(cipher.iv, encrypted)
-                .joinToString(".") { Base64.encodeToString(it, Base64.NO_WRAP) }).commit()
+                .joinToString(".") { Base64.encodeToString(it, Base64.NO_WRAP) }).apply()
         }
     }
 

@@ -40,8 +40,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val settings = getSharedPreferences("portal_settings", Context.MODE_PRIVATE)
         val debugOverride = if (BuildConfig.DEBUG) serverAddress(intent.getStringExtra("portal_endpoint").orEmpty()) else null
+        val bundledEndpoint = serverAddress(BuildConfig.BASE_URL)
+        if (debugOverride == null && BuildConfig.MIGRATE_SAVED_ENDPOINT && bundledEndpoint != null &&
+            settings.getString("migratedEndpoint", null) != bundledEndpoint
+        ) {
+            settings.edit()
+                .putString("endpoint", bundledEndpoint)
+                .putString("migratedEndpoint", bundledEndpoint)
+                .apply()
+        }
         val initial = debugOverride ?: serverAddress(settings.getString("endpoint", "").orEmpty())
-            ?: serverAddress(BuildConfig.BASE_URL).orEmpty()
+            ?: bundledEndpoint.orEmpty()
         val initialAppearance = PortalAppearance(
             mode = PortalDisplayMode.entries.firstOrNull { it.name == settings.getString("displayMode", "") }
                 ?: PortalDisplayMode.System,
