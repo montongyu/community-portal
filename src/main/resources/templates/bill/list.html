@@ -1,18 +1,17 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单', ~{::main})}">
 <main th:with="admin=${currentActor.role.name() == 'ADMIN'}">
-  <div class="action-row" th:if="${currentActor.role.name() == 'RESIDENT'}">
-    <a class="button" th:href="@{/resident/bills/link-requests/new}" th:text="${@portalView.words('bindUtility')}"></a>
-    <a class="button quiet" th:href="@{/resident/bills/link-requests}">我的关联申请</a>
-  </div>
   <th:block th:if="${admin}">
-    <th:block th:replace="~{household/utility-tabs :: heading('bills', '水电账单', '水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。', @{/admin}, '返回工作台')}"></th:block>
+    <th:block th:replace="~{household/utility-tabs :: heading('bills', '水电账单', '水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。', null, null)}"></th:block>
   </th:block>
   <th:block th:unless="${admin}">
-    <p><a class="list-back back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
     <h1>水电账单</h1>
     <p class="secondary">水电费请在原有渠道缴纳。这里可查询社区录入的账单及核对记录。</p>
   </th:block>
+  <div class="page-actions action-row" th:if="${currentActor.role.name() == 'RESIDENT'}">
+    <a class="button" th:href="@{/resident/bills/link-requests/new}" th:text="${@portalView.words('bindUtility')}"></a>
+    <a class="button quiet" th:href="@{/resident/bills/link-requests}">我的关联申请</a>
+  </div>
   <p class="page-actions" th:if="${admin}">
     <a class="button" th:href="@{/admin/bills/new}">录入账单</a>
   </p>

@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('水电户号关联', ~{::main})}">
 <main>
-  <th:block th:replace="~{household/utility-tabs :: heading('accounts', '水电户号管理', '关联家庭水电户号，或审核居民提交的关联申请。', @{/admin}, '返回工作台')}"></th:block>
+  <th:block th:replace="~{household/utility-tabs :: heading('accounts', '水电户号管理', '关联家庭水电户号，或审核居民提交的关联申请。', null, null)}"></th:block>
   <p class="notice" data-operation-result="success" data-result-param="linked" th:if="${param.linked}">户号已关联。家属仍需单独获得权限。</p>
   <p class="page-actions"><a class="button" th:href="@{/admin/utility-links/new}">手动关联户号</a></p>
   <section class="panel" aria-label="筛选户号关联申请">

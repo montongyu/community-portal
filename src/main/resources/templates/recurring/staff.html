@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('周期安排变更', ~{::main})}">
 <main>
-  <p><a class="list-back back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <h1>待确认的周期安排变更</h1>
   <p th:if="${mealOrderId != null}">
     <a class="button quiet" th:href="@{/staff/restaurant/meals/orders/{id}(id=${mealOrderId})}">返回该助餐订单</a>

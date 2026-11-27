@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('个人信息', ~{::main})}">
 <main>
-  <p><a class="list-back back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <section class="panel">
     <h1 th:text="${editing ? '编辑个人资料' : '个人信息'}">个人信息</h1>
     <a class="profile-avatar" th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'" aria-label="编辑头像">

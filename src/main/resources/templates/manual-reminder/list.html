@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电人工提醒', ~{::main})}">
 <main>
-  <th:block th:replace="~{household/utility-tabs :: heading('reminders', '水电人工提醒', '登记人工提醒，核对接收范围后发送站内消息。', @{/admin}, '返回工作台')}"></th:block>
+  <th:block th:replace="~{household/utility-tabs :: heading('reminders', '水电人工提醒', '登记人工提醒，核对接收范围后发送站内消息。', null, null)}"></th:block>
   <p class="page-actions">
     <a class="button" th:href="@{/admin/utility-reminders/new}">登记人工提醒</a>
     <a class="button quiet" th:href="@{/admin/utility-reminders/batch}">批量生成草稿</a>

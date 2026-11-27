@@ -9,7 +9,7 @@
   <th:block th:if="${petTab != null}">
     <p class="status business-status" th:attr="data-tone=${workflowTone}" th:text="${progress.state}"></p>
     <div data-pet-tabs th:attr="data-pet-focus=${petFocus}">
-      <nav class="square-tabs catalog-tabs" aria-label="照护详情">
+      <nav class="square-tabs" aria-label="照护详情">
         <span class="square-tab-indicator" aria-hidden="true"></span>
         <a class="button quiet" data-pet-tab="care" id="pet-tab-care"
            th:href="@{${route}(tab='care',returnTo=${listContext.back})}"

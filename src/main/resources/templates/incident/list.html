@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('异常中心', ~{::main})}">
 <main>
-  <p><a class="list-back back-link" th:href="@{${admin ? '/admin' : '/resident'}}">返回工作台</a></p>
   <h1 th:text="${admin ? '异常中心' : '异常查询'}"></h1>
   <section th:if="${admin}" class="panel">
     <h2>按编号查找原业务</h2>

@@ -50,22 +50,4 @@
       if (previous && previous.startsWith("/") && !previous.startsWith("//")) link.href = previous;
     }
   } catch {}
-  const slider = window.portalTabSlider?.(nav);
-  const showTab = (link, smooth) => {
-    const left = link.offsetLeft;
-    const right = left + link.offsetWidth;
-    if (left < nav.scrollLeft || right > nav.scrollLeft + nav.clientWidth) {
-      nav.scrollTo({left: left - (nav.clientWidth - link.offsetWidth) / 2, behavior: smooth ? "smooth" : "instant"});
-    }
-  };
-  showTab(active, false);
-  nav.addEventListener("click", event => {
-    const link = event.target.closest("a[data-catalog-category]");
-    if (!link || link === active || event.button || event.ctrlKey || event.shiftKey || event.metaKey || event.altKey
-        || matchMedia("(prefers-reduced-motion: reduce)").matches || !slider) return;
-    event.preventDefault();
-    slider.select(link);
-    showTab(link, true);
-    setTimeout(() => location.assign(link.href), 155);
-  });
 })();

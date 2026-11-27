@@ -1,19 +1,19 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('运营概览', ~{::main})}">
-<main>
+<main class="operations-page">
   <h1 th:text="${metric == null ? '运营概览' : metric.label}"></h1>
   <p class="secondary" th:text="|本社区 · 查询于 ${@portalView.full(computedAt)}|"></p>
   <div class="page-actions">
-    <a class="button quiet" th:if="${metric != null}" th:href="@{/admin/operations(from=${period.from},to=${period.to})}">返回运营概览</a>
+    <a class="button quiet back-link" th:if="${metric != null}" th:href="@{/admin/operations(from=${period.from},to=${period.to})}">返回运营概览</a>
     <a class="button quiet" th:href="@{/admin/operations/export.csv(from=${period.from},to=${period.to},metric=${metric})}">导出期间明细 CSV</a>
   </div>
   <form method="get" th:action="@{/admin/operations}" class="panel business-filter">
     <input th:if="${metric != null}" type="hidden" name="metric" th:value="${metric}">
-    <div class="calendar-filters">
+    <div class="business-filter-aux">
       <label>开始日期<input type="date" name="from" th:value="${period.from}" required></label>
       <label>结束日期<input type="date" name="to" th:value="${period.to}" required></label>
+      <button type="submit">查询期间</button>
     </div>
-    <div><button type="submit">查询期间</button></div>
   </form>
   <th:block th:if="${metric == null}">
     <h2>当前待办</h2>

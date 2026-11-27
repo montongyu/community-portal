@@ -52,7 +52,7 @@
     root.classList.remove("portal-smooth-jump");
 
     const link = event.sourceElement?.closest("a[href]");
-    if (!link || event.navigationType !== "push" || link.origin !== location.origin ||
+    if (!link || link.closest("[data-page-tabs]") || event.navigationType !== "push" || link.origin !== location.origin ||
         (link.target && link.target.toLowerCase() !== "_self") || link.hasAttribute("download") ||
         link.href !== event.destination.url) return;
 

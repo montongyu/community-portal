@@ -1,11 +1,10 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('站内消息', ~{::main})}">
 <main data-workflow-actions data-workflow-list>
-  <p><a class="list-back back-link" th:href="@{${currentActor.role.path}}">返回工作台</a></p>
   <h1>站内消息</h1>
   <section class="panel">
     <div class="message-list-toolbar">
-      <nav class="square-tabs" aria-label="消息状态">
+      <nav class="square-tabs" data-page-tabs aria-label="消息状态">
         <a th:each="option : ${filters}" class="button quiet" th:href="@{${listContext.withMessageFilter(option.name())}}"
            th:aria-current="${option == filter ? 'page' : null}" th:text="${option.label}"></a>
       </nav>

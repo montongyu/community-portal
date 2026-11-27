@@ -1,8 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('社区基础资料', ~{::main})}">
-<main class="stack" data-workflow-actions data-workflow-list>
-  <a class="button quiet" th:href="@{/admin}">返回管理工作台</a>
+<main class="community-catalog" data-workflow-actions data-workflow-list>
   <h1>社区基础资料</h1>
   <p data-operation-result="success" th:if="${catalogResult}" class="notice" role="status" th:text="${catalogResult}"></p>
   <p data-operation-result="success" th:if="${notice}" class="notice" role="status" th:text="${notice}"></p>

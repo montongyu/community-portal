@@ -2,7 +2,6 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('报修与便民服务', ~{::main})}">
 <main>
-  <p><a class="list-back back-link" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.label}"></a></p>
   <h1 th:switch="${currentActor.role.name()}">
     <span th:case="'RESIDENT'">我的报修与便民预约</span>
     <span th:case="'ADMIN'">社区服务工单</span>
