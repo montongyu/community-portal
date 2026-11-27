@@ -42,6 +42,20 @@
           <button class="quiet" type="button" data-reset-appearance>恢复默认色</button>
           <span role="status" data-appearance-status></span>
         </div>
+        <div class="appearance-font-section">
+          <div class="appearance-hue">
+            <span>字体风格</span>
+            <output id="font-style-value">默认无衬线</output>
+          </div>
+          <div class="appearance-font-grid" role="group" aria-label="选择字体风格">
+            <button class="quiet font-choice" type="button" data-font-choice="sans" aria-pressed="true">默认无衬线</button>
+            <button class="quiet font-choice" type="button" data-font-choice="mono" aria-pressed="false">代码等宽</button>
+            <button class="quiet font-choice" type="button" data-font-choice="tech" aria-pressed="false">极客等宽</button>
+            <button class="quiet font-choice" type="button" data-font-choice="serif" aria-pressed="false">优雅衬线</button>
+            <button class="quiet font-choice" type="button" data-font-choice="kai" aria-pressed="false">书卷楷体</button>
+            <button class="quiet font-choice" type="button" data-font-choice="round" aria-pressed="false">柔和圆体</button>
+          </div>
+        </div>
         <div class="appearance-bg-section">
           <div class="appearance-hue">
             <label for="bg-opacity">自定义背景</label>
