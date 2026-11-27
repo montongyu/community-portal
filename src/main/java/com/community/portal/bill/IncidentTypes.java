@@ -175,6 +175,14 @@ public final class IncidentTypes {
         default -> "进度说明（居民可见，可选）";
       };
     }
+
+    public String internalLabel() {
+      return switch (this) {
+        case TRANSFER -> "转交原因（内部）";
+        case REOPEN -> "重开原因（内部）";
+        default -> "核查依据或处理记录（内部）";
+      };
+    }
   }
 
   public enum Outcome {

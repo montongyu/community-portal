@@ -7,11 +7,15 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
@@ -36,10 +40,10 @@ private data class BillFilter(
 
 @Composable
 internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialLinks: Boolean = false,
-    initialBillId: Long? = null) {
+    initialBillId: Long? = null, initialIssueId: Long? = null, returnToIncidentId: Long? = null) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-        val pages = remember {
+    val pages = remember {
         mutableStateListOf(when {
             initialBillId != null -> BillPage.Detail
             initialLinks -> BillPage.Links
@@ -79,7 +83,16 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
     var address by remember { mutableStateOf("") }
     var linkNote by remember { mutableStateOf("") }
     var previousLink by remember { mutableStateOf<Long?>(null) }
+    var incidentId by remember { mutableLongStateOf(0L) }
+    val detailScroll = key(id) { rememberScrollState() }
+    val historyState = rememberSaveableStateHolder()
     val busy = loading || working || picking
+
+    if (incidentId > 0L) {
+        val returnToBill: () -> Unit = { incidentId = 0L; refresh++ }
+        IncidentScreen(api, returnToBill, onExpired, initialIncidentId = incidentId, onOpenSourceBill = returnToBill)
+        return
+    }
 
     fun error(problem: Exception, uncertain: Boolean = false): String {
         if (problem is CancellationException) throw problem
@@ -232,7 +245,11 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                 } else null,
             )
             PortalPageTransition(page, modifier = Modifier.weight(1f)) { activePage ->
-                val scroll = if (activePage == BillPage.List) listScroll else rememberScrollState()
+                val scroll = when (activePage) {
+                    BillPage.List -> listScroll
+                    BillPage.Detail -> detailScroll
+                    else -> rememberScrollState()
+                }
                 Column(
                     Modifier.fillMaxSize()
                         .verticalScroll(scroll)
@@ -316,10 +333,15 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                         }
                     }
                     BillPage.Detail -> detail?.let { current ->
-                        BillDetail(current, !busy, { beginFeedback(true) }, { beginFeedback(false) }) { feedback ->
-                            perform {
-                                shownReceipt = api.billReceipt(id, feedback)
-                                if (shownReceipt == null) failure = "无法显示凭证图片。"
+                        historyState.SaveableStateProvider(id) {
+                            BillDetail(current, !busy, { beginFeedback(true) }, { beginFeedback(false) },
+                                initialIssueId, { target ->
+                                    if (target == returnToIncidentId) onBack() else incidentId = target
+                                }) { feedback ->
+                                perform {
+                                    shownReceipt = api.billReceipt(id, feedback)
+                                    if (shownReceipt == null) failure = "无法显示凭证图片。"
+                                }
                             }
                         }
                     }
@@ -431,16 +453,19 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
         }
     }
     }
-    shownReceipt?.let { image ->
-        AlertDialog(onDismissRequest = { shownReceipt = null }, title = { Text("缴费凭证") },
-            text = { Image(image.asImageBitmap(), "已上传的缴费凭证", Modifier.fillMaxWidth().heightIn(max = 380.dp)) },
-            confirmButton = { TextButton(onClick = { shownReceipt = null }) { Text("关闭") } })
-    }
+    shownReceipt?.let { image -> BillReceiptDialog(image) { shownReceipt = null } }
+}
+
+@Composable
+internal fun BillReceiptDialog(image: Bitmap, close: () -> Unit) {
+    AlertDialog(onDismissRequest = close, title = { Text("缴费凭证") },
+        text = { Image(image.asImageBitmap(), "已上传的缴费凭证", Modifier.fillMaxWidth().heightIn(max = 380.dp)) },
+        confirmButton = { TextButton(onClick = close) { Text("关闭") } })
 }
 
 @Composable
 private fun BillDetail(detail: JSONObject, enabled: Boolean, pay: () -> Unit, issue: () -> Unit,
-    receipt: (Long) -> Unit) {
+    sourceIssueId: Long?, openIncident: (Long) -> Unit, receipt: (Long) -> Unit) {
     val current = detail.getJSONObject("current")
     val bill = current.getJSONObject("bill")
     val versionNo = bill.getInt("versionNo")
@@ -474,11 +499,23 @@ private fun BillDetail(detail: JSONObject, enabled: Boolean, pay: () -> Unit, is
     } else {
         Text("当前账号仅可查看此账单。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+    BillHistory(bill.getLong("id"), versionNo, detail.getJSONArray("history").entries(), enabled, receipt,
+        openIncident = openIncident, sourceIssueId = sourceIssueId)
+}
+
+@Composable
+internal fun BillHistory(billId: Long, versionNo: Int, versions: List<JSONObject>, enabled: Boolean,
+    receipt: (Long) -> Unit, openIncident: (Long) -> Unit, transferIssue: ((Long) -> Unit)? = null,
+    sourceIssueId: Long? = null) {
     BillTitle("账单时间线")
-    detail.getJSONArray("history").entries().forEach { history ->
+    versions.forEach { history ->
         val version = history.getJSONObject("version")
         val number = version.getInt("versionNo")
-        var expanded by remember(bill.getLong("id"), number) { mutableStateOf(number == versionNo) }
+        val issues = history.getJSONArray("issues").entries()
+        val containsSource = sourceIssueId != null && issues.any { it.getLong("id") == sourceIssueId }
+        var expanded by rememberSaveable(billId, number, sourceIssueId) {
+            mutableStateOf(containsSource || number == versionNo)
+        }
         BillCard {
             OutlinedButton(onClick = { expanded = !expanded }) {
                 Text("第 $number 版 · ¥" + version.money("amountDue") + if (expanded) " · 收起" else " · 展开")
@@ -503,16 +540,46 @@ private fun BillDetail(detail: JSONObject, enabled: Boolean, pay: () -> Unit, is
                         Text("查看缴费凭证 #" + p.field("id"))
                     }
                 }
-                history.getJSONArray("issues").entries().forEach { item ->
+                issues.forEach { item ->
                     HorizontalDivider()
-                    Text("信息反馈 #" + item.field("id") + " · " + billTime(item.field("reportedAt")))
-                    Text(item.field("reporter") + " · " + item.field("note"))
-                    item.optJSONObject("resolution")?.let { r ->
-                        Text("社区处理 #" + r.field("id") + " · " + r.field("status"))
-                        if (r.field("result").isNotBlank()) Text(r.field("result"))
-                    } ?: Text("暂无可查看的社区处理结果。")
+                    BillIssueDetails(item, number, enabled, item.getLong("id") == sourceIssueId,
+                        openIncident, transferIssue)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BillIssueDetails(item: JSONObject, version: Int, enabled: Boolean, source: Boolean,
+    openIncident: (Long) -> Unit, transferIssue: ((Long) -> Unit)?) {
+    val issueId = item.getLong("id")
+    val requester = remember(issueId) { BringIntoViewRequester() }
+    if (source) LaunchedEffect(issueId) {
+        withFrameNanos { }
+        requester.bringIntoView()
+    }
+    val resolution = item.optJSONObject("resolution")
+    val incidentId = resolution?.optLong("id") ?: item.optLong("incidentId", 0L)
+    Column(Modifier.fillMaxWidth().bringIntoViewRequester(requester),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("信息反馈 #$issueId · 账单第 $version 版", style = MaterialTheme.typography.titleSmall)
+        Text(item.field("reporter") + " · " + billTime(item.field("reportedAt")))
+        Text(item.field("note"))
+        when {
+            incidentId > 0L -> {
+                if (resolution != null) {
+                    PortalInfoRow("处理状态", resolution.field("status"))
+                    if (resolution.field("result").isNotBlank()) Text(resolution.field("result"))
+                }
+                OutlinedButton(enabled = enabled, onClick = { openIncident(incidentId) }) {
+                    Text("查看处理 #$incidentId")
+                }
+            }
+            transferIssue != null -> OutlinedButton(enabled = enabled, onClick = { transferIssue(issueId) }) {
+                Text("将反馈转入异常中心")
+            }
+            else -> Text("暂无可查看的社区处理结果。")
         }
     }
 }
@@ -526,7 +593,7 @@ private fun BillCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun BillField(label: String, value: String, change: (String) -> Unit, enabled: Boolean,
+internal fun BillField(label: String, value: String, change: (String) -> Unit, enabled: Boolean,
     multiline: Boolean = false, keyboard: KeyboardType = KeyboardType.Text) {
     OutlinedTextField(value, change, Modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) },
         singleLine = !multiline, minLines = if (multiline) 2 else 1, keyboardOptions = KeyboardOptions(keyboardType = keyboard))
@@ -535,5 +602,5 @@ private fun BillField(label: String, value: String, change: (String) -> Unit, en
 private fun JSONObject.options(key: String) = getJSONArray(key).entries().map { it.field("id") to it.field("label") }
 private fun billTime(text: String) = text.replace('T', ' ').take(16)
 
-private fun JSONObject.money(key: String): String =
+internal fun JSONObject.money(key: String): String =
     field(key).toBigDecimalOrNull()?.setScale(2, java.math.RoundingMode.UNNECESSARY)?.toPlainString().orEmpty()

@@ -54,8 +54,11 @@ internal fun StaffWorkScreen(
         RestaurantMenuScreen(api, onBack, onExpired)
         return
     }
+    if (module == StaffModule.AdminBills) {
+        AdminBillsScreen(api, onBack, onExpired, initialId)
+        return
+    }
     if (module in setOf(
-            StaffModule.AdminBills,
             StaffModule.AdminIncidents,
             StaffModule.AdminPetQualifications,
             StaffModule.AdminPetRefusals,
@@ -311,11 +314,23 @@ internal fun StaffWorkScreen(
                                 rows.forEach { row ->
                                     val id = row.optLong("id")
                                     val status = row.field("status")
+                                    val (statusLabel, tone) = when (status) {
+                                        "PENDING" -> "待审核" to PortalTone.Warning
+                                        "ENABLED" -> "已启用" to PortalTone.Success
+                                        "REJECTED" -> "已驳回" to PortalTone.Danger
+                                        "REVIEW_REQUIRED" -> "待身份复核" to PortalTone.Warning
+                                        else -> status.ifBlank { "状态未知" } to PortalTone.Neutral
+                                    }
                                     PortalCard {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("${row.field("displayName")}（${row.field("username")}）", style = MaterialTheme.typography.titleMedium)
-                                            StatusPill(status, statusTone(status))
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            verticalAlignment = Alignment.Top) {
+                                            Text(row.field("displayName"), modifier = Modifier.weight(1f),
+                                                style = MaterialTheme.typography.titleMedium)
+                                            StatusPill(statusLabel, tone)
                                         }
+                                        Text(row.field("username"), modifier = Modifier.fillMaxWidth(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         PortalInfoRow("申请身份", row.field("roleLabel"))
                                         PortalInfoRow("提交时间", row.field("registeredAt"))
                                         if (status == "PENDING") {

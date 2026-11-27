@@ -3,8 +3,10 @@ package com.community.portal.household;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import java.time.ZoneId;
@@ -37,6 +39,7 @@ class MobileAdminHouseholdControllerTest {
   void nonAdminIsDenied() {
     assertThrows(AccessDeniedException.class, () -> controller.handoffs(RESIDENT));
     assertThrows(AccessDeniedException.class, () -> controller.audit(RESIDENT));
+    assertThrows(AccessDeniedException.class, () -> controller.linkUtility(null, RESIDENT));
   }
 
   @Test
@@ -47,5 +50,14 @@ class MobileAdminHouseholdControllerTest {
     when(utilityRequests.list(ADMIN, null)).thenReturn(List.of());
     assertEquals(0, controller.handoffs(ADMIN).entries().size());
     assertEquals(0, controller.audit(ADMIN).conflicts().size());
+  }
+
+  @Test
+  void manualUtilityLinkUsesExistingHouseholdRules() {
+    var input =
+        new MobileAdminHouseholdController.ManualUtilityLinkInput(
+            12, UtilityKind.WATER, "QA-12", "服务地址");
+    controller.linkUtility(input, ADMIN);
+    verify(households).linkUtility(12, UtilityKind.WATER, "QA-12", "服务地址", ADMIN);
   }
 }

@@ -106,9 +106,7 @@ class IncidentController {
         id,
         "/admin/utility-reminders/" + id,
         "/admin/utility-reminders/" + id + "/incident",
-        reminder.category() == ManualUtilityReminders.Category.OUTAGE_CHECK
-            ? Category.OUTAGE_CHECK
-            : Category.ASSISTANCE);
+        IncidentCases.manualDefaultCategory(reminder));
     model.addAttribute("transferable", true);
     return "incident/new";
   }

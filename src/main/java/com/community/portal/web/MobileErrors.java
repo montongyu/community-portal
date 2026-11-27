@@ -1,9 +1,11 @@
 package com.community.portal.web;
 
 import com.community.portal.bill.MobileAdminBillController;
+import com.community.portal.bill.MobileAdminReminderController;
 import com.community.portal.bill.MobileBillController;
 import com.community.portal.bill.MobileInboxController;
 import com.community.portal.bill.MobileIncidentController;
+import com.community.portal.bill.MobileIncidentOriginController;
 import com.community.portal.bill.MobileRepairInboxController;
 import com.community.portal.calendar.MobileCalendarController;
 import com.community.portal.household.MobileAdminHouseholdController;
@@ -49,6 +51,7 @@ import org.springframework.web.server.ResponseStatusException;
       MobileRepairInboxController.class,
       MobileInboxController.class,
       MobileIncidentController.class,
+      MobileIncidentOriginController.class,
       MobileSquareController.class,
       MobileRecurringController.class,
       MobileStaffMealController.class,
@@ -57,6 +60,7 @@ import org.springframework.web.server.ResponseStatusException;
       MobileStaffPetController.class,
       MobileAdminController.class,
       MobileAdminBillController.class,
+      MobileAdminReminderController.class,
       MobileAdminPetController.class,
       MobilePetCaseController.class,
       MobileAdminPartnerController.class,

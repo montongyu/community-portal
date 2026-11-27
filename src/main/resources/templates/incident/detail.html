@@ -69,7 +69,7 @@
         <label><span th:text="${action.publicLabel()}"></span>
           <textarea name="publicNote" th:required="${action.requiresPublic()}" maxlength="800" rows="2"></textarea>
         </label>
-        <label><span th:text="${action.name() == 'TRANSFER' ? '转交原因（内部）' : action.name() == 'REOPEN' ? '重开原因（内部）' : '核查依据或处理记录（内部）'}"></span>
+        <label><span th:text="${action.internalLabel()}"></span>
           <textarea name="internalNote" th:required="${action.requiresInternal()}" maxlength="1000" rows="2"></textarea>
         </label>
         <button type="submit" th:text="${action.label}"></button>

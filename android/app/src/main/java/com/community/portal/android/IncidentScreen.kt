@@ -21,7 +21,7 @@ import org.json.JSONObject
 
 private enum class IncidentPage { List, Detail }
 
-private data class IncidentOriginTarget(val kind: String, val id: Long)
+private data class IncidentOriginTarget(val kind: String, val id: Long, val billIssueId: Long?)
 
 @Composable
 internal fun IncidentScreen(
@@ -29,6 +29,7 @@ internal fun IncidentScreen(
     onBack: () -> Unit,
     onExpired: () -> Unit,
     initialIncidentId: Long? = null,
+    onOpenSourceBill: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
@@ -60,7 +61,8 @@ internal fun IncidentScreen(
                 "MEAL" -> MealScreen(api, backToIncident, onExpired, initialOrderId = activeOrigin.id)
                 "PET" -> PetScreen(api, backToIncident, onExpired, initialTaskId = activeOrigin.id)
                 "REPAIR" -> RepairScreen(api, false, backToIncident, onExpired, initialOrderId = activeOrigin.id)
-                "BILL" -> BillScreen(api, backToIncident, onExpired, initialBillId = activeOrigin.id)
+                "BILL" -> BillScreen(api, backToIncident, onExpired, initialBillId = activeOrigin.id,
+                    initialIssueId = activeOrigin.billIssueId, returnToIncidentId = selectedId)
                 "PLAN" -> RecurringPlanScreen(api, backToIncident, onExpired, initialPlanId = activeOrigin.id)
                 else -> backToIncident()
             }
@@ -254,7 +256,14 @@ internal fun IncidentScreen(
                                     val targetId = orig.optLong("targetId", 0L)
                                     if (targetKind.isNotBlank() && targetId > 0) {
                                         Button(
-                                            onClick = { originTarget = IncidentOriginTarget(targetKind, targetId) },
+                                            onClick = {
+                                                if (targetKind == "BILL" && onOpenSourceBill != null) {
+                                                    onOpenSourceBill()
+                                                } else {
+                                                    val issueId = if (targetKind == "BILL") orig.getLong("sourceId") else null
+                                                    originTarget = IncidentOriginTarget(targetKind, targetId, issueId)
+                                                }
+                                            },
                                             enabled = !busy,
                                             modifier = Modifier.fillMaxWidth(),
                                         ) { Text(orig.field("targetLabel").ifBlank { "查看来源业务" }) }

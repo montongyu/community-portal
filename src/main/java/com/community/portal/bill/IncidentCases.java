@@ -467,10 +467,20 @@ public class IncidentCases {
   }
 
   void requireTransferable(ManualUtilityReminders.Reminder reminder) {
-    if (reminder.status() != ManualUtilityReminders.Status.CHECK
-        && reminder.status() != ManualUtilityReminders.Status.FOLLOW_UP) {
+    if (!transferable(reminder)) {
       throw conflict("仅待核查或需跟进的人工提醒可以转入异常中心。");
     }
+  }
+
+  static boolean transferable(ManualUtilityReminders.Reminder reminder) {
+    return reminder.status() == ManualUtilityReminders.Status.CHECK
+        || reminder.status() == ManualUtilityReminders.Status.FOLLOW_UP;
+  }
+
+  static Category manualDefaultCategory(ManualUtilityReminders.Reminder reminder) {
+    return reminder.category() == ManualUtilityReminders.Category.OUTAGE_CHECK
+        ? Category.OUTAGE_CHECK
+        : Category.ASSISTANCE;
   }
 
   @Transactional

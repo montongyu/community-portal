@@ -143,13 +143,20 @@ internal class AccountApi(private val context: Context, private val endpoint: St
                 "photo", "repair-photo", photo)
         }
 
-    suspend fun billReceipt(id: Long, feedback: Long): Bitmap? = withContext(Dispatchers.IO) {
-        repairPreview(request("/bills/$id/receipts/$feedback"))
+    suspend fun billReceipt(id: Long, feedback: Long, administrator: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
+        val root = if (administrator) "/admin/bills" else "/bills"
+        repairPreview(request("$root/$id/receipts/$feedback"))
     }
 
-    suspend fun incidentAttachment(id: Long): Bitmap? = withContext(Dispatchers.IO) {
-        repairPreview(request("/incidents/$id/attachment"))
+    suspend fun incidentAttachment(id: Long, administrator: Boolean = false): Bitmap? = withContext(Dispatchers.IO) {
+        val root = if (administrator) "/admin/incidents" else "/incidents"
+        repairPreview(request("$root/$id/attachment"))
     }
+
+    suspend fun registerIncident(path: String, fields: Map<String, String>, photo: Uri?): JSONObject =
+        withContext(Dispatchers.IO) {
+            multipart(path, fields, "attachment", "incident-photo", photo?.let(::readUploadImage))
+        }
 
     suspend fun submitBillPayment(id: Long, fields: Map<String, String>, photo: ByteArray?): JSONObject =
         withContext(Dispatchers.IO) { multipart("/bills/$id/payments", fields, "receipt", "payment-receipt", photo) }
@@ -169,13 +176,13 @@ internal class AccountApi(private val context: Context, private val endpoint: St
     suspend fun submitStaffDish(path: String, fields: Map<String, String>, photoUri: Uri?,
         snapshotUri: Uri? = null): JSONObject = withContext(Dispatchers.IO) {
         val parts = buildList {
-            photoUri?.let { add(UploadPart("photo", "dish-photo", readMenuImage(it))) }
-            snapshotUri?.let { add(UploadPart("snapshot", "ingredient-snapshot", readMenuImage(it))) }
+            photoUri?.let { add(UploadPart("photo", "dish-photo", readUploadImage(it))) }
+            snapshotUri?.let { add(UploadPart("snapshot", "ingredient-snapshot", readUploadImage(it))) }
         }
         multipart(path, fields, parts)
     }
 
-    private fun readMenuImage(uri: Uri): ByteArray =
+    private fun readUploadImage(uri: Uri): ByteArray =
         context.contentResolver.openInputStream(uri)?.use { stream ->
             val buffer = java.io.ByteArrayOutputStream()
             val chunk = ByteArray(8192)
@@ -228,7 +235,7 @@ internal class AccountApi(private val context: Context, private val endpoint: St
             connection.instanceFollowRedirects = false
             connection.requestMethod = method
             val image = method == "GET" && (path.endsWith("/photo") || path.endsWith("/proof") ||
-                path == "/profile/avatar" || path.startsWith("/square/avatars/") || "/photos/" in path)
+                path == "/profile/avatar" || path.startsWith("/square/avatars/") || "/photos/" in path || "/receipts/" in path)
             connection.setRequestProperty("Accept", if (image) "image/*, application/json" else "application/json")
             cookie?.let { connection.setRequestProperty("Cookie", "JSESSIONID=$it") }
             csrf?.let { connection.setRequestProperty(it.getString("header"), it.getString("token")) }

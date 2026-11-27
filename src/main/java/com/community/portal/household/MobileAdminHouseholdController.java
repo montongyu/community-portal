@@ -1,12 +1,15 @@
 package com.community.portal.household;
 
+import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import com.community.portal.identity.SecurityConfig;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -14,6 +17,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping(SecurityConfig.MOBILE + "/admin/households")
@@ -78,11 +82,17 @@ public class MobileAdminHouseholdController {
 
   record UtilityLinkDecisionInput(UtilityLinkRequests.Decision decision, String note) {}
 
+  record UtilityKindOption(String id, String label) {}
+
+  record ManualUtilityLinkInput(
+      long householdId, UtilityKind kind, String number, String address) {}
+
   record AuditSummary(
       List<ConflictView> conflicts,
       List<HouseholdView> households,
       long pendingUtilityLinks,
-      List<UtilityLinkView> utilityLinks) {}
+      List<UtilityLinkView> utilityLinks,
+      List<UtilityKindOption> utilityKinds) {}
 
   @GetMapping("/handoffs")
   HandoffList handoffs(@ModelAttribute("currentActor") Actor actor) {
@@ -157,7 +167,23 @@ public class MobileAdminHouseholdController {
                         q.reviewNote()))
             .toList();
     long pendingLinks = allLinks.stream().filter(q -> "PENDING".equals(q.status())).count();
-    return new AuditSummary(conflicts, homes, pendingLinks, allLinks);
+    var kinds =
+        Arrays.stream(UtilityKind.values())
+            .map(k -> new UtilityKindOption(k.name(), k.label))
+            .toList();
+    return new AuditSummary(conflicts, homes, pendingLinks, allLinks, kinds);
+  }
+
+  @PostMapping("/utility-links")
+  AuditSummary linkUtility(
+      @RequestBody ManualUtilityLinkInput input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null || input.householdId() <= 0 || input.kind() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择家庭和费用类型。");
+    }
+    households.linkUtility(
+        input.householdId(), input.kind(), input.number(), input.address(), actor);
+    return audit(actor);
   }
 
   @PostMapping("/utility-links/{id}")
@@ -167,8 +193,7 @@ public class MobileAdminHouseholdController {
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.ADMIN);
     if (input == null || input.decision() == null) {
-      throw new org.springframework.web.server.ResponseStatusException(
-          org.springframework.http.HttpStatus.BAD_REQUEST, "请选择审核结论。");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择审核结论。");
     }
     utilityRequests.review(id, input.decision(), input.note() == null ? "" : input.note(), actor);
     return audit(actor);

@@ -1,6 +1,8 @@
 package com.community.portal.android
 
+import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -8,6 +10,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -23,12 +27,18 @@ internal fun AdminExtraWorkScreen(
     initialId: Long? = null,
     queueState: String? = null,
     reviewId: Long? = null,
+    onOpenReminder: (() -> Unit)? = null,
+    onOpenBillIssue: (() -> Unit)? = null,
+    onOpenBusinessOrigin: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
-    var billPage by remember { mutableIntStateOf(1) }
     var selectedId by remember(module, initialId) { mutableLongStateOf(initialId ?: 0L) }
     var listData by remember { mutableStateOf<JSONObject?>(null) }
+    var incidentFilter by remember { mutableStateOf(AdminIncidentFilter()) }
+    var appliedIncidentFilter by remember { mutableStateOf(AdminIncidentFilter()) }
+    var loadedIncidentFilter by remember { mutableStateOf<AdminIncidentFilter?>(null) }
+    var incidentFiltersExpanded by remember { mutableStateOf(false) }
     var detailData by remember { mutableStateOf<JSONObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
@@ -37,6 +47,52 @@ internal fun AdminExtraWorkScreen(
     var notice by remember { mutableStateOf("") }
     var noteInput by remember { mutableStateOf("") }
     var extraInput by remember { mutableStateOf("") }
+    var sourceReminderId by remember { mutableLongStateOf(0L) }
+    var sourceBillIssue by remember { mutableStateOf<JSONObject?>(null) }
+    var showOriginLookup by remember { mutableStateOf(false) }
+    var businessOrigin by remember { mutableStateOf<BusinessIncidentOrigin?>(null) }
+    var incidentPhoto by remember(selectedId) { mutableStateOf<Bitmap?>(null) }
+    val incidentScroll = key(selectedId) { rememberScrollState() }
+
+    businessOrigin?.let { origin ->
+        val returnToIncident: () -> Unit = { businessOrigin = null; reload++ }
+        if (origin.source == "REPAIR") {
+            StaffWorkScreen(api, StaffModule.AdminRepairs, returnToIncident, onExpired, initialId = origin.id)
+        } else {
+            AdminIncidentOriginScreen(api, emptyList(), returnToIncident, onExpired, initialOrigin = origin,
+                returnToIncidentId = selectedId)
+        }
+        return
+    }
+
+    val sources = if (module == StaffModule.AdminIncidents) {
+        listData?.optJSONObject("filters")?.optJSONArray("sources")?.entries().orEmpty()
+            .filter { it.field("id") != "UTILITY_MANUAL" }
+            .map { it.field("id") to it.field("label") }
+    } else emptyList()
+    if (showOriginLookup) {
+        AdminIncidentOriginScreen(api, sources, onBack = {
+            showOriginLookup = false
+        }, onExpired = onExpired)
+        return
+    }
+
+    sourceBillIssue?.let { origin ->
+        val returnToIncident: () -> Unit = { sourceBillIssue = null; reload++ }
+        AdminBillsScreen(api, returnToIncident, onExpired, initialId = origin.getLong("billId"),
+            initialIssueId = origin.getLong("issueId"), returnToIncidentId = selectedId)
+        return
+    }
+
+    if (sourceReminderId > 0L) {
+        val returnToIncident: () -> Unit = {
+            sourceReminderId = 0L
+            reload++
+        }
+        AdminRemindersScreen(api, returnToIncident, onExpired, initialId = sourceReminderId,
+            onOpenIncident = returnToIncident)
+        return
+    }
 
     fun problem(failure: Exception, fallback: String = "暂时无法连接服务器，请重试。"): String {
         if (failure is CancellationException) throw failure
@@ -65,23 +121,24 @@ internal fun AdminExtraWorkScreen(
 
     BackHandler { back() }
 
-    LaunchedEffect(billPage) { scroll.scrollTo(0) }
-
-    LaunchedEffect(module, selectedId, billPage, reload) {
+    LaunchedEffect(module, selectedId, reload, appliedIncidentFilter) {
         loading = true
         error = ""
         try {
             if (selectedId > 0L) {
                 detailData = when (module) {
-                    StaffModule.AdminBills -> api.get("/admin/bills/$selectedId")
                     StaffModule.AdminIncidents -> api.get("/admin/incidents/$selectedId")
                     StaffModule.AdminPartners -> api.get("/admin/partners/$selectedId")
                     else -> null
                 }
             } else {
                 listData = when (module) {
-                    StaffModule.AdminBills -> api.get("/admin/bills?page=$billPage")
-                    StaffModule.AdminIncidents -> api.get("/admin/incidents")
+                    StaffModule.AdminIncidents -> {
+                        val requested = appliedIncidentFilter
+                        val data = api.get(requested.path())
+                        loadedIncidentFilter = requested
+                        data
+                    }
                     StaffModule.AdminPetQualifications -> api.get("/admin/pets/qualifications")
                     StaffModule.AdminPetRefusals -> api.get("/admin/pets/refusals")
                     StaffModule.AdminCatalog -> api.get("/admin/catalog")
@@ -99,19 +156,38 @@ internal fun AdminExtraWorkScreen(
         }
     }
 
-    fun submit(path: String, body: JSONObject, okMsg: String, updateList: Boolean = false) {
+    fun submit(path: String, body: JSONObject, okMsg: String, updateList: Boolean = false,
+        onSaved: () -> Unit = {}) {
+        if (loading || saving) return
+        saving = true
+        error = ""
+        notice = ""
         scope.launch {
-            saving = true
-            error = ""
-            notice = ""
             try {
                 val res = api.send(path, "POST", body)
                 if (updateList) listData = res else detailData = res
                 noteInput = ""
                 extraInput = ""
                 notice = okMsg
+                onSaved()
             } catch (failure: Exception) {
                 error = problem(failure, "提交失败，请检查输入。")
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    fun loadIncidentPhoto(id: Long) {
+        if (loading || saving) return
+        saving = true
+        error = ""
+        scope.launch {
+            try {
+                incidentPhoto = api.incidentAttachment(id, administrator = true)
+                if (incidentPhoto == null) error = "无法读取异常附件。"
+            } catch (failure: Exception) {
+                error = problem(failure)
             } finally {
                 saving = false
             }
@@ -128,7 +204,7 @@ internal fun AdminExtraWorkScreen(
             onAction = { reload++ },
         )
         PortalPageTransition(selectedId > 0L, modifier = Modifier.weight(1f), forward = selectedId > 0L) { inDetail ->
-        val pageScroll = if (!inDetail) scroll else rememberScrollState()
+        val pageScroll = if (!inDetail) scroll else incidentScroll
         Column(
             modifier = Modifier.fillMaxSize().verticalScroll(pageScroll).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -139,83 +215,8 @@ internal fun AdminExtraWorkScreen(
             if (inDetail && detailData != null) {
                 val d = detailData!!
                 when (module) {
-                    StaffModule.AdminBills -> {
-                        val b = d.getJSONObject("bill")
-                        PortalCard {
-                            AdminBillHeading(b)
-                            PortalInfoRow("户号", b.field("accountNumber"))
-                            if (b.field("address").isNotBlank()) {
-                                Text("地址", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(b.field("address"), style = MaterialTheme.typography.bodyMedium)
-                            }
-                            PortalInfoRow("账期", b.field("period"))
-                            PortalInfoRow("金额", "¥${b.opt("amount")}")
-                            PortalInfoRow("截止日期", b.field("dueDate").ifBlank { "未提供" })
-                        }
-                        val feedbacks = d.optJSONArray("feedbacks")?.entries().orEmpty()
-                        PortalCard {
-                            Text("缴费反馈审核（${feedbacks.size}）", style = MaterialTheme.typography.titleMedium)
-                            if (feedbacks.isEmpty()) {
-                                Text("暂无居民缴费反馈。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                OutlinedTextField(
-                                    value = noteInput,
-                                    onValueChange = { noteInput = it },
-                                    label = { Text("审核依据（退回时必填）") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = !saving,
-                                )
-                                feedbacks.forEach { f ->
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    val dec = f.field("decision")
-                                    PortalInfoRow("提交人", f.field("submitter"))
-                                    PortalInfoRow("提交时间", f.field("submittedAt"))
-                                    PortalInfoRow("缴费金额", "¥${f.opt("amount")}")
-                                    if (f.field("note").isNotBlank()) PortalInfoRow("备注", f.field("note"))
-                                    if (dec.isNotBlank()) {
-                                        PortalInfoRow("审核结果", "$dec ${f.field("basis")}")
-                                    } else {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
-                                                onClick = {
-                                                    submit(
-                                                        "/admin/bills/$selectedId/review",
-                                                        JSONObject()
-                                                            .put("version", f.getInt("versionNo"))
-                                                            .put("feedbackId", f.getLong("id"))
-                                                            .put("decision", "CONFIRMED")
-                                                            .put("basis", noteInput.ifBlank { "凭证核验无误" }),
-                                                        "已通过缴费反馈审核。",
-                                                    )
-                                                },
-                                                enabled = !saving,
-                                                modifier = Modifier.weight(1f),
-                                            ) { Text("核验通过") }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    submit(
-                                                        "/admin/bills/$selectedId/review",
-                                                        JSONObject()
-                                                            .put("version", f.getInt("versionNo"))
-                                                            .put("feedbackId", f.getLong("id"))
-                                                            .put("decision", "RETURNED")
-                                                            .put("basis", noteInput.ifBlank { "凭证信息不完整，请补交" }),
-                                                        "已退回缴费反馈。",
-                                                    )
-                                                },
-                                                enabled = !saving,
-                                                modifier = Modifier.weight(1f),
-                                            ) { Text("退回补交") }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     StaffModule.AdminIncidents -> {
                         val inc = d.getJSONObject("incident")
-                        val revision = d.getInt("revision")
                         PortalCard {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("${inc.field("sourceLabel")} · ${inc.field("categoryLabel")}", style = MaterialTheme.typography.titleMedium)
@@ -225,56 +226,44 @@ internal fun AdminExtraWorkScreen(
                             PortalInfoRow("发现时间", inc.field("detectedAt"))
                             PortalInfoRow("处理人", inc.field("handler").ifBlank { "未分派" })
                             Text(inc.field("description"), style = MaterialTheme.typography.bodyMedium)
+                            if (d.field("todo").isNotBlank()) PortalInfoRow("居民待办", d.field("todo"))
                             if (inc.field("result").isNotBlank()) PortalInfoRow("处理结果", inc.field("result"))
-                        }
-                        val actions = d.optJSONArray("actions")?.entries().orEmpty()
-                        if (actions.isNotEmpty()) {
-                            PortalCard {
-                                Text("登记处置进展", style = MaterialTheme.typography.titleMedium)
-                                OutlinedTextField(
-                                    value = noteInput,
-                                    onValueChange = { noteInput = it },
-                                    label = { Text("处置说明 / 居民可见结果") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = !saving,
-                                )
-                                actions.chunked(2).forEach { row ->
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        row.forEach { act ->
-                                            val actId = act.field("id")
-                                            val actLabel = act.field("label")
-                                            val reqPub = act.optBoolean("requiresPublic", false)
-                                            Button(
-                                                onClick = {
-                                                    val txt = noteInput.ifBlank { "管理员已执行：$actLabel" }
-                                                    submit(
-                                                        "/admin/incidents/$selectedId/actions",
-                                                        JSONObject()
-                                                            .put("revision", revision)
-                                                            .put("action", actId)
-                                                            .put("publicNote", if (reqPub) txt else "")
-                                                            .put("internalNote", txt),
-                                                        "已登记：$actLabel",
-                                                    )
-                                                },
-                                                enabled = !saving,
-                                                modifier = Modifier.weight(1f),
-                                            ) { Text(actLabel) }
-                                        }
-                                        if (row.size == 1) Spacer(Modifier.weight(1f))
-                                    }
+                            val reminderId = d.optLong("manualReminderId", 0L)
+                            if (reminderId > 0L) {
+                                OutlinedButton(enabled = !saving, onClick = {
+                                    if (onOpenReminder != null) onOpenReminder() else sourceReminderId = reminderId
+                                }) { Text("查看原提醒 #$reminderId") }
+                            }
+                            d.optJSONObject("billIssueOrigin")?.let { origin ->
+                                OutlinedButton(enabled = !loading && !saving, onClick = {
+                                    if (onOpenBillIssue != null) onOpenBillIssue() else sourceBillIssue = origin
+                                }) { Text("查看原账单 · 第 " + origin.getInt("versionNo") + " 版") }
+                            }
+                            d.optJSONObject("businessOrigin")?.let { data ->
+                                val source = data.field("source")
+                                val originId = data.getLong("sourceId")
+                                val label = when (source) {
+                                    "REPAIR" -> "查看原工单"
+                                    "MEAL" -> "查看原助餐订单"
+                                    "PET" -> "查看原照护任务"
+                                    "RECURRING" -> "查看原周期发生记录"
+                                    else -> "查看原业务"
                                 }
+                                OutlinedButton(enabled = !loading && !saving, onClick = {
+                                    if (source != "REPAIR" && onOpenBusinessOrigin != null) onOpenBusinessOrigin()
+                                    else businessOrigin = BusinessIncidentOrigin(source, originId)
+                                }) { Text("$label #$originId") }
+                            }
+                            if (d.optBoolean("hasAttachment")) {
+                                OutlinedButton(enabled = !loading && !saving, onClick = {
+                                    loadIncidentPhoto(inc.getLong("id"))
+                                }) { Text("查看异常附件") }
                             }
                         }
-                        val events = d.optJSONArray("events")?.entries().orEmpty()
-                        if (events.isNotEmpty()) {
-                            PortalCard {
-                                Text("处理记录", style = MaterialTheme.typography.titleMedium)
-                                events.forEach { ev ->
-                                    PortalInfoRow("${ev.field("actionLabel")} · ${ev.field("actorName")}", "${ev.field("happenedAt")} ${ev.field("note")}")
-                                }
-                            }
+                        AdminIncidentActions(d, !loading && !saving) { body, label, onSaved ->
+                            submit("/admin/incidents/$selectedId/actions", body, "已登记 $label", onSaved = onSaved)
                         }
+                        AdminIncidentTimeline(d.optJSONArray("events")?.entries().orEmpty())
                         if (inc.field("sourceLabel") == "宠物照护") {
                             AdminPetAppealSection(api, selectedId, onExpired)
                         }
@@ -334,39 +323,43 @@ internal fun AdminExtraWorkScreen(
             } else if (listData != null) {
                 val data = listData!!
                 when (module) {
-                    StaffModule.AdminBills -> {
-                        val entries = data.optJSONArray("entries")?.entries().orEmpty()
-                        if (entries.isEmpty()) PortalCard { Text("暂无水电账单。", style = MaterialTheme.typography.bodyMedium) }
-                        entries.forEach { b ->
-                            PortalCard(onClick = { selectedId = b.getLong("id") }) {
-                                AdminBillHeading(b)
-                                PortalInfoRow("户号", b.field("accountNumber"))
-                                PortalInfoRow("账期", b.field("period"))
-                                PortalInfoRow("金额", "¥${b.opt("amount")}")
-                                PortalInfoRow("截止日期", b.field("dueDate").ifBlank { "未提供" })
-                            }
-                        }
-                        val lastPage = data.optInt("lastPage", 1)
-                        if (lastPage > 1) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { billPage-- }, enabled = !loading && billPage > 1) { Text("上一页") }
-                                Text("$billPage / $lastPage")
-                                TextButton(onClick = { billPage++ }, enabled = !loading && billPage < lastPage) { Text("下一页") }
-                            }
-                        }
-                    }
-
                     StaffModule.AdminIncidents -> {
+                        if (sources.isNotEmpty()) {
+                            OutlinedButton(enabled = !loading && !saving, onClick = { showOriginLookup = true }) {
+                                Text("按编号查找原业务")
+                            }
+                        }
+                        data.optJSONObject("filters")?.let { options ->
+                            AdminIncidentFilters(options, incidentFilter, appliedIncidentFilter,
+                                expanded = incidentFiltersExpanded, enabled = !loading && !saving,
+                                onToggle = { incidentFiltersExpanded = !incidentFiltersExpanded },
+                                onChange = { incidentFilter = it },
+                                onApply = {
+                                    appliedIncidentFilter = incidentFilter
+                                    incidentFiltersExpanded = false
+                                    reload++
+                                },
+                                onClear = {
+                                    incidentFilter = AdminIncidentFilter()
+                                    appliedIncidentFilter = incidentFilter
+                                    incidentFiltersExpanded = false
+                                    reload++
+                                })
+                        }
+                        if (loadedIncidentFilter != appliedIncidentFilter) return@Column
                         val incidents = data.optJSONArray("incidents")?.entries().orEmpty()
-                        if (incidents.isEmpty()) PortalCard { Text("暂无社区异常工单。", style = MaterialTheme.typography.bodyMedium) }
+                        if (incidents.isEmpty()) PortalEmptyCard("暂无符合条件的异常。")
                         incidents.forEach { inc ->
-                            PortalCard(onClick = { selectedId = inc.getLong("id") }) {
+                            PortalCard(onClick = { if (!loading) selectedId = inc.getLong("id") }) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("#${inc.getLong("id")} · ${inc.field("categoryLabel")}", style = MaterialTheme.typography.titleMedium)
                                     StatusPill(inc.field("statusLabel"), PortalTone.Warning)
                                 }
-                                PortalInfoRow("来源 / 等级", "${inc.field("sourceLabel")} · ${inc.field("severityLabel")}")
+                                val source = inc.field("sourceLabel") + inc.field("sourceId")
+                                    .takeIf { it.isNotBlank() }?.let { " #$it" }.orEmpty()
+                                PortalInfoRow("来源 / 等级", source + " · " + inc.field("severityLabel"))
+                                PortalInfoRow("发现时间", inc.field("detectedAt"))
+                                PortalInfoRow("负责人", inc.field("handler").ifBlank { "待分派" })
                                 Text(inc.field("description"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -583,14 +576,28 @@ internal fun AdminExtraWorkScreen(
                         }
                         PortalCard {
                             Text("社区餐厅（${rests.size}）", style = MaterialTheme.typography.titleMedium)
-                            rests.forEach { r ->
-                                PortalInfoRow(r.field("name"), "${r.field("address")} · ${if (r.optBoolean("enabled")) "启用" else "停用"}")
+                            rests.forEachIndexed { index, restaurant ->
+                                if (index > 0) HorizontalDivider()
+                                CatalogEntry(
+                                    restaurant.field("name"),
+                                    restaurant.field("address"),
+                                    restaurant.optBoolean("enabled"),
+                                )
                             }
                         }
                         PortalCard {
                             Text("公共设施台账（${facs.size}）", style = MaterialTheme.typography.titleMedium)
-                            facs.forEach { f ->
-                                PortalInfoRow("${f.field("code")} ${f.field("name")}", "${f.field("category")} · ${f.field("location")}")
+                            facs.forEachIndexed { index, facility ->
+                                if (index > 0) HorizontalDivider()
+                                CatalogEntry(
+                                    facility.field("name").ifBlank { facility.field("code") },
+                                    facility.field("location"),
+                                    facility.optBoolean("enabled"),
+                                    metadata = listOfNotNull(
+                                        facility.field("code").takeIf { facility.field("name").isNotBlank() && it.isNotBlank() },
+                                        facility.field("category").takeIf(String::isNotBlank),
+                                    ).joinToString(" · "),
+                                )
                             }
                         }
                     }
@@ -680,6 +687,13 @@ internal fun AdminExtraWorkScreen(
                             PortalInfoRow("多家庭归属冲突", "${conflicts.size} 条")
                             PortalInfoRow("待审户号关联申请", "${data.optLong("pendingUtilityLinks", 0)} 条")
                             PortalInfoRow("本社区在册家庭", "${homes.size} 户")
+                        }
+                        if (module == StaffModule.AdminUtilityLinks && reviewId == null) {
+                            AdminUtilityLinkForm(homes, data.optJSONArray("utilityKinds")?.entries().orEmpty(),
+                                enabled = !loading && !saving) { body, onSaved ->
+                                submit("/admin/households/utility-links", body, "户号已关联。家属仍需单独获得权限。",
+                                    updateList = true, onSaved = onSaved)
+                            }
                         }
                         if (module == StaffModule.AdminUtilityLinks && links.isEmpty()) PortalEmptyCard("暂无户号关联申请。")
                         if (module == StaffModule.AdminUtilityLinks && links.isNotEmpty()) {
@@ -801,16 +815,30 @@ internal fun AdminExtraWorkScreen(
         }
         }
     }
+    incidentPhoto?.let { image ->
+        AlertDialog(
+            onDismissRequest = { incidentPhoto = null },
+            title = { Text("异常附件") },
+            text = {
+                Image(image.asImageBitmap(), contentDescription = "异常附件",
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp), contentScale = ContentScale.Fit)
+            },
+            confirmButton = { TextButton(onClick = { incidentPhoto = null }) { Text("关闭") } },
+        )
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AdminBillHeading(bill: JSONObject) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("${bill.field("kindLabel")}账单 #${bill.getLong("id")}", style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.align(Alignment.CenterVertically))
-        val status = bill.field("statusLabel")
-        StatusPill(status, statusTone(status), Modifier.align(Alignment.CenterVertically))
+private fun CatalogEntry(title: String, location: String, enabled: Boolean, metadata: String = "") {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top) {
+            Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            StatusPill(if (enabled) "已启用" else "已停用", if (enabled) PortalTone.Success else PortalTone.Neutral)
+        }
+        if (metadata.isNotBlank()) Text(metadata, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (location.isNotBlank()) Text(location, modifier = Modifier.fillMaxWidth(),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
