@@ -53,14 +53,27 @@
         <th:block th:insert="~{portal-nav :: navigation}"></th:block>
       </div>
       <div class="sidebar-footer">
-        <a class="sidebar-user" th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
-           th:title="|${currentActor.displayName} · ${currentActor.role.identityName}|">
-          <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
-          <span class="sidebar-user-meta">
-            <strong th:text="${currentActor.displayName}"></strong>
-            <small th:text="${currentActor.role.identityName}"></small>
-          </span>
-        </a>
+        <details class="header-account sidebar-account" data-header-account>
+          <summary class="sidebar-user account-link"
+                   th:aria-label="|${currentActor.displayName} · 账号菜单|"
+                   th:title="|${currentActor.displayName} · ${currentActor.role.identityName} · 账号菜单|">
+            <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
+            <span class="sidebar-user-meta">
+              <strong th:text="${currentActor.displayName}"></strong>
+              <small th:text="${currentActor.role.identityName}"></small>
+            </span>
+            <svg class="line-icon sidebar-user-chevron" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m18 15-6-6-6 6"></path>
+            </svg>
+          </summary>
+          <div class="header-account-actions">
+            <a th:href="@{/find}">编号检索</a>
+            <a th:href="@{/help(module=${portalPath})}">帮助</a>
+            <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
+               th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
+            <a th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'">更换头像</a>
+          </div>
+        </details>
       </div>
     </aside>
 
@@ -105,19 +118,6 @@
             </a>
             <script defer th:src="@{/assets/portal-messages.js}"></script>
             <th:block th:replace="~{appearance :: settings}"></th:block>
-            <details class="header-account" data-header-account>
-              <summary class="button account-link" th:aria-label="|${currentActor.displayName} · 账号菜单|"
-                       th:title="|${currentActor.displayName} · 账号菜单|">
-                <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
-              </summary>
-              <div class="header-account-actions">
-                <a th:href="@{/find}">编号检索</a>
-                <a th:href="@{/help(module=${portalPath})}">帮助</a>
-                <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
-                   th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
-                <a th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'">更换头像</a>
-              </div>
-            </details>
           </div>
         </div>
       </header>
