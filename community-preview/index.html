@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="青禾社区话题、问答和活动的网页预览。">
+  <meta name="theme-color" content="#f7f8f4">
+  <title>青禾社区 · 邻里广场</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#topics">跳到话题</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./index.html">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>青禾社区<small>QINGHE COMMUNITY</small></span>
+      </a>
+      <form class="search" role="search">
+        <span class="magnifier" aria-hidden="true"></span>
+        <input id="search" type="search" aria-label="搜索话题" placeholder="搜索话题、公告或活动">
+      </form>
+      <div class="topbar-actions">
+        <span class="preview-label">网页预览</span>
+        <button class="primary compose-button" type="button"><span aria-hidden="true">＋</span> 发起话题</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar">
+      <nav aria-label="话题分类">
+        <p class="nav-heading">社区空间</p>
+        <button class="nav-link" type="button" data-category="all" aria-current="page">
+          <span class="nav-icon grid-icon" aria-hidden="true"></span> 全部话题
+        </button>
+        <button class="nav-link" type="button" data-category="notice">
+          <span class="category-dot notice" aria-hidden="true"></span> 社区公告
+        </button>
+        <button class="nav-link" type="button" data-category="discussion">
+          <span class="category-dot discussion" aria-hidden="true"></span> 邻里讨论
+        </button>
+        <button class="nav-link" type="button" data-category="question">
+          <span class="category-dot question" aria-hidden="true"></span> 居民问答
+        </button>
+        <button class="nav-link" type="button" data-category="event">
+          <span class="category-dot event" aria-hidden="true"></span> 社区活动
+        </button>
+      </nav>
+      <div class="sidebar-note">
+        <span class="note-mark" aria-hidden="true">禾</span>
+        <div><strong>青禾社区</strong><p>邻里交流与社区动态</p></div>
+      </div>
+    </aside>
+
+    <main>
+      <section class="welcome" aria-labelledby="welcome-title">
+        <div class="welcome-copy">
+          <p>青禾社区 / 邻里广场</p>
+          <h1 id="welcome-title">欢迎来到邻里广场</h1>
+          <span>查看社区动态，向邻居提问，发现身边的活动。</span>
+        </div>
+        <div class="neighborhood" aria-hidden="true">
+          <div class="sun"></div>
+          <div class="hill hill-back"></div>
+          <div class="house house-tall"><i></i><i></i></div>
+          <div class="house house-wide"><i></i><i></i></div>
+          <div class="tree"></div>
+          <div class="hill hill-front"></div>
+        </div>
+      </section>
+
+      <section id="topics" class="topics" aria-labelledby="topics-title">
+        <div class="section-bar">
+          <div>
+            <h2 id="topics-title">全部话题</h2>
+            <p id="topic-count" aria-live="polite"></p>
+          </div>
+          <div class="sort-control" role="group" aria-label="排序方式">
+            <button type="button" data-sort="latest" aria-pressed="true">最新</button>
+            <button type="button" data-sort="popular" aria-pressed="false">热门</button>
+          </div>
+        </div>
+        <div id="topic-list" class="topic-list"></div>
+        <noscript><p class="empty">请启用 JavaScript 查看话题示例。</p></noscript>
+      </section>
+    </main>
+
+    <aside class="right-rail" aria-label="社区速览">
+      <section class="side-card guide">
+        <p class="guide-kicker"><span aria-hidden="true">✦</span> 新居民指南</p>
+        <h2>第一次来青禾？</h2>
+        <p>了解社区服务点、联系渠道，以及如何在广场里找到你需要的信息。</p>
+        <button type="button" class="text-button" data-topic="welcome">查看指南 <span aria-hidden="true">↗</span></button>
+      </section>
+      <section class="side-card activity">
+        <h2>近期活动</h2>
+        <button type="button" class="event-link" data-topic="market">
+          <span class="event-date">11月<strong>22</strong></span>
+          <span><strong>周日邻里交换市集</strong><small>周日 09:30 · 中心花园</small></span>
+        </button>
+        <button type="button" class="event-link" data-topic="walk">
+          <span class="event-date">11月<strong>28</strong></span>
+          <span><strong>青禾周末健走</strong><small>周六 08:00 · 东门集合</small></span>
+        </button>
+      </section>
+      <p class="rail-footer">青禾社区 · 示例内容</p>
+    </aside>
+  </div>
+
+  <template id="topic-template">
+    <article class="topic">
+      <span class="avatar" aria-hidden="true"></span>
+      <div class="topic-content">
+        <div class="topic-meta"><span class="tag"></span><span class="topic-author"></span><span class="topic-date"></span></div>
+        <h3><button class="topic-title" type="button"></button></h3>
+        <p class="topic-excerpt"></p>
+      </div>
+      <span class="topic-replies"><span class="bubble" aria-hidden="true"></span><span class="reply-count"></span></span>
+    </article>
+  </template>
+
+  <dialog id="topic-dialog" aria-labelledby="detail-title">
+    <div class="dialog-head">
+      <span id="detail-category" class="tag"></span>
+      <form method="dialog"><button class="close-button" aria-label="关闭详情">×</button></form>
+    </div>
+    <h2 id="detail-title"></h2>
+    <p id="detail-byline" class="byline"></p>
+    <p id="detail-body" class="detail-body"></p>
+    <section id="replies" class="replies" aria-label="示例回复"></section>
+  </dialog>
+
+  <dialog id="compose-dialog" aria-labelledby="compose-title">
+    <div class="dialog-head">
+      <h2 id="compose-title">发起话题</h2>
+      <form method="dialog"><button class="close-button" aria-label="关闭发布预览">×</button></form>
+    </div>
+    <p class="byline">这是一条预览话题，刷新页面后会清除。</p>
+    <form id="compose-form" class="compose-form">
+      <label>分类<select name="category"><option value="discussion">邻里讨论</option><option value="question">居民问答</option><option value="event">社区活动</option></select></label>
+      <label>标题<input name="title" required maxlength="80" placeholder="想和邻居聊些什么？"></label>
+      <label>内容<textarea name="body" required maxlength="1200" rows="5" placeholder="写下你的问题或分享。"></textarea></label>
+      <button class="primary" type="submit">添加话题到预览</button>
+    </form>
+  </dialog>
+</body>
+</html>

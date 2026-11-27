@@ -1,0 +1,7 @@
+name: qinghe-community-preview
+
+services:
+  preview:
+    build: .
+    ports:
+      - "127.0.0.1:${PREVIEW_PORT:-8090}:80"

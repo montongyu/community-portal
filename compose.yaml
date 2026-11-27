@@ -38,7 +38,7 @@ services:
       db:
         condition: service_healthy
     ports:
-      - "127.0.0.1:${APP_PORT:-8080}:8080"
+      - "0.0.0.0:${APP_PORT:-8080}:8080"
     volumes:
       - repair-uploads:/app/uploads
     healthcheck:
