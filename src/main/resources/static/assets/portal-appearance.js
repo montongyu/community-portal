@@ -18,7 +18,29 @@
     root.style.setProperty("--theme-hue", theme.hue ?? 220);
   }
 
+  const accountKey = root.dataset.appearanceAccount || "guest";
+  const BG_IMG_KEY = `portal-bg-image-${accountKey}`;
+  const BG_OPACITY_KEY = `portal-bg-opacity-${accountKey}`;
+
+  function readLocal(key) {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+  function writeLocal(key, val) {
+    try {
+      if (val === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, val);
+      return true;
+    } catch { return false; }
+  }
+  function applyBackground(dataUrl, opacityPct) {
+    const pct = Math.min(100, Math.max(5, Number(opacityPct) || 25));
+    root.toggleAttribute("data-custom-bg", Boolean(dataUrl));
+    root.style.setProperty("--portal-bg-image", dataUrl ? `url("${dataUrl}")` : "none");
+    root.style.setProperty("--portal-bg-opacity", String(pct / 100));
+  }
+
   apply(serverTheme);
+  applyBackground(readLocal(BG_IMG_KEY), readLocal(BG_OPACITY_KEY) ?? 25);
   systemDark.addEventListener("change", () => apply(preview));
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -123,6 +145,100 @@
       syncControls();
       void save(preview);
     });
+
+    // Custom background image & opacity controls
+    const bgInput = document.querySelector("#bg-image-input");
+    const bgReset = document.querySelector("[data-reset-bg]");
+    const bgPreview = document.querySelector("#bg-preview");
+    const bgPreviewImg = bgPreview?.querySelector("img");
+    const bgOpacity = document.querySelector("#bg-opacity");
+    const bgOpacityVal = document.querySelector("#bg-opacity-value");
+    const bgStatus = document.querySelector("#bg-status");
+
+    function syncBgControls() {
+      const img = readLocal(BG_IMG_KEY);
+      const pct = Math.min(100, Math.max(5, Number(readLocal(BG_OPACITY_KEY)) || 25));
+      if (bgOpacity) bgOpacity.value = String(pct);
+      if (bgOpacityVal) bgOpacityVal.textContent = `${pct}%`;
+      if (bgReset) bgReset.hidden = !img;
+      if (bgPreview && bgPreviewImg) {
+        bgPreview.hidden = !img;
+        if (img) bgPreviewImg.src = img;
+        else bgPreviewImg.removeAttribute("src");
+      }
+    }
+
+    function compressBackgroundFile(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const maxEdge = 1920;
+          let { width, height } = img;
+          if (Math.max(width, height) > maxEdge) {
+            const ratio = maxEdge / Math.max(width, height);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          let dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          if (dataUrl.length > 2_800_000) {
+            dataUrl = canvas.toDataURL("image/jpeg", 0.65);
+          }
+          resolve(dataUrl);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error("无法读取图片"));
+        };
+        img.src = url;
+      });
+    }
+
+    if (bgInput && bgOpacity) {
+      syncBgControls();
+      bgInput.addEventListener("change", async () => {
+        const file = bgInput.files?.[0];
+        if (!file) return;
+        if (bgStatus) bgStatus.textContent = "正在处理图片…";
+        try {
+          const dataUrl = await compressBackgroundFile(file);
+          if (!writeLocal(BG_IMG_KEY, dataUrl)) {
+            if (bgStatus) bgStatus.textContent = "图片过大，无法保存到本地存储。";
+            return;
+          }
+          const pct = Number(bgOpacity.value) || 25;
+          applyBackground(dataUrl, pct);
+          syncBgControls();
+          if (bgStatus) bgStatus.textContent = "背景图已生效";
+        } catch {
+          if (bgStatus) bgStatus.textContent = "无法读取该图片，请换一张重试。";
+        } finally {
+          bgInput.value = "";
+        }
+      });
+      bgOpacity.addEventListener("input", () => {
+        const pct = Number(bgOpacity.value) || 25;
+        if (bgOpacityVal) bgOpacityVal.textContent = `${pct}%`;
+        applyBackground(readLocal(BG_IMG_KEY), pct);
+      });
+      bgOpacity.addEventListener("change", () => {
+        const pct = Number(bgOpacity.value) || 25;
+        writeLocal(BG_OPACITY_KEY, String(pct));
+        if (bgStatus) bgStatus.textContent = `背景透明度已设为 ${pct}%`;
+      });
+      bgReset?.addEventListener("click", () => {
+        writeLocal(BG_IMG_KEY, null);
+        applyBackground(null, Number(bgOpacity.value) || 25);
+        syncBgControls();
+        if (bgStatus) bgStatus.textContent = "已恢复默认背景";
+      });
+    }
 
     const avatarForm = document.querySelector("[data-avatar-form]");
     if (avatarForm) {

@@ -42,6 +42,25 @@
           <button class="quiet" type="button" data-reset-appearance>恢复默认色</button>
           <span role="status" data-appearance-status></span>
         </div>
+        <div class="appearance-bg-section">
+          <div class="appearance-hue">
+            <label for="bg-opacity">自定义背景</label>
+            <output id="bg-opacity-value" for="bg-opacity">25%</output>
+          </div>
+          <div class="appearance-bg-actions">
+            <label class="button quiet appearance-bg-upload" for="bg-image-input">上传背景图</label>
+            <input id="bg-image-input" type="file" accept="image/*" hidden>
+            <button class="quiet" type="button" data-reset-bg hidden>清除背景</button>
+          </div>
+          <div id="bg-preview" class="appearance-bg-preview" hidden>
+            <img alt="当前背景预览">
+          </div>
+          <div class="appearance-hue appearance-bg-opacity-row">
+            <label for="bg-opacity">背景透明度</label>
+            <input id="bg-opacity" type="range" min="5" max="100" step="1" value="25">
+          </div>
+          <span class="secondary" role="status" id="bg-status"></span>
+        </div>
     </section>
   </form>
   <th:block th:fragment="avatar(id)">
