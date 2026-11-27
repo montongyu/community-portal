@@ -72,11 +72,11 @@
 @media print {
   body { background: white !important; color: black !important; }
   body:has(.business-print) { display: block !important; height: auto !important; }
-  body:has(.business-print) :is(.portal-header, .portal-sidebar, nav, dialog, form, button, .portal-toast, .back-link, .page-actions, .action-row,
+  body:has(.business-print) :is(.portal-header, .portal-sidebar, .portal-inset-header, .sidebar-trigger, nav, dialog, form, button, .portal-toast, .back-link, .page-actions, .action-row,
     .workflow-progress .workflow-primary, [data-workflow-primary], [data-print-exclude], [data-operation-confirm]) {
     display: none !important;
   }
-  body:has(.business-print) :is(.portal-shell, .portal-content, main) { display: block !important; max-width: none; width: auto; padding: 0; margin: 0; overflow: visible !important; }
+  body:has(.business-print) :is(.portal-app-shell, .portal-inset, .portal-shell, .portal-content, main) { display: block !important; max-width: none; width: auto; padding: 0; margin: 0; border: 0; border-radius: 0; box-shadow: none; overflow: visible !important; }
   body:has(.business-print) :is(.panel, .status) { color: black !important; background: white !important; box-shadow: none; }
   body:has(.business-print) :is(h1, h2, h3, summary) { break-after: avoid; }
   body:has(.business-print) :is(.record-list > li, figure, img) { break-inside: avoid; }
