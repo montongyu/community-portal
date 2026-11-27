@@ -33,14 +33,14 @@
     } catch { return false; }
   }
   function applyBackground(dataUrl, opacityPct) {
-    const pct = Math.min(100, Math.max(5, Number(opacityPct) || 25));
+    const pct = Math.min(100, Math.max(5, Number(opacityPct) || 60));
     root.toggleAttribute("data-custom-bg", Boolean(dataUrl));
     root.style.setProperty("--portal-bg-image", dataUrl ? `url("${dataUrl}")` : "none");
     root.style.setProperty("--portal-bg-opacity", String(pct / 100));
   }
 
   apply(serverTheme);
-  applyBackground(readLocal(BG_IMG_KEY), readLocal(BG_OPACITY_KEY) ?? 25);
+  applyBackground(readLocal(BG_IMG_KEY), readLocal(BG_OPACITY_KEY) ?? 60);
   systemDark.addEventListener("change", () => apply(preview));
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -157,7 +157,7 @@
 
     function syncBgControls() {
       const img = readLocal(BG_IMG_KEY);
-      const pct = Math.min(100, Math.max(5, Number(readLocal(BG_OPACITY_KEY)) || 25));
+      const pct = Math.min(100, Math.max(5, Number(readLocal(BG_OPACITY_KEY)) || 60));
       if (bgOpacity) bgOpacity.value = String(pct);
       if (bgOpacityVal) bgOpacityVal.textContent = `${pct}%`;
       if (bgReset) bgReset.hidden = !img;

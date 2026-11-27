@@ -1382,7 +1382,7 @@ details:not(.portal-menu):not(.header-account) > summary {
   background-size: cover;
   background-position: center;
   background-repeat: no-repeat;
-  opacity: var(--portal-bg-opacity, 0.25);
+  opacity: var(--portal-bg-opacity, 0.6);
   transition: opacity 120ms ease;
 }
 :root[data-custom-bg] .portal-app-shell {
@@ -1391,18 +1391,22 @@ details:not(.portal-menu):not(.header-account) > summary {
   background: transparent;
 }
 :root[data-custom-bg] .portal-sidebar {
-  background: color-mix(in srgb, var(--sidebar) 76%, transparent);
-  backdrop-filter: blur(12px);
+  background: color-mix(in srgb, var(--sidebar) 68%, transparent);
+  backdrop-filter: blur(6px);
 }
 :root[data-custom-bg] .portal-inset {
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  backdrop-filter: blur(10px);
+  background: transparent;
+  backdrop-filter: none;
+  border-color: color-mix(in srgb, var(--border) 65%, transparent);
+  box-shadow: none;
 }
 :root[data-custom-bg] .portal-inset-header {
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  background: color-mix(in srgb, var(--surface) 76%, transparent);
+  backdrop-filter: blur(8px);
 }
 :root[data-custom-bg] .portal-content .panel {
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(6px);
 }
 .appearance-bg-section {
   margin-top: 14px;
