@@ -1454,3 +1454,73 @@ details:not(.portal-menu):not(.header-account) > summary {
 #bg-status {
   font-size: 0.83rem;
 }
+
+/* Global Sharp Right-Angle Geometry (0px Border Radius) */
+.portal-inset {
+  margin: 0;
+  min-height: 100dvh;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+.portal-inset-header {
+  border-radius: 0;
+}
+:where(
+  .panel,
+  .portal-content .panel,
+  .portal-content .panel.workflow-progress,
+  .sidebar-brand,
+  .sidebar-brand-mark,
+  .portal-sidebar .portal-nav-link,
+  .sidebar-user,
+  .sidebar-user .account-avatar,
+  .sidebar-trigger,
+  .workbench-links a,
+  .service-icon,
+  button,
+  .button,
+  summary,
+  input,
+  select,
+  textarea,
+  .portal-search,
+  .business-search,
+  .square-tabs,
+  .square-tabs .button,
+  .square-tab-indicator,
+  .status,
+  .preview-badge,
+  .topic-tag,
+  .answer-badge,
+  .identity-badge,
+  .topic-metric,
+  .notice,
+  .empty-state,
+  .portal-dialog,
+  .portal-toast,
+  .portal-choice-panel,
+  .header-account-actions,
+  .appearance-toggle,
+  .appearance-panel,
+  .appearance-modes label > span,
+  .avatar-choice,
+  .appearance-bg-preview,
+  .calendar-grid,
+  .calendar-item,
+  .calendar-day-number time[aria-current="date"],
+  .auth-hero,
+  .auth-main,
+  .meal-photo,
+  .meal-dish-thumb,
+  .meal-card-placeholder,
+  .meal-booking-summary,
+  .photo,
+  .square-stats div,
+  .account-link,
+  .account-avatar,
+  .sample-avatar
+) {
+  border-radius: 0 !important;
+}
