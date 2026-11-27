@@ -60,13 +60,13 @@
       </th:block>
     </nav>
   </details>
-  <a th:fragment="item(label,path,symbol)" class="button portal-nav-link" th:href="@{${path}}"
+  <a th:fragment="item(label,path,symbol)" class="button portal-nav-link" th:href="@{${path}}" th:title="${label}"
      th:aria-current="${portalPath == path || (path == '/admin/utilities' &&
        (#strings.startsWith(portalPath,'/admin/bills') || #strings.startsWith(portalPath,'/admin/utility-links')
        || #strings.startsWith(portalPath,'/admin/utility-reminders'))) || (path != currentActor.role.path
        && #strings.startsWith(portalPath,path + '/')
        && !(path == '/staff/restaurant/meals' && #strings.startsWith(portalPath,path + '/orders'))) ? 'page' : null}">
-    <svg th:replace="~{portal-nav :: icon(${symbol})}"></svg><span th:text="${label}"></span>
+    <svg th:replace="~{portal-nav :: icon(${symbol})}"></svg><span class="nav-label" th:text="${label}"></span>
   </a>
   <svg th:fragment="icon(name)" class="line-icon" aria-hidden="true" viewBox="0 0 24 24">
     <use th:href="@{/assets/portal-icons.svg} + |#${name}|"></use>

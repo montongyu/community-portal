@@ -8,6 +8,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="|${title} · 社区一站式服务平台|">社区一站式服务平台</title>
+  <script th:if="${currentActor != null}">
+    try {
+      if (localStorage.getItem("portal-sidebar-collapsed") === "true") {
+        document.documentElement.dataset.sidebarCollapsed = "true";
+      }
+    } catch {}
+  </script>
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js}"></script>
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
@@ -21,63 +28,130 @@
   <script th:if="${squareSection || portalPath == '/resident/square/new' || (portalPath != null && #strings.startsWith(portalPath,'/resident/square/topics/'))}"
           th:src="@{/assets/square-interactions.js}"></script>
 </head>
-<body th:classappend="${currentActor?.role?.name() == 'ADMIN' ? 'portal-admin' : ''}">
+<body th:classappend="${signedIn ? (currentActor?.role?.name() == 'ADMIN' ? 'portal-app portal-admin' : 'portal-app') : ''}">
   <a class="skip-link" href="#portal-content">跳到主要内容</a>
-  <header class="site-header portal-header" th:classappend="${signedIn ? 'portal-signed-header' : ''}">
-    <div class="portal-wrap header-inner">
-      <a class="brand" th:href="@{/}">社区一站式服务平台</a>
-      <form th:if="${squareSection}" role="search" class="portal-search" method="get" th:action="@{/resident/square}">
-        <label class="sr-only" for="header-search">搜索话题</label>
-        <span th:replace="~{portal-nav :: icon('search')}"></span>
-        <input id="header-search" type="search" name="q" th:value="${q}" maxlength="80" placeholder="搜索话题、分类或标签">
-        <input type="hidden" name="sort" th:value="${sort}">
-        <input type="hidden" name="category" th:value="${category}">
-        <input type="hidden" name="tag" th:value="${tag}">
-        <button class="quiet search-submit" type="submit" aria-label="搜索"><svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></button>
-      </form>
-      <div class="portal-header-actions" th:if="${currentActor != null}">
-        <a class="button quiet portal-message-link" th:href="@{/messages}"
-           th:attr="data-unread-url=@{/messages/unread}">
-          <span class="portal-message-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
-              <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"></rect>
-              <path d="m3 7 7.6 6a2.25 2.25 0 0 0 2.8 0L21 7"></path>
+
+  <!-- Signed-in Shadcn Sidebar + Inset Application Shell -->
+  <div th:if="${signedIn}" class="portal-app-shell">
+    <aside class="portal-sidebar" aria-label="主侧边栏">
+      <div class="sidebar-header">
+        <a class="sidebar-brand" th:href="@{/}" title="社区一站式服务平台">
+          <span class="sidebar-brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 10.5 12 3l9 7.5"></path>
+              <path d="M5.5 9.5V20h13V9.5"></path>
+              <path d="M10 20v-5.5h4V20"></path>
             </svg>
-            <span class="portal-unread-dot" hidden></span>
           </span>
-          <span>消息</span>
+          <span class="sidebar-brand-text">
+            <strong>社区一站式服务</strong>
+            <small th:text="${currentActor.communityName ?: currentActor.role.identityName}"></small>
+          </span>
         </a>
-        <script defer th:src="@{/assets/portal-messages.js}"></script>
-        <th:block th:replace="~{appearance :: settings}"></th:block>
-        <details class="header-account" data-header-account>
-          <summary class="button account-link" th:aria-label="|${currentActor.displayName} · 账号菜单|"
-                   th:title="|${currentActor.displayName} · 账号菜单|">
-            <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
-          </summary>
-          <div class="header-account-actions">
-            <a th:href="@{/find}">编号检索</a>
-            <a th:href="@{/help(module=${portalPath})}">帮助</a>
-            <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
-               th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
-            <a th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'">更换头像</a>
+      </div>
+      <div class="sidebar-scroll">
+        <th:block th:insert="~{portal-nav :: navigation}"></th:block>
+      </div>
+      <div class="sidebar-footer">
+        <a class="sidebar-user" th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
+           th:title="|${currentActor.displayName} · ${currentActor.role.identityName}|">
+          <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
+          <span class="sidebar-user-meta">
+            <strong th:text="${currentActor.displayName}"></strong>
+            <small th:text="${currentActor.role.identityName}"></small>
+          </span>
+        </a>
+      </div>
+    </aside>
+
+    <div class="portal-inset">
+      <header class="site-header portal-header portal-inset-header">
+        <div class="inset-header-inner">
+          <div class="inset-header-left">
+            <button type="button" class="quiet sidebar-trigger" data-sidebar-toggle
+                    aria-label="展开或收起侧边栏" title="展开或收起侧边栏 (Ctrl+B)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="18" height="18" x="3" y="3" rx="2"></rect>
+                <path d="M9 3v18"></path>
+              </svg>
+            </button>
+            <span class="header-sep" aria-hidden="true"></span>
+            <nav class="header-breadcrumb" aria-label="当前位置">
+              <a class="breadcrumb-root" th:href="@{${currentActor.role.path}}" th:text="${currentActor.role.identityName}">工作台</a>
+              <span class="breadcrumb-sep" aria-hidden="true">/</span>
+              <span class="breadcrumb-current" th:text="${title}"></span>
+            </nav>
           </div>
-        </details>
+          <form th:if="${squareSection}" role="search" class="portal-search" method="get" th:action="@{/resident/square}">
+            <label class="sr-only" for="header-search">搜索话题</label>
+            <span th:replace="~{portal-nav :: icon('search')}"></span>
+            <input id="header-search" type="search" name="q" th:value="${q}" maxlength="80" placeholder="搜索话题、分类或标签">
+            <input type="hidden" name="sort" th:value="${sort}">
+            <input type="hidden" name="category" th:value="${category}">
+            <input type="hidden" name="tag" th:value="${tag}">
+            <button class="quiet search-submit" type="submit" aria-label="搜索"><svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></button>
+          </form>
+          <div class="portal-header-actions">
+            <a class="button quiet portal-message-link" th:href="@{/messages}"
+               th:attr="data-unread-url=@{/messages/unread}">
+              <span class="portal-message-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+                  <rect x="2.5" y="4.5" width="19" height="15" rx="2.5"></rect>
+                  <path d="m3 7 7.6 6a2.25 2.25 0 0 0 2.8 0L21 7"></path>
+                </svg>
+                <span class="portal-unread-dot" hidden></span>
+              </span>
+              <span>消息</span>
+            </a>
+            <script defer th:src="@{/assets/portal-messages.js}"></script>
+            <th:block th:replace="~{appearance :: settings}"></th:block>
+            <details class="header-account" data-header-account>
+              <summary class="button account-link" th:aria-label="|${currentActor.displayName} · 账号菜单|"
+                       th:title="|${currentActor.displayName} · 账号菜单|">
+                <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
+              </summary>
+              <div class="header-account-actions">
+                <a th:href="@{/find}">编号检索</a>
+                <a th:href="@{/help(module=${portalPath})}">帮助</a>
+                <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
+                   th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
+                <a th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'">更换头像</a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </header>
+
+      <div class="portal-shell portal-inset-body">
+        <script th:src="@{/assets/portal-ui.js}"></script>
+        <div id="portal-content" tabindex="-1" class="portal-content" th:classappend="${rail != null ? 'with-rail' : ''}">
+          <div class="action-row portal-return-links" th:if="${workflowSource != null || calendarBack != null}">
+            <a th:if="${workflowSource != null}" class="button quiet back-link"
+               th:href="@{/messages/{id}(id=${workflowSource.id},returnTo=${workflowSource.listBack})}">返回通知</a>
+            <a th:if="${calendarBack != null}" class="button quiet back-link" th:href="@{${calendarBack}} + '#agenda'">返回当日议程</a>
+          </div>
+          <th:block th:replace="${content}"></th:block>
+          <th:block th:replace="${rail}"></th:block>
+        </div>
       </div>
-    </div>
-  </header>
-  <div class="portal-wrap portal-shell" th:classappend="${signedIn ? 'portal-signed-shell' : ''}">
-    <th:block th:if="${signedIn}" th:insert="~{portal-nav :: navigation}"></th:block>
-    <script th:if="${signedIn}" th:src="@{/assets/portal-ui.js}"></script>
-    <div id="portal-content" tabindex="-1" class="portal-content" th:classappend="${rail != null ? 'with-rail' : ''}">
-      <div class="action-row portal-return-links" th:if="${workflowSource != null || calendarBack != null}">
-        <a th:if="${workflowSource != null}" class="button quiet back-link"
-           th:href="@{/messages/{id}(id=${workflowSource.id},returnTo=${workflowSource.listBack})}">返回通知</a>
-        <a th:if="${calendarBack != null}" class="button quiet back-link" th:href="@{${calendarBack}} + '#agenda'">返回当日议程</a>
-      </div>
-      <th:block th:replace="${content}"></th:block>
-      <th:block th:replace="${rail}"></th:block>
     </div>
   </div>
+
+  <!-- Guest / Public Shell -->
+  <th:block th:unless="${signedIn}">
+    <header class="site-header portal-header">
+      <div class="portal-wrap header-inner">
+        <a class="brand" th:href="@{/}">社区一站式服务平台</a>
+      </div>
+    </header>
+    <div class="portal-wrap portal-shell">
+      <div id="portal-content" tabindex="-1" class="portal-content" th:classappend="${rail != null ? 'with-rail' : ''}">
+        <th:block th:replace="${content}"></th:block>
+        <th:block th:replace="${rail}"></th:block>
+      </div>
+    </div>
+  </th:block>
+
   <script th:if="${signedIn}" th:src="@{/assets/portal-form-position.js}"></script>
   <p class="notice" data-operation-result="success" data-result-fallback
      th:if="${operationSaved != null}" th:text="${operationSaved}"></p>
