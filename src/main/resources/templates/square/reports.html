@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('广场举报', ~{::main})}">
 <main>
-  <p><a class="button quiet back-link" th:href="@{/admin}">返回工作台</a></p>
   <h1>广场举报</h1>
   <section class="panel">
     <p class="empty-state" th:if="${reports.empty}">本社区暂无举报。</p>

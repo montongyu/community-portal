@@ -2,7 +2,6 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('合作人员', ~{::main})}">
 <main>
-  <p><a class="button quiet back-link" th:href="@{/admin}">返回社区管理后台</a></p>
   <h1>社区基础资料</h1>
   <nav th:replace="~{catalog/parts :: tabs('partners')}"></nav>
   <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>

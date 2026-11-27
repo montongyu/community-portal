@@ -2,7 +2,6 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('餐厅订单待办', ~{::main})}">
 <main data-meal-work-list>
   <script defer th:src="@{/assets/meal.js}"></script>
-  <p><a class="list-back back-link" th:href="@{/staff/restaurant}">返回餐厅工作台</a></p>
   <h1>助餐订单</h1>
   <section class="panel">
     <form method="get" class="business-filter" th:action="@{/staff/restaurant/meals/orders}">

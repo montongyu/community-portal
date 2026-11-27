@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('确认批量工单操作', ~{::main})}">
 <main>
-  <a class="list-back back-link" th:href="@{/admin/repairs}">返回工单列表</a>
+  <a class="button quiet back-link" th:href="@{/admin/repairs}">返回工单列表</a>
   <h1 th:text="|确认${batch.operation.label}|"></h1>
   <section class="panel">
     <h2 th:text="|本次可处理 ${batch.rows.size()} 条|"></h2>

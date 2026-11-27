@@ -28,9 +28,11 @@
 .business-status[data-tone="done"] { background: var(--state-done-bg); color: var(--state-done-ink); }
 .business-status[data-tone="alert"] { background: var(--state-alert-bg); color: var(--state-alert-ink); }
 .business-status[data-tone="closed"] { background: var(--state-closed-bg); color: var(--state-closed-ink); }
-.utility-section-tabs { display: flex; flex-wrap: wrap; gap: 4px 20px; border-block-end: 1px solid var(--border); margin-block: 12px 16px; }
-.utility-section-tabs a { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; text-decoration: none; border-block-end: 3px solid transparent; }
-.utility-section-tabs a[aria-current="page"] { border-block-end-color: var(--accent); font-weight: 650; }
+.utility-section-tabs { margin-block: 12px 16px; }
+.operations-page .operations-metrics + h2 { margin-block-start: 22px; }
+.operations-metrics h3, .operations-metrics .record-list { margin-block-start: 0; }
+.operations-metrics .record-list > li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.operations-metrics .record-list .status { flex: none; }
 .search-identifier { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .search-identifier label { flex: 1 1 16rem; }
 .row-detail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-block: 8px 0; }

@@ -1,13 +1,13 @@
 <th:block xmlns:th="http://www.thymeleaf.org">
   <th:block th:fragment="heading(active, title, description, backUrl, backLabel)">
-    <p><a class="list-back back-link" data-list-back th:href="${backUrl}" th:text="${backLabel}"></a></p>
+    <p th:if="${backUrl != null}"><a class="button quiet back-link" data-list-back th:href="${backUrl}" th:text="${backLabel}"></a></p>
     <h1 th:text="${title}"></h1>
     <p class="secondary" th:unless="${#strings.isEmpty(description)}" th:text="${description}"></p>
     <nav th:replace="~{household/utility-tabs :: tabs(${active})}"></nav>
   </th:block>
-  <nav th:fragment="tabs(active)" class="utility-section-tabs" aria-label="水电管理">
-    <a th:href="@{/admin/bills}" th:aria-current="${active == 'bills' ? 'page' : null}">账单管理</a>
-    <a th:href="@{/admin/utility-reminders}" th:aria-current="${active == 'reminders' ? 'page' : null}">提醒管理</a>
-    <a th:href="@{/admin/utility-links}" th:aria-current="${active == 'accounts' ? 'page' : null}">户号管理</a>
+  <nav th:fragment="tabs(active)" class="square-tabs utility-section-tabs" data-page-tabs aria-label="水电管理">
+    <a class="button quiet" th:href="@{/admin/bills}" th:aria-current="${active == 'bills' ? 'page' : null}">账单管理</a>
+    <a class="button quiet" th:href="@{/admin/utility-reminders}" th:aria-current="${active == 'reminders' ? 'page' : null}">提醒管理</a>
+    <a class="button quiet" th:href="@{/admin/utility-links}" th:aria-current="${active == 'accounts' ? 'page' : null}">户号管理</a>
   </nav>
 </th:block>

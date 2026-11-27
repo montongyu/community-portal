@@ -26,15 +26,6 @@
     catch { return null; }
   }
 
-  function animateTab(tab) {
-    slider?.select(tab);
-    const left = tab.offsetLeft;
-    const right = left + tab.offsetWidth;
-    if (left < nav.scrollLeft || right > nav.scrollLeft + nav.clientWidth) {
-      nav.scrollTo({left: left - (nav.clientWidth - tab.offsetWidth) / 2, behavior: "instant"});
-    }
-  }
-
   function activate(name, updateAddress, target) {
     const selected = tabs.find(tab => tab.dataset.petTab === name) || initial;
     active = selected.dataset.petTab;
@@ -46,7 +37,7 @@
       tab.tabIndex = current ? 0 : -1;
     }
     for (const panel of panels) panel.hidden = panel.dataset.petPanel !== active;
-    animateTab(selected);
+    slider?.select(selected);
     if (updateAddress) {
       const url = new URL(location.href);
       url.searchParams.set("tab", active);
