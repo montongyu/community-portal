@@ -135,20 +135,7 @@ class OperationsController {
     model.addAttribute("computedAt", OffsetDateTime.now(zone));
     model.addAttribute("metric", metric);
     if (metric == null) {
-      var summaries = new ArrayList<Summary>();
-      for (var item : Metric.values()) {
-        var counts =
-            query(
-                    "SELECT count(*) AS amount,count(hours) AS timed,avg(hours) AS average FROM ("
-                        + item.sql
-                        + ") data",
-                    period,
-                    actor)
-                .query(Counts.class)
-                .single();
-        summaries.add(new Summary(item, counts));
-      }
-      model.addAttribute("summaries", summaries);
+      model.addAttribute("summaries", summaries(period, actor));
       model.addAttribute("work", workbench.load(actor).groups());
     } else {
       int current = Math.max(1, Math.min(page, 100000));
@@ -167,6 +154,49 @@ class OperationsController {
       model.addAttribute("hasNext", rows.size() > 40);
     }
     return "operations";
+  }
+
+  record MobileMetric(String label, long count, long timed, Double average) {}
+
+  record MobileOverview(LocalDate from, LocalDate to, java.util.List<MobileMetric> metrics) {}
+
+  @GetMapping(com.community.portal.identity.SecurityConfig.MOBILE + "/workbench/operations")
+  @org.springframework.web.bind.annotation.ResponseBody
+  MobileOverview mobileOverview(
+      @RequestParam(required = false) LocalDate from,
+      @RequestParam(required = false) LocalDate to,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    var dates = period(from, to);
+    return new MobileOverview(
+        dates.from(),
+        dates.to(),
+        summaries(dates, actor).stream()
+            .map(
+                row ->
+                    new MobileMetric(
+                        row.metric().label,
+                        row.counts().amount(),
+                        row.counts().timed(),
+                        row.counts().average()))
+            .toList());
+  }
+
+  private java.util.List<Summary> summaries(Period period, Actor actor) {
+    var summaries = new ArrayList<Summary>();
+    for (var item : Metric.values()) {
+      var counts =
+          query(
+                  "SELECT count(*) AS amount,count(hours) AS timed,avg(hours) AS average FROM ("
+                      + item.sql
+                      + ") data",
+                  period,
+                  actor)
+              .query(Counts.class)
+              .single();
+      summaries.add(new Summary(item, counts));
+    }
+    return summaries;
   }
 
   @GetMapping("/admin/operations/export.csv")

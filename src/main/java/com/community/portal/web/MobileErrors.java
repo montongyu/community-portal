@@ -38,6 +38,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RestControllerAdvice(
     assignableTypes = {
       MobileAccountController.class,
+      MobileWorkbenchController.class,
       MobileMealController.class,
       MobilePetController.class,
       MobileRepairController.class,

@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans, Incidents, Square, Staff }
+private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans, Incidents, Square, Staff, WorkbenchLink }
 
 @Composable
 internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppearance, onAppearanceChange: (PortalAppearance) -> Unit, connectionScreen: () -> Unit) {
@@ -51,6 +51,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
     var screen by remember { mutableStateOf(Screen.Loading) }
     var workspacePage by remember { mutableStateOf(WorkspacePage.Home) }
     var unreadCount by remember { mutableLongStateOf(0) }
+    var workbenchLink by remember { mutableStateOf<WorkbenchLink?>(null) }
     var staffModule by remember { mutableStateOf<StaffModule?>(null) }
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var options by remember { mutableStateOf<JSONObject?>(null) }
@@ -99,6 +100,11 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
         }
     }
 
+    fun openWorkbenchLink(link: WorkbenchLink) {
+        workbenchLink = link
+        navigate(Screen.WorkbenchLink)
+    }
+
     suspend fun enter(account: JSONObject) {
         api.workspace(account)
         profile = account
@@ -125,12 +131,12 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
     val current = profile
     val role = current?.field("role").orEmpty()
     val workspacePages = workspacePages(role)
-    val showNavigation = workspacePages.size > 1 && screen in setOf(Screen.Workspace, Screen.Square, Screen.RepairMessages)
-    LaunchedEffect(role, current?.optLong("accountId"), screen, resume) {
-        if (role != "RESIDENT" || screen !in setOf(Screen.Workspace, Screen.Square)) return@LaunchedEffect
+    val showNavigation = workspacePages.size > 1 && screen in setOf(Screen.Workspace, Screen.Square)
+    LaunchedEffect(current?.optLong("accountId"), screen, resume) {
+        if (current == null || screen != Screen.Workspace) return@LaunchedEffect
         while (true) {
             try {
-                unreadCount = api.get("/messages?page=1").optLong("unreadCount")
+                unreadCount = api.get("/messages/unread").optLong("unreadCount")
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
@@ -170,6 +176,10 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
             forward = screen != Screen.Workspace && screen != Screen.Login && screen != Screen.Profile,
         ) { activeScreen ->
             when (activeScreen) {
+                Screen.WorkbenchLink -> workbenchLink?.let { link ->
+                    WorkbenchLinkScreen(api, link, { navigate(Screen.Workspace) },
+                        { unbind("会话已失效，请重新登录。") })
+                }
                 Screen.Staff -> if (activeStaff != null) {
                     StaffWorkScreen(
                         api,
@@ -235,8 +245,9 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
                     Column(Modifier.fillMaxSize().imePadding()) {
                         when (activeScreen) {
                             Screen.Workspace -> if (current != null) WorkspaceHeading(
-                                workspacePage, current, bitmap, busy, appearance, onAppearanceChange,
+                                current, bitmap, busy, appearance, onAppearanceChange, unreadCount > 0,
                                 openProfile = { navigate(Screen.Profile); call { profile = api.session() } },
+                                openMessages = { navigate(Screen.RepairMessages) },
                             )
                             Screen.Profile -> PortalTopBar("个人信息", "工作台", { navigate(Screen.Workspace) }, busy)
                             Screen.Password -> PortalTopBar("修改密码", "返回", { navigate(Screen.Profile) }, busy)
@@ -284,7 +295,16 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
                                         navigate(Screen.Login)
                                         message = result.getString("message")
                                     } })
-                                Screen.Workspace -> if (current != null) Workspace(role, workspacePage, busy,
+                                Screen.Workspace -> if (current != null) {
+                                    val section = when (workspacePage) {
+                                        WorkspacePage.Home -> WorkbenchSection.Tasks
+                                        WorkspacePage.Schedule -> WorkbenchSection.Upcoming
+                                        WorkspacePage.Operations -> WorkbenchSection.Operations
+                                        else -> null
+                                    }
+                                    if (section != null) LiveWorkbench(api, section, resume, ::openWorkbenchLink,
+                                        { unbind("会话已失效，请重新登录。") })
+                                    Workspace(role, workspacePage, busy,
                                     openRepairs = { navigate(Screen.Repairs) },
                                     openMeals = { navigate(Screen.Meals) },
                                     openPets = { navigate(Screen.Pets) },
@@ -292,7 +312,9 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
                                     openCalendar = { navigate(Screen.Calendar) },
                                     openPlans = { navigate(Screen.Plans) },
                                     openIncidents = { navigate(Screen.Incidents) },
-                                    openStaff = { module -> staffModule = module; navigate(Screen.Staff) })
+                                    openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
+                                    openOperations = { openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations")) })
+                                }
                                 Screen.Profile -> if (current != null) ProfileForm(current, busy,
                                     save = { fields -> call {
                                         profile = api.send("/profile", "PUT", fields)
@@ -309,8 +331,7 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
                                     signOut = { call {
                                         api.send("/logout", "POST")
                                         unbind("已退出登录。")
-                                    } },
-                                    back = { navigate(Screen.Workspace) })
+                                    } })
                                 Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                                     call {
                                         api.send("/profile/password", "POST", fields)
@@ -327,13 +348,11 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
         if (showNavigation) {
             val activePage = when (screen) {
                 Screen.Square -> WorkspacePage.Square
-                Screen.RepairMessages -> WorkspacePage.Inbox
                 else -> workspacePage
             }
-            WorkspaceNavigation(workspacePages, activePage, unreadCount > 0, !busy) { page ->
+            WorkspaceNavigation(workspacePages, activePage, !busy) { page ->
                 when (page) {
                     WorkspacePage.Square -> navigate(Screen.Square)
-                    WorkspacePage.Inbox -> navigate(Screen.RepairMessages)
                     else -> {
                         workspacePage = page
                         navigate(Screen.Workspace)
@@ -547,26 +566,25 @@ private enum class WorkspacePage(val label: String, val icon: PortalIconKind) {
     Operations("运营", PortalIconKind.Recurring),
     Community("广场", PortalIconKind.Square),
     Square("广场", PortalIconKind.Square),
-    Inbox("消息", PortalIconKind.Envelope),
 }
 
 private fun workspacePages(role: String) = when (role) {
-    "RESIDENT" -> listOf(WorkspacePage.Home, WorkspacePage.Services, WorkspacePage.Schedule, WorkspacePage.Square, WorkspacePage.Inbox)
+    "RESIDENT" -> listOf(WorkspacePage.Home, WorkspacePage.Services, WorkspacePage.Schedule, WorkspacePage.Square)
     "ADMIN" -> listOf(WorkspacePage.Home, WorkspacePage.Services, WorkspacePage.Operations, WorkspacePage.Community)
     else -> listOf(WorkspacePage.Home)
 }
 
 private fun workspaceItems(role: String, page: WorkspacePage): List<String> = when (role) {
     "RESIDENT" -> when (page) {
-        WorkspacePage.Home -> listOf("报修与便民", "水电账单")
+        WorkspacePage.Home -> listOf("家庭日历", "异常中心", "报修与便民", "水电账单")
         WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "水电账单", "异常中心")
         WorkspacePage.Schedule -> listOf("家庭日历", "周期计划")
         else -> emptyList()
     }
     "ADMIN" -> when (page) {
         WorkspacePage.Home -> listOf("水电管理", "报修与便民")
-        WorkspacePage.Services -> listOf("水电管理", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")
-        WorkspacePage.Operations -> listOf("社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对")
+        WorkspacePage.Services -> listOf("水电管理", "户号关联", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")
+        WorkspacePage.Operations -> listOf("运营概览", "社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对")
         WorkspacePage.Community -> listOf("帖子审核", "处理举报", "活动管理", "愿望清单")
         else -> emptyList()
     }
@@ -578,18 +596,25 @@ private fun workspaceItems(role: String, page: WorkspacePage): List<String> = wh
 }
 
 @Composable
-private fun WorkspaceHeading(page: WorkspacePage, profile: JSONObject, bitmap: Bitmap?, busy: Boolean,
-    appearance: PortalAppearance, onAppearanceChange: (PortalAppearance) -> Unit, openProfile: () -> Unit) {
+private fun WorkspaceHeading(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, appearance: PortalAppearance,
+    onAppearanceChange: (PortalAppearance) -> Unit, hasUnread: Boolean, openProfile: () -> Unit,
+    openMessages: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(page.label, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                IconButton(onClick = openProfile, enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = "个人信息" }) {
+                    Avatar(profile, bitmap)
+                }
+                Spacer(Modifier.weight(1f))
                 PortalAppearanceButtons(appearance, onAppearanceChange)
-                if (page == WorkspacePage.Home) {
-                    IconButton(onClick = openProfile, enabled = !busy,
-                        modifier = Modifier.semantics { contentDescription = "个人信息" }) {
-                        Avatar(profile, bitmap)
+                IconButton(onClick = openMessages, enabled = !busy, modifier = Modifier.semantics {
+                    contentDescription = if (hasUnread) "消息，有未读消息" else "消息"
+                }) {
+                    Box {
+                        PortalVectorIcon(PortalIconKind.Envelope, MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (hasUnread) UnreadDot(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp))
                     }
                 }
             }
@@ -599,22 +624,17 @@ private fun WorkspaceHeading(page: WorkspacePage, profile: JSONObject, bitmap: B
 }
 
 @Composable
-private fun WorkspaceNavigation(pages: List<WorkspacePage>, activePage: WorkspacePage, unread: Boolean,
+private fun WorkspaceNavigation(pages: List<WorkspacePage>, activePage: WorkspacePage,
     enabled: Boolean, select: (WorkspacePage) -> Unit) {
     NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
         pages.forEach { page ->
-            val showDot = page == WorkspacePage.Inbox && unread
             NavigationBarItem(
                 selected = activePage == page,
                 onClick = { if (page != activePage) select(page) },
                 enabled = enabled,
-                modifier = if (showDot) Modifier.semantics { contentDescription = "消息，有未读消息" } else Modifier,
                 icon = {
-                    Box {
-                        PortalVectorIcon(page.icon, if (activePage == page) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (showDot) UnreadDot(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp))
-                    }
+                    PortalVectorIcon(page.icon, if (activePage == page) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant)
                 },
                 label = { Text(page.label, maxLines = 1) },
                 colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
@@ -645,6 +665,8 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
     "活动管理" -> ServiceStyle(PortalIconKind.Calendar, "查看与管理社区活动", Color(0xFFECEBFA), Color(0xFF47429A))
     "愿望清单" -> ServiceStyle(PortalIconKind.Message, "登记与更新处理进度", Color(0xFFE4F4F6), Color(0xFF156570))
     "菜单和供餐" -> ServiceStyle(PortalIconKind.Meal, "餐厅时段与菜品目录", Color(0xFFFFEFE6), Color(0xFFB54D1E))
+    "户号关联" -> ServiceStyle(PortalIconKind.Bill, "审核居民提交的户号", Color(0xFFE4F4F6), Color(0xFF156570))
+    "运营概览" -> ServiceStyle(PortalIconKind.Calendar, "查看社区业务统计", Color(0xFFECEBFA), Color(0xFF47429A))
     "水电管理" -> ServiceStyle(PortalIconKind.Bill, "账单核查与缴费审核", Color(0xFFE4F4F6), Color(0xFF156570))
     "宠物照护审核" -> ServiceStyle(PortalIconKind.Pet, "审批照护者接单资格", Color(0xFFE5F4EB), Color(0xFF1F6E43))
     "拒绝派单申请" -> ServiceStyle(PortalIconKind.Incident, "审批照护拒绝派单", Color(0xFFFDECEC), Color(0xFFB3261E))
@@ -659,7 +681,8 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
 @Composable
 private fun Workspace(role: String, page: WorkspacePage, busy: Boolean, openRepairs: () -> Unit,
     openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit,
-    openPlans: () -> Unit, openIncidents: () -> Unit, openStaff: (StaffModule) -> Unit) {
+    openPlans: () -> Unit, openIncidents: () -> Unit, openStaff: (StaffModule) -> Unit,
+    openOperations: () -> Unit) {
     val items = workspaceItems(role, page).mapNotNull { item ->
         val target: (() -> Unit)? = when (role) {
             "RESIDENT" -> when (item) {
@@ -693,6 +716,8 @@ private fun Workspace(role: String, page: WorkspacePage, busy: Boolean, openRepa
             }
             "ADMIN" -> when (item) {
                 "水电管理" -> { { openStaff(StaffModule.AdminBills) } }
+                "户号关联" -> { { openStaff(StaffModule.AdminUtilityLinks) } }
+                "运营概览" -> openOperations
                 "报修与便民" -> { { openStaff(StaffModule.AdminRepairs) } }
                 "异常中心" -> { { openStaff(StaffModule.AdminIncidents) } }
                 "账号审核" -> { { openStaff(StaffModule.AdminRegistrations) } }
@@ -770,7 +795,7 @@ internal fun JSONObject.field(name: String): String = if (isNull(name)) "" else 
 @Composable
 private fun ProfileForm(profile: JSONObject, busy: Boolean, save: (JSONObject) -> Unit,
     chooseAvatar: (String) -> Unit, upload: () -> Unit, password: () -> Unit, households: () -> Unit,
-    serverSettings: () -> Unit, signOut: () -> Unit, back: () -> Unit) {
+    serverSettings: () -> Unit, signOut: () -> Unit) {
     var name by remember(profile.field("displayName")) { mutableStateOf(profile.field("displayName")) }
     var phone by remember(profile.field("phone")) { mutableStateOf(profile.field("phone")) }
     var email by remember(profile.field("email")) { mutableStateOf(profile.field("email")) }
@@ -806,7 +831,6 @@ private fun ProfileForm(profile: JSONObject, busy: Boolean, save: (JSONObject) -
     }
     TextButton(onClick = serverSettings, enabled = !busy) { Text("设置后端地址") }
     OutlinedButton(onClick = signOut, enabled = !busy) { Text("退出登录") }
-    TextButton(onClick = back, enabled = !busy) { Text("‹ 返回工作台") }
 }
 
 @Composable

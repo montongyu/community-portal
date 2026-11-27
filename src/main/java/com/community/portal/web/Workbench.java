@@ -18,10 +18,14 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.function.Function;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.util.UriComponentsBuilder;
 
 @Service
 public class Workbench {
@@ -143,6 +147,88 @@ public class Workbench {
                   planChanges(actor)));
       case RESIDENT -> resident(actor);
     };
+  }
+
+  public record QueueRow(String title, String context, String href) {}
+
+  public record Queue(List<QueueRow> entries, int page, int lastPage) {}
+
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+  public Queue queue(String href, int page, Actor actor) {
+    var task =
+        load(actor).groups().stream()
+            .flatMap(group -> group.items().stream())
+            .filter(item -> item.href().equals(href))
+            .findFirst()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到该工作队列。"));
+    var uri = UriComponentsBuilder.fromUriString(task.href()).build();
+    String path = uri.getPath();
+    var params = uri.getQueryParams();
+    String state = params.getFirst("state");
+    String work = params.getFirst("work");
+    var browse = new BusinessList.Request(null, state, null, null, null, page, 20);
+    return switch (path) {
+      case "/resident/repairs", "/admin/repairs", "/partner/repairs" ->
+          mapped(
+              repairs.list(browse, actor, RepairService.Work.valueOf(work)),
+              row ->
+                  new QueueRow(
+                      "工单 #" + row.id() + " · " + row.location(),
+                      row.status().label,
+                      path + "/" + row.id()));
+      case "/resident/pets", "/staff/carer/pets" ->
+          mapped(
+              pets.list(browse, actor, work),
+              row ->
+                  new QueueRow(
+                      "照护 #" + row.id() + " · " + row.services(),
+                      row.state().label,
+                      path + "/" + row.id()));
+      case "/resident/meals/orders", "/staff/courier/meals/orders" ->
+          mapped(
+              meals.list(
+                  browse,
+                  actor,
+                  params.containsKey("confirmOnly"),
+                  params.containsKey("substitutionOnly")),
+              row ->
+                  new QueueRow(
+                      "订单 #" + row.id() + " · " + row.restaurantName(),
+                      row.status().labelFor(row.mode()),
+                      path + "/" + row.id()));
+      case "/staff/restaurant/meals/orders" -> {
+        String stage = params.getFirst("stage");
+        String focus = params.getFirst("focus");
+        yield mapped(
+            kitchen.list(
+                new MealWorkQueue.Filter(
+                    stage == null ? null : MealWorkQueue.Stage.valueOf(stage),
+                    null,
+                    null,
+                    null,
+                    focus == null ? null : MealWorkQueue.Focus.valueOf(focus)),
+                browse,
+                actor),
+            row ->
+                new QueueRow(
+                    "订单 #" + row.id() + " · " + row.restaurantName(),
+                    row.nextStep(),
+                    path + "/" + row.id()));
+      }
+      case "/resident/bills", "/admin/bills" ->
+          mapped(
+              bills.workbenchQueue(browse, actor),
+              row ->
+                  new QueueRow(
+                      "账单 #" + row.id() + " · " + row.label(),
+                      row.context(),
+                      path + "/" + row.id()));
+      default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到该工作队列。");
+    };
+  }
+
+  private static <T> Queue mapped(BusinessList.Page<T> page, Function<T, QueueRow> row) {
+    return new Queue(page.entries().stream().map(row).toList(), page.page(), page.lastPage());
   }
 
   private Board resident(Actor actor) {

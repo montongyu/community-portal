@@ -1,0 +1,290 @@
+package com.community.portal.android
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
+import java.net.URI
+import java.net.URLEncoder
+import java.time.LocalDate
+import java.util.Locale
+
+internal data class WorkbenchLink(val title: String, val href: String, val queue: Boolean = false)
+
+internal enum class WorkbenchSection { Tasks, Upcoming, Operations }
+
+@Composable
+internal fun LiveWorkbench(api: AccountApi, section: WorkbenchSection, resume: Int,
+    openLink: (WorkbenchLink) -> Unit, onExpired: () -> Unit) {
+    var board by remember { mutableStateOf<JSONObject?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(api, resume, reload) {
+        error = ""
+        try {
+            board = api.get("/workbench")
+        } catch (failure: Exception) {
+            error = workbenchError(failure, onExpired)
+        }
+    }
+    val data = board
+    if (data == null) {
+        if (error.isNotBlank()) {
+            PortalBanner(error, isError = true)
+            TextButton(onClick = { reload++ }) { Text("重试") }
+        } else {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        return
+    }
+    when (section) {
+        WorkbenchSection.Tasks -> data.optJSONArray("groups")?.entries().orEmpty().forEach { group ->
+            PortalCard {
+                Text(group.field("label"), style = MaterialTheme.typography.titleMedium)
+                val items = group.optJSONArray("items")?.entries().orEmpty()
+                if (items.isEmpty()) Text("暂无待办。", style = MaterialTheme.typography.bodySmall)
+                items.forEachIndexed { index, task ->
+                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    val href = task.field("href")
+                    val target = task.field("target")
+                    val title = task.field("label")
+                    val opensQueue = href == target && href.substringBefore('?') in filteredQueues
+                    WorkbenchRow(
+                        title, task.field("context"), task.optLong("count").toString(),
+                        task.optBoolean("risk"),
+                    ) { openLink(WorkbenchLink(title, target, opensQueue)) }
+                }
+            }
+        }
+        WorkbenchSection.Upcoming -> WorkbenchRows(
+            "近期预约与账单提醒", "未来两周暂无预约或到期账单。", data, "upcoming", openLink,
+        )
+        WorkbenchSection.Operations -> {
+            WorkbenchRows("近期异常", "暂无需要跟进的异常。", data, "incidents", openLink)
+            WorkbenchRows("最近办理记录", "暂无办理记录。", data, "history", openLink)
+        }
+    }
+}
+
+private val filteredQueues = setOf(
+    "/resident/repairs", "/admin/repairs", "/partner/repairs",
+    "/resident/pets", "/staff/carer/pets",
+    "/resident/meals/orders", "/staff/courier/meals/orders", "/staff/restaurant/meals/orders",
+    "/resident/bills", "/admin/bills",
+)
+
+@Composable
+private fun WorkbenchRows(title: String, empty: String, data: JSONObject, key: String, openLink: (WorkbenchLink) -> Unit) {
+    PortalCard {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        val items = data.optJSONArray(key)?.entries().orEmpty()
+        if (items.isEmpty()) Text(empty, style = MaterialTheme.typography.bodySmall)
+        items.forEachIndexed { index, row ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            WorkbenchRow(row.field("title"), row.field("context")) {
+                openLink(WorkbenchLink(row.field("title"), row.field("href")))
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchRow(title: String, context: String, count: String? = null, risk: Boolean = false,
+    open: () -> Unit) {
+    Surface(onClick = open, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary)
+                if (count != null) StatusPill(count, if (risk) PortalTone.Danger else PortalTone.Primary)
+            }
+            if (context.isNotBlank()) Text(context, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (risk) Text("已过截止日期", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+@Composable
+internal fun WorkbenchLinkScreen(api: AccountApi, link: WorkbenchLink, onBack: () -> Unit, onExpired: () -> Unit) {
+    if (!link.queue) {
+        WorkbenchDestination(api, link.href, onBack, onExpired)
+        return
+    }
+    var detail by remember(link) { mutableStateOf<String?>(null) }
+    var page by remember(link) { mutableIntStateOf(1) }
+    val target = detail
+    if (target != null) {
+        WorkbenchDestination(api, target, { detail = null }, onExpired)
+        return
+    }
+    var pageData by remember { mutableStateOf<JSONObject?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+    LaunchedEffect(link, page, reload) {
+        loading = true
+        error = ""
+        try {
+            pageData = api.get("/workbench/queue?href=" + URLEncoder.encode(link.href, "UTF-8") + "&page=$page")
+        } catch (failure: Exception) {
+            pageData = null
+            error = workbenchError(failure, onExpired)
+        } finally {
+            loading = false
+        }
+    }
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize()) {
+        PortalTopBar(link.title, "工作台", onBack, loading, actionLabel = "刷新", onAction = { reload++ })
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+            .padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (error.isNotBlank()) PortalBanner(error, isError = true)
+            pageData?.let { data ->
+                val entries = data.optJSONArray("entries")?.entries().orEmpty()
+                if (entries.isEmpty()) PortalEmptyCard("该队列暂无待办。")
+                else WorkbenchRows("办理队列", "", data, "entries") { detail = it.href }
+                val last = data.optInt("lastPage")
+                if (last > 1) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { page-- }, enabled = !loading && page > 1) { Text("上一页") }
+                    Text("$page / $last")
+                    TextButton(onClick = { page++ }, enabled = !loading && page < last) { Text("下一页") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchDestination(api: AccountApi, href: String, onBack: () -> Unit, onExpired: () -> Unit) {
+    val uri = runCatching { URI(href) }.getOrNull()?.takeIf { !it.isAbsolute && it.rawAuthority == null }
+    val path = uri?.path.orEmpty()
+    val leaf = path.substringAfterLast('/').toLongOrNull()
+    when {
+        path.startsWith("/resident/repairs/") && leaf != null ->
+            RepairScreen(api, false, onBack, onExpired, initialOrderId = leaf)
+        path.startsWith("/resident/meals/orders/") -> {
+            val id = path.substringAfter("/resident/meals/orders/").substringBefore('/').toLongOrNull()
+            MealScreen(api, onBack, onExpired, initialOrderId = id)
+        }
+        path.startsWith("/resident/pets/") -> {
+            val id = path.substringAfter("/resident/pets/").substringBefore('/').toLongOrNull()
+            PetScreen(api, onBack, onExpired, initialTaskId = id)
+        }
+        path.startsWith("/resident/bills/") && leaf != null ->
+            BillScreen(api, onBack, onExpired, initialBillId = leaf)
+        path == "/resident/households" -> HouseholdScreen(api, onBack, onExpired)
+        path.startsWith("/resident/calendar") -> FamilyCalendarScreen(api, onBack, onExpired)
+        path == "/admin/operations" -> WorkbenchOperations(api, onBack, onExpired)
+        else -> {
+            val module = when {
+                path.startsWith("/admin/repairs/") -> StaffModule.AdminRepairs
+                path.startsWith("/partner/repairs/") -> StaffModule.RepairDispatches
+                path.startsWith("/admin/bills/") -> StaffModule.AdminBills
+                path.startsWith("/admin/incidents/") -> StaffModule.AdminIncidents
+                path.startsWith("/staff/restaurant/meals/orders/") -> StaffModule.MealOrders
+                path.startsWith("/staff/courier/meals/orders/") -> StaffModule.CourierDeliveries
+                path.startsWith("/staff/carer/pets/") -> StaffModule.CarerTasks
+                path.endsWith("/plan-changes") -> StaffModule.PlanChanges
+                path.startsWith("/admin/registrations") -> StaffModule.AdminRegistrations
+                path.startsWith("/admin/square/reviews") -> StaffModule.AdminPostReviews
+                path.startsWith("/admin/pet-qualifications") -> StaffModule.AdminPetQualifications
+                path.startsWith("/admin/pet-refusals") -> StaffModule.AdminPetRefusals
+                path.startsWith("/admin/utility-links") -> StaffModule.AdminUtilityLinks
+                else -> null
+            }
+            if (module == null) {
+                BackHandler(onBack = onBack)
+                Column {
+                    PortalTopBar("办理入口", "工作台", onBack, false)
+                    Box(Modifier.padding(16.dp)) { PortalEmptyCard("当前 App 暂未提供此记录的办理页。") }
+                }
+            } else {
+                val initialId = if (module in setOf(
+                        StaffModule.AdminRepairs, StaffModule.RepairDispatches, StaffModule.AdminBills,
+                        StaffModule.AdminIncidents, StaffModule.MealOrders, StaffModule.CourierDeliveries,
+                        StaffModule.CarerTasks,
+                    )) leaf else null
+                val state = uri?.rawQuery.orEmpty().split('&').firstOrNull { it.startsWith("state=") }
+                    ?.substringAfter('=')?.takeIf { it in setOf("PENDING", "ENABLED", "REJECTED", "APPROVED") }
+                    ?: if (uri?.rawQuery in setOf("pending=true", "status=PENDING")) "PENDING" else null
+                StaffWorkScreen(api, module, onBack, onExpired, initialId,
+                    queueState = state, reviewId = if (initialId == null) leaf else null)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchOperations(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit) {
+    var from by remember { mutableStateOf("") }
+    var to by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
+    var attempt by remember { mutableIntStateOf(0) }
+    var data by remember { mutableStateOf<JSONObject?>(null) }
+    var validation by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(query, attempt) {
+        loading = true
+        error = ""
+        try {
+            val updated = api.get("/workbench/operations$query")
+            data = updated
+            from = updated.field("from")
+            to = updated.field("to")
+        } catch (failure: Exception) {
+            error = workbenchError(failure, onExpired)
+        } finally {
+            loading = false
+        }
+    }
+    BackHandler(onBack = onBack)
+    Column(Modifier.fillMaxSize().imePadding()) {
+        PortalTopBar("运营概览", "返回", onBack, loading)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (error.isNotBlank()) PortalBanner(error, isError = true)
+            if (validation.isNotBlank()) PortalBanner(validation, isError = true)
+            PortalCard {
+                OutlinedTextField(from, { from = it; validation = "" }, label = { Text("开始日期 YYYY-MM-DD") },
+                    enabled = !loading, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(to, { to = it; validation = "" }, label = { Text("结束日期 YYYY-MM-DD") },
+                    enabled = !loading, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(enabled = !loading, onClick = {
+                    val start = runCatching { LocalDate.parse(from.trim()) }.getOrNull()
+                    val end = runCatching { LocalDate.parse(to.trim()) }.getOrNull()
+                    if (start == null || end == null || end < start) validation = "请输入有效的开始日期和结束日期。"
+                    else {
+                        query = "?from=$start&to=$end"
+                        attempt++
+                    }
+                }) { Text("更新统计") }
+            }
+            data?.optJSONArray("metrics")?.entries().orEmpty().forEach { row ->
+                PortalCard {
+                    PortalInfoRow(row.field("label"), row.optLong("count").toString())
+                    if (!row.isNull("average")) {
+                        PortalInfoRow("平均处理时长", String.format(Locale.ROOT, "%.1f 小时", row.optDouble("average")))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun workbenchError(failure: Exception, onExpired: () -> Unit): String {
+    if (failure is CancellationException) throw failure
+    if (failure is ApiError && failure.code == "SESSION_EXPIRED") onExpired()
+    return failure.message?.takeIf { failure is ApiError && it.isNotBlank() }
+        ?: "暂时无法加载工作台数据。"
+}

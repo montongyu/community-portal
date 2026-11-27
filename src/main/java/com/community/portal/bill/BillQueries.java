@@ -178,6 +178,37 @@ public class BillQueries {
         .matches();
   }
 
+  public record WorkbenchBill(long id, String label, String context) {}
+
+  public BusinessList.Page<WorkbenchBill> workbenchQueue(BusinessList.Request browse, Actor actor) {
+    boolean resident = actor.role() == Role.RESIDENT;
+    if (!resident) actor.requireRole(Role.ADMIN);
+    var page =
+        list(
+            new Filter(null, null, null, resident ? null : BillTypes.Status.PENDING),
+            browse,
+            actor,
+            resident);
+    return new BusinessList.Page<>(
+        page.entries().stream()
+            .map(
+                row ->
+                    new WorkbenchBill(
+                        row.id(),
+                        row.kind().label,
+                        row.status().label
+                            + (row.dueDate() == null ? "" : " · 截止 " + row.dueDate())))
+            .toList(),
+        page.total(),
+        page.matches(),
+        page.pending(),
+        page.page(),
+        page.size(),
+        page.lastPage(),
+        page.request(),
+        page.fields());
+  }
+
   public record PaymentWork(long total, Long singleId, LocalDate deadline) {}
 
   public PaymentWork paymentWork(Actor actor) {

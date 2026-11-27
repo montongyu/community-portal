@@ -36,6 +36,7 @@ internal enum class StaffModule(val title: String) {
     AdminPartners("合作人员"),
     AdminHandoffs("家庭业务交接"),
     AdminHouseholdAudit("家庭归属核对"),
+    AdminUtilityLinks("户号关联"),
     AdminReports("处理举报"),
 }
 
@@ -45,6 +46,9 @@ internal fun StaffWorkScreen(
     module: StaffModule,
     onBack: () -> Unit,
     onExpired: () -> Unit,
+    initialId: Long? = null,
+    queueState: String? = null,
+    reviewId: Long? = null,
 ) {
     if (module == StaffModule.RestaurantMenu) {
         RestaurantMenuScreen(api, onBack, onExpired)
@@ -59,15 +63,16 @@ internal fun StaffWorkScreen(
             StaffModule.AdminPartners,
             StaffModule.AdminHandoffs,
             StaffModule.AdminHouseholdAudit,
+            StaffModule.AdminUtilityLinks,
             StaffModule.AdminReports,
         )
     ) {
-        AdminExtraWorkScreen(api, module, onBack, onExpired)
+        AdminExtraWorkScreen(api, module, onBack, onExpired, initialId, queueState, reviewId)
         return
     }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
-    var selectedId by remember { mutableLongStateOf(0L) }
+    var selectedId by remember(module, initialId) { mutableLongStateOf(initialId ?: 0L) }
     var listData by remember { mutableStateOf<JSONObject?>(null) }
     var detailData by remember { mutableStateOf<JSONObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -94,6 +99,10 @@ internal fun StaffWorkScreen(
 
     fun back() {
         if (saving) return
+        if (initialId != null) {
+            onBack()
+            return
+        }
         if (selectedId > 0L) {
             selectedId = 0L
             detailData = null
@@ -108,7 +117,8 @@ internal fun StaffWorkScreen(
 
     BackHandler { back() }
 
-    LaunchedEffect(module, selectedId, reload) {
+    var reviewPage by remember { mutableIntStateOf(1) }
+    LaunchedEffect(module, selectedId, reload, reviewPage) {
         loading = true
         error = ""
         try {
@@ -120,13 +130,15 @@ internal fun StaffWorkScreen(
                     else -> null
                 }
             } else {
+                val state = queueState?.let { "&state=$it" }.orEmpty()
                 listData = when (module) {
                     StaffModule.MealOrders, StaffModule.CourierDeliveries -> api.get("/staff/meals/orders?page=1")
                     StaffModule.PlanChanges -> api.get("/staff/plan-changes")
                     StaffModule.RepairDispatches, StaffModule.AdminRepairs -> api.get("/staff/repairs?page=1")
                     StaffModule.CarerTasks -> api.get("/staff/pets?page=1")
-                    StaffModule.AdminRegistrations -> api.get("/admin/registrations?page=1")
-                    StaffModule.AdminPostReviews -> api.get("/admin/square/reviews?page=1")
+                    StaffModule.AdminRegistrations -> api.get("/admin/registrations?page=$reviewPage$state")
+                    StaffModule.AdminPostReviews -> if (reviewId != null) api.get("/admin/square/reviews/$reviewId")
+                    else api.get("/admin/square/reviews?page=$reviewPage$state")
                     StaffModule.AdminWishes -> api.get("/admin/square/wishes")
                     StaffModule.AdminEvents -> api.get("/admin/square/events")
                     else -> null
@@ -147,7 +159,9 @@ internal fun StaffWorkScreen(
         scope.launch {
             try {
                 val res = api.send(path, "POST", body)
-                if (updatesDetail) detailData = res else listData = res
+                if (updatesDetail) detailData = res
+                else if (module in setOf(StaffModule.AdminRegistrations, StaffModule.AdminPostReviews)) reload++
+                else listData = res
                 noteInput = ""
                 notice = successText
             } catch (failure: Exception) {
@@ -163,7 +177,7 @@ internal fun StaffWorkScreen(
         Column(Modifier.fillMaxSize().imePadding()) {
             PortalTopBar(
                 title = if (selectedId > 0L) "${module.title} #$selectedId" else module.title,
-                backLabel = if (selectedId > 0L) "列表" else "工作台",
+                backLabel = if (initialId != null) "返回" else if (selectedId > 0L) "列表" else "工作台",
                 onBack = ::back,
                 busy = busy,
                 actionLabel = "刷新",
@@ -324,6 +338,13 @@ internal fun StaffWorkScreen(
                                         }
                                     }
                                 }
+                                val lastPage = listData?.optInt("lastPage", 1) ?: 1
+                                if (lastPage > 1) Row(Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { reviewPage-- }, enabled = !busy && reviewPage > 1) { Text("上一页") }
+                                    Text("$reviewPage / $lastPage")
+                                    TextButton(onClick = { reviewPage++ }, enabled = !busy && reviewPage < lastPage) { Text("下一页") }
+                                }
                             }
 
                             StaffModule.AdminPostReviews -> {
@@ -359,6 +380,13 @@ internal fun StaffWorkScreen(
                                             }
                                         }
                                     }
+                                }
+                                val lastPage = listData?.optInt("lastPage", 1) ?: 1
+                                if (lastPage > 1) Row(Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    TextButton(onClick = { reviewPage-- }, enabled = !busy && reviewPage > 1) { Text("上一页") }
+                                    Text("$reviewPage / $lastPage")
+                                    TextButton(onClick = { reviewPage++ }, enabled = !busy && reviewPage < lastPage) { Text("下一页") }
                                 }
                             }
 

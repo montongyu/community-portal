@@ -117,11 +117,13 @@ public class MobileAdminController {
 
   @GetMapping("/registrations")
   RegistrationPage registrations(
-      @RequestParam(defaultValue = "1") int page, @ModelAttribute("currentActor") Actor actor) {
+      @RequestParam(defaultValue = "1") int page,
+      @RequestParam(required = false) String state,
+      @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.ADMIN);
     var res =
         registrations.applications(
-            new BusinessList.Request(null, null, null, null, BusinessList.Sort.DEFAULT, page, 20),
+            new BusinessList.Request(null, state, null, null, BusinessList.Sort.DEFAULT, page, 20),
             actor);
     return new RegistrationPage(
         res.entries().stream()
@@ -150,36 +152,42 @@ public class MobileAdminController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择审核结论。");
     }
     registrations.decide(id, input.decision(), input.note() == null ? "" : input.note(), actor);
-    return registrations(1, actor);
+    return registrations(1, null, actor);
   }
 
   @GetMapping("/square/reviews")
   ReviewPostPage reviewPosts(
-      @RequestParam(defaultValue = "1") int page, @ModelAttribute("currentActor") Actor actor) {
+      @RequestParam(defaultValue = "1") int page,
+      @RequestParam(required = false) String state,
+      @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.ADMIN);
     var res =
         posts.reviewQueue(
             false,
-            new BusinessList.Request(null, null, null, null, BusinessList.Sort.DEFAULT, page, 20),
+            new BusinessList.Request(null, state, null, null, BusinessList.Sort.DEFAULT, page, 20),
             actor);
     return new ReviewPostPage(
-        res.entries().stream()
-            .map(
-                p ->
-                    new ReviewPostView(
-                        p.id(),
-                        p.version(),
-                        p.title(),
-                        p.body(),
-                        p.category(),
-                        p.author(),
-                        p.status().name(),
-                        p.status().label(),
-                        format(p.createdAt()),
-                        p.reason()))
-            .toList(),
-        res.page(),
-        res.lastPage());
+        res.entries().stream().map(this::reviewPostView).toList(), res.page(), res.lastPage());
+  }
+
+  @GetMapping("/square/reviews/{id}")
+  ReviewPostPage reviewPost(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    return new ReviewPostPage(List.of(reviewPostView(posts.reviewPost(id, null, actor))), 1, 1);
+  }
+
+  private ReviewPostView reviewPostView(SquarePosts.Post p) {
+    return new ReviewPostView(
+        p.id(),
+        p.version(),
+        p.title(),
+        p.body(),
+        p.category(),
+        p.author(),
+        p.status().name(),
+        p.status().label(),
+        format(p.createdAt()),
+        p.reason());
   }
 
   @PostMapping("/square/reviews/{id}")
@@ -192,7 +200,7 @@ public class MobileAdminController {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择审核结果。");
     }
     posts.review(id, input.version(), input.decision(), input.reason(), actor);
-    return reviewPosts(1, actor);
+    return reviewPosts(1, null, actor);
   }
 
   @GetMapping("/square/wishes")

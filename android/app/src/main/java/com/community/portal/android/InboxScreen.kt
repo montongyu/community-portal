@@ -16,6 +16,9 @@ import org.json.JSONObject
 
 private enum class InboxPage { List, Detail }
 
+private fun staffDestination(kind: String): StaffModule? =
+    if (kind.startsWith("STAFF_")) StaffModule.entries.firstOrNull { it.name == kind.removePrefix("STAFF_") } else null
+
 private data class InboxDestination(
     val kind: String,
     val id: Long,
@@ -53,7 +56,10 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
     if (activeTarget != null) {
         val returnToInbox: () -> Unit = { target = null; reload++ }
         key(activeTarget) {
-            when (activeTarget.kind) {
+            val module = staffDestination(activeTarget.kind)
+            if (module != null) {
+                StaffWorkScreen(api, module, returnToInbox, onExpired, initialId = activeTarget.id.takeIf { it > 0 })
+            } else when (activeTarget.kind) {
                 "REPAIR" -> RepairScreen(api, false, returnToInbox, onExpired, initialOrderId = activeTarget.id)
                 "MEAL" -> MealScreen(api, returnToInbox, onExpired, initialOrderId = activeTarget.id)
                 "PET" -> PetScreen(api, returnToInbox, onExpired, initialTaskId = activeTarget.id)
@@ -361,7 +367,7 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                                 current.optJSONObject("target")?.let { dest ->
                                     val kind = dest.field("kind")
                                     val destId = dest.optLong("id", 0L)
-                                    if (kind.isNotBlank() && destId > 0) {
+                                    if ((kind.isNotBlank() && destId > 0) || staffDestination(kind) != null) {
                                         Button(
                                             onClick = {
                                                 target = InboxDestination(

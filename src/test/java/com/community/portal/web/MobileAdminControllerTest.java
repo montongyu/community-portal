@@ -50,8 +50,8 @@ class MobileAdminControllerTest {
 
   @Test
   void nonAdminIsDeniedAcrossAdminEndpoints() {
-    assertThrows(AccessDeniedException.class, () -> controller.registrations(1, RESIDENT));
-    assertThrows(AccessDeniedException.class, () -> controller.reviewPosts(1, RESIDENT));
+    assertThrows(AccessDeniedException.class, () -> controller.registrations(1, null, RESIDENT));
+    assertThrows(AccessDeniedException.class, () -> controller.reviewPosts(1, null, RESIDENT));
     assertThrows(AccessDeniedException.class, () -> controller.wishes(RESIDENT));
     assertThrows(AccessDeniedException.class, () -> controller.events(RESIDENT));
     assertThrows(AccessDeniedException.class, () -> controller.reports(RESIDENT));
@@ -62,7 +62,7 @@ class MobileAdminControllerTest {
   void adminListsRegistrationsAndWishes() {
     when(registrations.applications(any(), eq(ADMIN)))
         .thenReturn(new BusinessList.Page<>(List.of(), 0L, 0L, 0L, 1, 20, 1, null, null));
-    var regPage = controller.registrations(1, ADMIN);
+    var regPage = controller.registrations(1, null, ADMIN);
     assertEquals(0, regPage.entries().size());
     assertEquals(1, regPage.page());
 

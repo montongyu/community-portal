@@ -20,11 +20,14 @@ internal fun AdminExtraWorkScreen(
     module: StaffModule,
     onBack: () -> Unit,
     onExpired: () -> Unit,
+    initialId: Long? = null,
+    queueState: String? = null,
+    reviewId: Long? = null,
 ) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     var billPage by remember { mutableIntStateOf(1) }
-    var selectedId by remember { mutableLongStateOf(0L) }
+    var selectedId by remember(module, initialId) { mutableLongStateOf(initialId ?: 0L) }
     var listData by remember { mutableStateOf<JSONObject?>(null) }
     var detailData by remember { mutableStateOf<JSONObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
@@ -43,6 +46,10 @@ internal fun AdminExtraWorkScreen(
 
     fun back() {
         if (saving) return
+        if (initialId != null) {
+            onBack()
+            return
+        }
         if (selectedId > 0L) {
             selectedId = 0L
             detailData = null
@@ -81,7 +88,7 @@ internal fun AdminExtraWorkScreen(
                     StaffModule.AdminCatalog -> api.get("/admin/catalog")
                     StaffModule.AdminPartners -> api.get("/admin/partners?page=1")
                     StaffModule.AdminHandoffs -> api.get("/admin/households/handoffs")
-                    StaffModule.AdminHouseholdAudit -> api.get("/admin/households/audit")
+                    StaffModule.AdminHouseholdAudit, StaffModule.AdminUtilityLinks -> api.get("/admin/households/audit")
                     StaffModule.AdminReports -> api.get("/admin/square/reports")
                     else -> null
                 }
@@ -115,7 +122,7 @@ internal fun AdminExtraWorkScreen(
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         PortalTopBar(
             title = if (selectedId > 0L) "${module.title} #$selectedId" else module.title,
-            backLabel = if (selectedId > 0L) "列表" else "工作台",
+            backLabel = if (initialId != null) "返回" else if (selectedId > 0L) "列表" else "工作台",
             onBack = ::back,
             busy = loading || saving,
             actionLabel = "刷新",
@@ -515,6 +522,7 @@ internal fun AdminExtraWorkScreen(
 
                     StaffModule.AdminPetQualifications -> {
                         val entries = data.optJSONArray("entries")?.entries().orEmpty()
+                            .filter { queueState != "PENDING" || it.field("status") == "PENDING" }
                         var resUser by remember { mutableStateOf("") }
                         var resEvidence by remember { mutableStateOf("") }
                         PortalCard {
@@ -598,6 +606,8 @@ internal fun AdminExtraWorkScreen(
 
                     StaffModule.AdminPetRefusals -> {
                         val entries = data.optJSONArray("entries")?.entries().orEmpty()
+                            .filter { (queueState != "PENDING" || it.optBoolean("pending")) &&
+                                (reviewId == null || it.optLong("id") == reviewId) }
                         if (entries.isEmpty()) PortalCard { Text("暂无拒绝派单申请。", style = MaterialTheme.typography.bodyMedium) }
                         else {
                             PortalCard {
@@ -807,17 +817,20 @@ internal fun AdminExtraWorkScreen(
                         }
                     }
 
-                    StaffModule.AdminHouseholdAudit -> {
+                    StaffModule.AdminHouseholdAudit, StaffModule.AdminUtilityLinks -> {
                         val conflicts = data.optJSONArray("conflicts")?.entries().orEmpty()
                         val homes = data.optJSONArray("households")?.entries().orEmpty()
                         val links = data.optJSONArray("utilityLinks")?.entries().orEmpty()
-                        PortalCard {
+                            .filter { (queueState != "PENDING" || it.field("status") == "PENDING") &&
+                                (reviewId == null || it.optLong("id") == reviewId) }
+                        if (module == StaffModule.AdminHouseholdAudit) PortalCard {
                             Text("家庭归属与户号核对概览", style = MaterialTheme.typography.titleMedium)
                             PortalInfoRow("多家庭归属冲突", "${conflicts.size} 条")
                             PortalInfoRow("待审户号关联申请", "${data.optLong("pendingUtilityLinks", 0)} 条")
                             PortalInfoRow("本社区在册家庭", "${homes.size} 户")
                         }
-                        if (links.isNotEmpty()) {
+                        if (module == StaffModule.AdminUtilityLinks && links.isEmpty()) PortalEmptyCard("暂无户号关联申请。")
+                        if (module == StaffModule.AdminUtilityLinks && links.isNotEmpty()) {
                             PortalCard {
                                 Text("户号关联申请审核（${links.size}）", style = MaterialTheme.typography.titleMedium)
                                 OutlinedTextField(
@@ -870,7 +883,7 @@ internal fun AdminExtraWorkScreen(
                                 }
                             }
                         }
-                        if (conflicts.isNotEmpty()) {
+                        if (module == StaffModule.AdminHouseholdAudit && conflicts.isNotEmpty()) {
                             PortalCard {
                                 Text("归属冲突明细", style = MaterialTheme.typography.titleMedium)
                                 conflicts.forEach { c ->
@@ -878,7 +891,7 @@ internal fun AdminExtraWorkScreen(
                                 }
                             }
                         }
-                        PortalCard {
+                        if (module == StaffModule.AdminHouseholdAudit) PortalCard {
                             Text("在册家庭列表", style = MaterialTheme.typography.titleMedium)
                             if (homes.isEmpty()) Text("暂无在册家庭。", style = MaterialTheme.typography.bodySmall)
                             homes.forEach { h ->

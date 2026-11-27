@@ -114,28 +114,30 @@ public class MobileInboxController {
       @RequestParam(defaultValue = "ALL") Filter filter,
       @RequestParam(defaultValue = "1") int page,
       @ModelAttribute("currentActor") Actor actor) {
-    actor.requireRole(Role.RESIDENT);
     var result =
         inbox.list(
             filter,
             new BusinessList.Request(null, null, null, null, BusinessList.Sort.DEFAULT, page, 20),
             actor);
     return new Page(
-        result.entries().stream().map(this::summary).toList(),
+        result.entries().stream().map(message -> summary(message, actor)).toList(),
         result.page(),
         result.lastPage(),
         inbox.unreadCount(actor));
   }
 
+  @GetMapping("/unread")
+  Map<String, Long> unread(@ModelAttribute("currentActor") Actor actor) {
+    return Map.of("unreadCount", inbox.unreadCount(actor));
+  }
+
   @GetMapping("/{id}")
   Detail detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
-    actor.requireRole(Role.RESIDENT);
     return detailView(inbox.detail(id, actor), actor);
   }
 
   @PostMapping("/{id}/read")
   Detail read(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
-    actor.requireRole(Role.RESIDENT);
     var message = inbox.detail(id, actor);
     if (message.unread()) {
       inbox.markRead(id, actor);
@@ -145,7 +147,6 @@ public class MobileInboxController {
 
   @PostMapping("/read-all")
   Map<String, Long> readAll(@ModelAttribute("currentActor") Actor actor) {
-    actor.requireRole(Role.RESIDENT);
     inbox.markAllRead(actor);
     return Map.of("unreadCount", inbox.unreadCount(actor));
   }
@@ -163,7 +164,7 @@ public class MobileInboxController {
     return detailView(inbox.detail(id, actor), actor);
   }
 
-  private Summary summary(ResidentInbox.Message message) {
+  private Summary summary(ResidentInbox.Message message, Actor actor) {
     return new Summary(
         message.id(),
         message.title(),
@@ -172,12 +173,12 @@ public class MobileInboxController {
         format(message.readAt()),
         message.unread(),
         message.expired(),
-        resolveTarget(message));
+        resolveTarget(message, actor));
   }
 
   private Detail detailView(ResidentInbox.Message message, Actor actor) {
     BillInfo bill = null;
-    if (message.billId() != null && !message.manual()) {
+    if (actor.role() == Role.RESIDENT && message.billId() != null && !message.manual()) {
       bill =
           new BillInfo(
               message.kind() == null ? "" : message.kind().label,
@@ -193,7 +194,7 @@ public class MobileInboxController {
     List<FeedbackView> feedback = List.of();
     List<Option> outcomes = List.of();
     boolean canFeedback = false;
-    if (message.manual()) {
+    if (actor.role() == Role.RESIDENT && message.manual()) {
       var r = reminders.residentReminder(message.manualReminderId());
       manual =
           new ManualInfo(
@@ -224,7 +225,7 @@ public class MobileInboxController {
         format(message.readAt()),
         message.unread(),
         message.expired(),
-        resolveTarget(message),
+        resolveTarget(message, actor),
         bill,
         manual,
         incidentId,
@@ -233,11 +234,12 @@ public class MobileInboxController {
         canFeedback);
   }
 
-  private Target resolveTarget(ResidentInbox.Message message) {
+  private Target resolveTarget(ResidentInbox.Message message, Actor actor) {
     String raw = WorkflowNotices.target(message);
     if (raw == null) return null;
     String path = URI.create(raw).getPath();
     if (path == null) return null;
+    if (actor.role() != Role.RESIDENT) return staffTarget(path, actor.role());
 
     var repair = REPAIR_PATH.matcher(path);
     if (repair.matches()) {
@@ -278,6 +280,44 @@ public class MobileInboxController {
     if (incident.matches()) {
       long id = Long.parseLong(incident.group(1));
       return new Target("INCIDENT", id, false, null, "查看异常记录 #" + id);
+    }
+    return null;
+  }
+
+  private record StaffRoute(Role role, String path, String module, String label, boolean detail) {}
+
+  private static final List<StaffRoute> STAFF_ROUTES =
+      List.of(
+          new StaffRoute(Role.ADMIN, "/admin/repairs", "AdminRepairs", "查看工单", true),
+          new StaffRoute(Role.ADMIN, "/admin/bills", "AdminBills", "查看水电账单", true),
+          new StaffRoute(Role.ADMIN, "/admin/incidents", "AdminIncidents", "查看异常记录", true),
+          new StaffRoute(Role.ADMIN, "/admin/registrations", "AdminRegistrations", "查看账号审核", false),
+          new StaffRoute(
+              Role.ADMIN, "/admin/pet-qualifications", "AdminPetQualifications", "查看宠物照护审核", false),
+          new StaffRoute(Role.ADMIN, "/admin/pet-refusals", "AdminPetRefusals", "查看拒绝派单申请", false),
+          new StaffRoute(Role.PARTNER, "/partner/repairs", "RepairDispatches", "查看工单", true),
+          new StaffRoute(
+              Role.RESTAURANT, "/staff/restaurant/meals/orders", "MealOrders", "查看助餐订单", true),
+          new StaffRoute(
+              Role.COURIER, "/staff/courier/meals/orders", "CourierDeliveries", "查看配送订单", true),
+          new StaffRoute(Role.CARER, "/staff/carer/pets", "CarerTasks", "查看照护任务", true));
+
+  private static Target staffTarget(String path, Role role) {
+    for (StaffRoute route : STAFF_ROUTES) {
+      if (route.role() != role) continue;
+      if (path.equals(route.path())) {
+        return new Target("STAFF_" + route.module(), 0, false, null, route.label());
+      }
+      if (!path.startsWith(route.path() + "/")) continue;
+      String suffix = path.substring(route.path().length() + 1);
+      if (!suffix.matches("[0-9]{1,18}")) continue;
+      long id = route.detail() ? Long.parseLong(suffix) : 0L;
+      return new Target(
+          "STAFF_" + route.module(),
+          id,
+          false,
+          null,
+          id == 0 ? route.label() : route.label() + " #" + id);
     }
     return null;
   }
