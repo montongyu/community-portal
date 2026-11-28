@@ -9,6 +9,7 @@ import '../../state/app_controller.dart';
 import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_date_time_fields.dart';
 import '../widgets/portal_motion.dart';
 
 /// Unified operational workbench for restaurant staff, couriers, service partners, and pet carers.
@@ -616,10 +617,7 @@ class _StaffWorkScreenState extends State<StaffWorkScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 if (jsonBool(d, 'canApply')) ...<Widget>[
-                  TextField(
-                    controller: _applyTimeCtrl,
-                    decoration: const InputDecoration(labelText: '可上门时间（HH:mm）'),
-                  ),
+                  PortalTimeDropdown(controller: _applyTimeCtrl, label: '可上门时间'),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _noteCtrl,
@@ -786,14 +784,12 @@ class _StaffWorkScreenState extends State<StaffWorkScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  TextField(
-                    controller: _slotDateCtrl,
-                    decoration: const InputDecoration(labelText: '新增供餐日期（YYYY-MM-DD）'),
-                  ),
+                  PortalDateField(controller: _slotDateCtrl, label: '新增供餐日期'),
                   const SizedBox(height: 8),
-                  TextField(
+                  PortalTimeRangeField(
                     controller: _slotTimeCtrl,
-                    decoration: const InputDecoration(labelText: '时段描述（如 11:30-13:00）'),
+                    startLabel: '供餐开始',
+                    endLabel: '供餐结束',
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton(

@@ -8,6 +8,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_date_time_fields.dart';
 import '../widgets/portal_motion.dart';
 
 /// Unified community administrator console covering all 16 governance & operations sections.
@@ -232,15 +233,9 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                     },
                   ),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _noteCtrl,
-                  decoration: const InputDecoration(labelText: '账期开始（YYYY-MM-DD）'),
-                ),
+                PortalDateField(controller: _noteCtrl, label: '账期开始'),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _extraCtrl,
-                  decoration: const InputDecoration(labelText: '账期结束（YYYY-MM-DD）'),
-                ),
+                PortalDateField(controller: _extraCtrl, label: '账期结束'),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _thirdCtrl,
@@ -548,15 +543,9 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
                   decoration: const InputDecoration(labelText: '活动简介'),
                 ),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _fourthCtrl,
-                  decoration: const InputDecoration(labelText: '开始时间（YYYY-MM-DDTHH:mm:ss）'),
-                ),
+                PortalDateTimeField(controller: _fourthCtrl, label: '开始时间'),
                 const SizedBox(height: 8),
-                TextField(
-                  controller: _fifthCtrl,
-                  decoration: const InputDecoration(labelText: '结束时间（YYYY-MM-DDTHH:mm:ss）'),
-                ),
+                PortalDateTimeField(controller: _fifthCtrl, label: '结束时间'),
                 const SizedBox(height: 8),
                 FilledButton(
                   onPressed: () => unawaited(

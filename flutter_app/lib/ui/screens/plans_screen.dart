@@ -7,6 +7,7 @@ import '../../state/app_controller.dart';
 import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_date_time_fields.dart';
 import '../widgets/portal_motion.dart';
 
 /// Recurring MEAL/PET plan management, weekly rule builder, generation, and per-day adjustments.
@@ -296,16 +297,14 @@ class _RecurringPlanScreenState extends State<RecurringPlanScreen> {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: TextField(
-                        controller: _startsOnCtrl,
-                        decoration: const InputDecoration(labelText: '开始日期'),
-                      ),
+                      child: PortalDateField(controller: _startsOnCtrl, label: '开始日期'),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: TextField(
+                      child: PortalDateField(
                         controller: _endsOnCtrl,
-                        decoration: const InputDecoration(labelText: '结束日期'),
+                        label: '结束日期',
+                        allowClear: true,
                       ),
                     ),
                   ],
@@ -314,17 +313,11 @@ class _RecurringPlanScreenState extends State<RecurringPlanScreen> {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: TextField(
-                        controller: _startTimeCtrl,
-                        decoration: const InputDecoration(labelText: '开始时间'),
-                      ),
+                      child: PortalTimeDropdown(controller: _startTimeCtrl, label: '开始时间'),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
-                      child: TextField(
-                        controller: _endTimeCtrl,
-                        decoration: const InputDecoration(labelText: '结束时间'),
-                      ),
+                      child: PortalTimeDropdown(controller: _endTimeCtrl, label: '结束时间'),
                     ),
                   ],
                 ),
@@ -548,26 +541,21 @@ class _RecurringPlanScreenState extends State<RecurringPlanScreen> {
                                 decoration: const InputDecoration(labelText: '变更原因（必填）'),
                               ),
                               const SizedBox(height: 8),
+                              PortalDateField(controller: _moveDateCtrl, label: '改约日期'),
+                              const SizedBox(height: 8),
                               Row(
                                 children: <Widget>[
                                   Expanded(
-                                    child: TextField(
-                                      controller: _moveDateCtrl,
-                                      decoration: const InputDecoration(labelText: '改约日期'),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: TextField(
+                                    child: PortalTimeDropdown(
                                       controller: _moveStartCtrl,
-                                      decoration: const InputDecoration(labelText: '开始'),
+                                      label: '开始时间',
                                     ),
                                   ),
-                                  const SizedBox(width: 6),
+                                  const SizedBox(width: 8),
                                   Expanded(
-                                    child: TextField(
+                                    child: PortalTimeDropdown(
                                       controller: _moveEndCtrl,
-                                      decoration: const InputDecoration(labelText: '结束'),
+                                      label: '结束时间',
                                     ),
                                   ),
                                 ],

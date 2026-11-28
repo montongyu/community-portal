@@ -12,6 +12,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_date_time_fields.dart';
 import '../widgets/portal_motion.dart';
 import '../widgets/portal_tabs.dart';
 
@@ -432,6 +433,7 @@ class _RepairScreenState extends State<RepairScreen> {
                     children: <Widget>[
                       DropdownButtonFormField<String>(
                         initialValue: _selectedSubject,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: '服务对象'),
                         items: <DropdownMenuItem<String>>[
                           const DropdownMenuItem<String>(value: '', child: Text('我本人')),
@@ -440,6 +442,7 @@ class _RepairScreenState extends State<RepairScreen> {
                               value: jsonString(item, 'itemId'),
                               child: Text(
                                 '${jsonString(item, 'householdName')} · ${jsonString(item, 'name')}',
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ),
@@ -456,24 +459,27 @@ class _RepairScreenState extends State<RepairScreen> {
                         decoration: const InputDecoration(labelText: '服务地址'),
                       ),
                       const SizedBox(height: 10),
-                      TextField(
+                      PortalDateField(
+                        key: const ValueKey<String>('repair-booking-date'),
                         controller: _bookingDayCtrl,
-                        decoration: const InputDecoration(labelText: '预约日期（YYYY-MM-DD）'),
+                        label: '预约日期',
                       ),
                       const SizedBox(height: 10),
                       Row(
                         children: <Widget>[
                           Expanded(
-                            child: TextField(
+                            child: PortalTimeDropdown(
+                              key: const ValueKey<String>('repair-booking-start'),
                               controller: _bookingStartCtrl,
-                              decoration: const InputDecoration(labelText: '开始时间（HH:mm）'),
+                              label: '开始时间',
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: TextField(
+                            child: PortalTimeDropdown(
+                              key: const ValueKey<String>('repair-booking-end'),
                               controller: _bookingEndCtrl,
-                              decoration: const InputDecoration(labelText: '结束时间（HH:mm）'),
+                              label: '结束时间',
                             ),
                           ),
                         ],

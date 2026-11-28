@@ -11,6 +11,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_date_time_fields.dart';
 import '../widgets/portal_motion.dart';
 import '../widgets/portal_tabs.dart';
 
@@ -339,10 +340,7 @@ class _BillScreenState extends State<BillScreen> {
                 ),
                 if (_payingMode) ...<Widget>[
                   const Divider(height: 24),
-                  TextField(
-                    controller: _paidAtCtrl,
-                    decoration: const InputDecoration(labelText: '原渠道缴费时间（YYYY-MM-DDTHH:mm:ss）'),
-                  ),
+                  PortalDateTimeField(controller: _paidAtCtrl, label: '原渠道缴费时间'),
                   const SizedBox(height: 8),
                   TextField(
                     controller: _amountCtrl,
@@ -454,13 +452,14 @@ class _BillScreenState extends State<BillScreen> {
                   if (_kinds.isNotEmpty)
                     DropdownButtonFormField<String>(
                       initialValue: _kindFilter,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: '账单类型'),
                       items: <DropdownMenuItem<String>>[
                         const DropdownMenuItem<String>(value: '', child: Text('全部类型')),
                         ..._kinds.map(
                           (Map<String, Object?> k) => DropdownMenuItem<String>(
                             value: jsonString(k, 'id'),
-                            child: Text(jsonString(k, 'label')),
+                            child: Text(jsonString(k, 'label'), overflow: TextOverflow.ellipsis),
                           ),
                         ),
                       ],
@@ -470,22 +469,24 @@ class _BillScreenState extends State<BillScreen> {
                   if (_statuses.isNotEmpty)
                     DropdownButtonFormField<String>(
                       initialValue: _statusFilter,
+                      isExpanded: true,
                       decoration: const InputDecoration(labelText: '账单状态'),
                       items: <DropdownMenuItem<String>>[
                         const DropdownMenuItem<String>(value: '', child: Text('全部状态')),
                         ..._statuses.map(
                           (Map<String, Object?> s) => DropdownMenuItem<String>(
                             value: jsonString(s, 'id'),
-                            child: Text(jsonString(s, 'label')),
+                            child: Text(jsonString(s, 'label'), overflow: TextOverflow.ellipsis),
                           ),
                         ),
                       ],
                       onChanged: (String? v) => setState(() => _statusFilter = v ?? ''),
                     ),
                   const SizedBox(height: 8),
-                  TextField(
+                  PortalMonthField(
+                    key: const ValueKey<String>('bill-filter-month'),
                     controller: _monthCtrl,
-                    decoration: const InputDecoration(labelText: '账期月份（YYYY-MM）'),
+                    label: '账期月份',
                   ),
                   const SizedBox(height: 10),
                   FilledButton(

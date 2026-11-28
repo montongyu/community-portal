@@ -151,6 +151,44 @@ enum PortalSection {
 
   /// Group label rendered in the sidebar.
   final String groupTitle;
+
+  /// Concise label shown in the mobile bottom navigation bar.
+  String get shortTitle => switch (this) {
+    PortalSection.workbench => '工作台',
+    PortalSection.inbox => '消息',
+    PortalSection.square => '广场',
+    PortalSection.meals => '助餐',
+    PortalSection.pets => '宠物',
+    PortalSection.repairs => '报修',
+    PortalSection.bills => '账单',
+    PortalSection.calendar => '日历',
+    PortalSection.plans => '计划',
+    PortalSection.households => '家庭',
+    PortalSection.incidents => '异常',
+    PortalSection.staffMealOrders => '订单',
+    PortalSection.restaurantMenu => '菜单',
+    PortalSection.staffCourierDeliveries => '配送',
+    PortalSection.staffPlanChanges => '变更',
+    PortalSection.staffRepairDispatches => '派单',
+    PortalSection.staffCarerTasks => '照护',
+    PortalSection.adminRegistrations => '审核',
+    PortalSection.adminRepairs => '报修',
+    PortalSection.adminBills => '水电',
+    PortalSection.adminReminders => '提醒',
+    PortalSection.adminIncidents => '异常',
+    PortalSection.adminPostReviews => '审帖',
+    PortalSection.adminWishes => '愿望',
+    PortalSection.adminEvents => '活动',
+    PortalSection.adminReports => '举报',
+    PortalSection.adminPetQualifications => '资质',
+    PortalSection.adminPetRefusals => '拒单',
+    PortalSection.adminCatalog => '资料',
+    PortalSection.adminPartners => '合作',
+    PortalSection.adminUtilityLinks => '户号',
+    PortalSection.adminHandoffs => '交接',
+    PortalSection.adminHouseholdAudit => '核对',
+    PortalSection.profile => '我的',
+  };
 }
 
 /// Authenticated actor profile returned by `/api/mobile/v1/session`.
@@ -288,6 +326,48 @@ class UserProfile {
     PortalRole.carer => const <PortalSection>[
       PortalSection.workbench,
       PortalSection.inbox,
+      PortalSection.staffCarerTasks,
+      PortalSection.staffPlanChanges,
+      PortalSection.profile,
+    ],
+  };
+
+  /// Returns the primary quick-select modules shown in the mobile bottom navigation bar.
+  List<PortalSection> get bottomNavSections => switch (role) {
+    PortalRole.resident => const <PortalSection>[
+      PortalSection.workbench,
+      PortalSection.square,
+      PortalSection.meals,
+      PortalSection.repairs,
+      PortalSection.bills,
+    ],
+    PortalRole.admin => const <PortalSection>[
+      PortalSection.workbench,
+      PortalSection.adminRepairs,
+      PortalSection.adminBills,
+      PortalSection.adminIncidents,
+      PortalSection.adminRegistrations,
+    ],
+    PortalRole.restaurant => const <PortalSection>[
+      PortalSection.workbench,
+      PortalSection.staffMealOrders,
+      PortalSection.restaurantMenu,
+      PortalSection.staffPlanChanges,
+    ],
+    PortalRole.courier => const <PortalSection>[
+      PortalSection.workbench,
+      PortalSection.staffCourierDeliveries,
+      PortalSection.inbox,
+      PortalSection.profile,
+    ],
+    PortalRole.partner => const <PortalSection>[
+      PortalSection.workbench,
+      PortalSection.staffRepairDispatches,
+      PortalSection.inbox,
+      PortalSection.profile,
+    ],
+    PortalRole.carer => const <PortalSection>[
+      PortalSection.workbench,
       PortalSection.staffCarerTasks,
       PortalSection.staffPlanChanges,
       PortalSection.profile,

@@ -129,6 +129,7 @@ MockClient createPortalMockClient({
   bool failNextRepairPost = false,
   bool adminSession = false,
 }) {
+  bool mealConfirmed = false;
   bool shouldFail = failNextRepairPost;
   return MockClient((http.Request request) async {
     onRequest?.call(request);
@@ -232,7 +233,7 @@ MockClient createPortalMockClient({
     if (path == '/api/mobile/v1/meals') {
       return jsonResponse(<String, Object?>{
         'restaurants': <Map<String, Object?>>[
-          <String, Object?>{'id': 1, 'name': '江南长者食堂'},
+          <String, Object?>{'id': 1, 'name': '江南长者食堂', 'address': '江南苑北门 1 号'},
         ],
         'diners': <Map<String, Object?>>[
           <String, Object?>{'id': 1, 'name': '李沐阳'},
@@ -244,30 +245,150 @@ MockClient createPortalMockClient({
     if (path == '/api/mobile/v1/meals/diners/1') {
       return jsonResponse(<String, Object?>{
         'id': 1,
+        'name': '李沐阳',
         'address': '江南苑 1 栋 101',
         'contact': '13800138000',
         'preferences': '少油少盐',
-        'restrictions': '无',
+        'restrictions': '',
       });
     }
     if (path == '/api/mobile/v1/meals/restaurants/1/menu') {
       return jsonResponse(<String, Object?>{
-        'selectedSlot': '10',
+        'restaurant': <String, Object?>{'id': 1, 'name': '江南长者食堂', 'address': '江南苑北门 1 号'},
+        'selectedSlot': 10,
+        'similarBooking': false,
         'slots': <Map<String, Object?>>[
-          <String, Object?>{'id': 10, 'time': '11:30-13:00', 'timing': 'IMMEDIATE'},
+          <String, Object?>{'id': 10, 'time': '2026-11-29 11:30–13:00', 'timing': 'IMMEDIATE'},
         ],
         'dishes': <Map<String, Object?>>[
           <String, Object?>{
             'id': 5,
             'name': '清蒸鲈鱼套餐',
             'description': '含时蔬与杂粮饭',
+            'ingredients': '鲈鱼、西兰花、糙米',
             'hasPhoto': false,
-            'variants': <Map<String, Object?>>[
-              <String, Object?>{'id': 501, 'label': '标准份', 'price': '18.00'},
+            'hasProof': true,
+            'proofNote': '当日晨检合格，来源江南农贸市场',
+            'soldOut': false,
+            'unavailable': null,
+            'remaining': 6,
+            'options': <Map<String, Object?>>[
+              <String, Object?>{
+                'id': 501,
+                'portion': '标准份',
+                'texture': '软食',
+                'price': '18.00',
+                'supply': '可订',
+                'available': true,
+              },
+              <String, Object?>{
+                'id': 502,
+                'portion': '大份',
+                'texture': '常规',
+                'price': '22.00',
+                'supply': '已停供',
+                'available': false,
+              },
             ],
           },
         ],
       });
+    }
+    if (path == '/api/mobile/v1/meals/restaurants/1/dishes/5/proof') {
+      return http.Response.bytes(
+        kTinyPngBytes,
+        200,
+        headers: const <String, String>{'content-type': 'image/png'},
+      );
+    }
+    if (path == '/api/mobile/v1/meals/restaurants/1/review' && request.method == 'POST') {
+      return jsonResponse(<String, Object?>{
+        'token': 'quote-tok-1',
+        'restaurant': '江南长者食堂',
+        'diner': '李沐阳',
+        'time': '2026-11-29 11:30–13:00',
+        'modeLabel': '到店取餐',
+        'timingLabel': '即时取餐',
+        'address': '江南苑北门 1 号',
+        'contact': '李沐阳',
+        'phone': '13800138000',
+        'preferences': '少油少盐',
+        'restrictions': '',
+        'similarBooking': false,
+        'total': '18.00',
+        'lines': <Map<String, Object?>>[
+          <String, Object?>{
+            'dishName': '清蒸鲈鱼套餐',
+            'ingredients': '鲈鱼、西兰花、糙米',
+            'portion': '标准份',
+            'texture': '软食',
+            'unitPrice': '18.00',
+            'quantity': 1,
+            'total': '18.00',
+          },
+        ],
+      });
+    }
+    if (path == '/api/mobile/v1/meals/reserve' && request.method == 'POST') {
+      return jsonResponse(<String, Object?>{'id': 101, 'canView': true}, statusCode: 201);
+    }
+    if (path == '/api/mobile/v1/meals/orders') {
+      return jsonResponse(<String, Object?>{
+        'page': 1,
+        'lastPage': 1,
+        'entries': <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 101,
+            'name': '江南长者食堂',
+            'modeLabel': '到店取餐',
+            'statusLabel': mealConfirmed ? '已完成' : '待确认收餐',
+            'time': '2026-11-29 11:30–13:00',
+            'dishes': '清蒸鲈鱼套餐 ×1',
+            'canConfirm': !mealConfirmed,
+          },
+        ],
+      });
+    }
+    if (path == '/api/mobile/v1/meals/orders/101') {
+      return jsonResponse(<String, Object?>{
+        'id': 101,
+        'restaurant': '江南长者食堂',
+        'time': '2026-11-29 11:30–13:00',
+        'modeLabel': '到店取餐',
+        'timingLabel': '即时取餐',
+        'statusLabel': mealConfirmed ? '已完成' : '待确认收餐',
+        'diner': '李沐阳',
+        'preferences': '少油少盐',
+        'restrictions': '',
+        'address': '江南苑北门 1 号',
+        'contact': '李沐阳',
+        'phone': '13800138000',
+        'total': '18.00',
+        'canConfirm': !mealConfirmed,
+        'lines': <Map<String, Object?>>[
+          <String, Object?>{
+            'dishName': '清蒸鲈鱼套餐',
+            'ingredients': '鲈鱼、西兰花、糙米',
+            'portion': '标准份',
+            'texture': '软食',
+            'unitPrice': '18.00',
+            'quantity': 1,
+            'total': '18.00',
+          },
+        ],
+        'events': <Map<String, Object?>>[
+          <String, Object?>{
+            'statusLabel': mealConfirmed ? '已完成' : '待确认收餐',
+            'operator': mealConfirmed ? '李沐阳' : '餐厅管理员',
+            'note': mealConfirmed ? '居民确认已收餐。' : '备餐完成等待取餐。',
+            'occurredAt': '2026-11-28T15:30:00+08:00',
+          },
+        ],
+      });
+    }
+    if (path == '/api/mobile/v1/meals/orders/101/confirm' && request.method == 'POST') {
+      mealConfirmed = true;
+      return http.Response('', 204);
     }
     if (path == '/api/mobile/v1/bills/options') {
       return jsonResponse(<String, Object?>{
@@ -381,6 +502,13 @@ MockClient createPortalMockClient({
             'description': '居民反馈抄表读数异常',
           },
         ],
+      });
+    }
+    if (path == '/api/mobile/v1/repairs/bookings/options') {
+      return jsonResponse(<String, Object?>{
+        'today': '2026-11-28',
+        'subjects': <Object?>[],
+        'checkFee': '30.00',
       });
     }
     if (path == '/api/mobile/v1/repairs' && request.method == 'POST') {

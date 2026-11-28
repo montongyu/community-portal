@@ -7,6 +7,7 @@ import '../../state/app_controller.dart';
 import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_date_time_fields.dart';
 import '../widgets/portal_motion.dart';
 import '../widgets/portal_tabs.dart';
 
@@ -233,17 +234,11 @@ class _WorkbenchScreenState extends State<WorkbenchScreen> {
                             Row(
                               children: <Widget>[
                                 Expanded(
-                                  child: TextField(
-                                    controller: _fromCtrl,
-                                    decoration: const InputDecoration(labelText: '开始日期'),
-                                  ),
+                                  child: PortalDateField(controller: _fromCtrl, label: '开始日期'),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
-                                  child: TextField(
-                                    controller: _toCtrl,
-                                    decoration: const InputDecoration(labelText: '结束日期'),
-                                  ),
+                                  child: PortalDateField(controller: _toCtrl, label: '结束日期'),
                                 ),
                               ],
                             ),

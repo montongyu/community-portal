@@ -9,6 +9,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_date_time_fields.dart';
 import '../widgets/portal_motion.dart';
 import '../widgets/portal_tabs.dart';
 
@@ -316,12 +317,13 @@ class _PetScreenState extends State<PetScreen> {
                 else ...<Widget>[
                   DropdownButtonFormField<String>(
                     initialValue: _petId,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: '选择宠物'),
                     items: pets
                         .map(
                           (Map<String, Object?> p) => DropdownMenuItem<String>(
                             value: jsonString(p, 'id'),
-                            child: Text(jsonString(p, 'name')),
+                            child: Text(jsonString(p, 'name'), overflow: TextOverflow.ellipsis),
                           ),
                         )
                         .toList(),
@@ -334,6 +336,7 @@ class _PetScreenState extends State<PetScreen> {
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: _petType,
+                    isExpanded: true,
                     decoration: const InputDecoration(labelText: '宠物类别'),
                     items: const <DropdownMenuItem<String>>[
                       DropdownMenuItem<String>(value: 'CAT', child: Text('猫咪')),
@@ -347,25 +350,16 @@ class _PetScreenState extends State<PetScreen> {
                     },
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: _dateCtrl,
-                    decoration: const InputDecoration(labelText: '照护日期（YYYY-MM-DD）'),
-                  ),
+                  PortalDateField(controller: _dateCtrl, label: '照护日期'),
                   const SizedBox(height: 10),
                   Row(
                     children: <Widget>[
                       Expanded(
-                        child: TextField(
-                          controller: _startCtrl,
-                          decoration: const InputDecoration(labelText: '开始时间'),
-                        ),
+                        child: PortalTimeDropdown(controller: _startCtrl, label: '开始时间'),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
-                        child: TextField(
-                          controller: _endCtrl,
-                          decoration: const InputDecoration(labelText: '结束时间'),
-                        ),
+                        child: PortalTimeDropdown(controller: _endCtrl, label: '结束时间'),
                       ),
                     ],
                   ),
@@ -615,16 +609,10 @@ class _PetScreenState extends State<PetScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  TextField(
-                    controller: _moveStartCtrl,
-                    decoration: const InputDecoration(labelText: '新开始时间（YYYY-MM-DDTHH:mm:ss）'),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _moveEndCtrl,
-                    decoration: const InputDecoration(labelText: '新结束时间（YYYY-MM-DDTHH:mm:ss）'),
-                  ),
-                  const SizedBox(height: 8),
+                  PortalDateTimeField(controller: _moveStartCtrl, label: '新开始时间'),
+                  const SizedBox(height: 10),
+                  PortalDateTimeField(controller: _moveEndCtrl, label: '新结束时间'),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: _moveReasonCtrl,
                     decoration: const InputDecoration(labelText: '改约原因'),

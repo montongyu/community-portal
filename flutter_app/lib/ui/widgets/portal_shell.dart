@@ -33,6 +33,7 @@ class PortalShell extends StatefulWidget {
 
 class _PortalShellState extends State<PortalShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  double _horizontalDragDelta = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +50,12 @@ class _PortalShellState extends State<PortalShell> {
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool isWide = constraints.maxWidth >= kWideBreakpoint;
         final bool collapsed = isWide && appearance.sidebarCollapsed;
+        final Widget pageSwitcher = PortalPageSwitcher(
+          child: KeyedSubtree(
+            key: ValueKey<PortalSection>(widget.controller.section),
+            child: widget.child,
+          ),
+        );
 
         return Stack(
           children: <Widget>[
@@ -64,6 +71,7 @@ class _PortalShellState extends State<PortalShell> {
             Scaffold(
               key: _scaffoldKey,
               backgroundColor: bgBytes != null ? Colors.transparent : palette.sidebar,
+              drawerEdgeDragWidth: isWide ? null : 80,
               drawer: isWide
                   ? null
                   : Drawer(
@@ -90,7 +98,17 @@ class _PortalShellState extends State<PortalShell> {
                         ),
                       ),
                     ),
+              bottomNavigationBar: isWide
+                  ? null
+                  : _PortalBottomNavBar(
+                      sections: profile.bottomNavSections,
+                      selected: widget.controller.section,
+                      unreadCount: widget.controller.unreadCount,
+                      hasBackground: bgBytes != null,
+                      onSelectSection: widget.controller.selectSection,
+                    ),
               body: SafeArea(
+                bottom: isWide,
                 child: Row(
                   children: <Widget>[
                     if (isWide)
@@ -137,12 +155,28 @@ class _PortalShellState extends State<PortalShell> {
                             ),
                             PortalProgressSlot(busy: widget.busy),
                             Expanded(
-                              child: PortalPageSwitcher(
-                                child: KeyedSubtree(
-                                  key: ValueKey<PortalSection>(widget.controller.section),
-                                  child: widget.child,
-                                ),
-                              ),
+                              child: isWide
+                                  ? pageSwitcher
+                                  : GestureDetector(
+                                      key: const ValueKey<String>('portal-body-gesture-area'),
+                                      behavior: HitTestBehavior.translucent,
+                                      onHorizontalDragStart: (_) => _horizontalDragDelta = 0,
+                                      onHorizontalDragUpdate: (DragUpdateDetails details) {
+                                        _horizontalDragDelta += details.delta.dx;
+                                      },
+                                      onHorizontalDragCancel: () => _horizontalDragDelta = 0,
+                                      onHorizontalDragEnd: (DragEndDetails details) {
+                                        final double dx = _horizontalDragDelta;
+                                        final double velocity = details.primaryVelocity ?? 0;
+                                        _horizontalDragDelta = 0;
+                                        if (!(_scaffoldKey.currentState?.isDrawerOpen ?? false) &&
+                                            ((dx.abs() >= 48 && velocity.abs() >= 280) ||
+                                                dx.abs() >= 88)) {
+                                          _scaffoldKey.currentState?.openDrawer();
+                                        }
+                                      },
+                                      child: pageSwitcher,
+                                    ),
                             ),
                           ],
                         ),
@@ -174,7 +208,7 @@ class _PortalShellState extends State<PortalShell> {
               content: Text(
                 '当前身份：${app.profile?.role.identityName ?? ''}\n'
                 '当前服务端：${app.endpoint}\n'
-                '可通过左侧栏切换全部服务模块，或点击右上角调色盘调整字体、色相与自定义背景图。',
+                '手机端可左右滑动页面唤出完整左侧栏，或直接使用底部快捷导航栏切换核心功能；点击右上角调色盘可调整字体、色相与自定义背景图。',
               ),
               actions: <Widget>[
                 TextButton(
@@ -483,36 +517,140 @@ class _SidebarContent extends StatelessWidget {
       ],
     );
   }
+}
 
-  IconData _iconForSection(PortalSection section) => switch (section) {
-    PortalSection.workbench => Icons.home_outlined,
-    PortalSection.inbox => Icons.mail_outline,
-    PortalSection.square => Icons.forum_outlined,
-    PortalSection.meals || PortalSection.staffMealOrders => Icons.restaurant_outlined,
-    PortalSection.restaurantMenu => Icons.restaurant_menu_outlined,
-    PortalSection.staffCourierDeliveries => Icons.local_shipping_outlined,
-    PortalSection.pets || PortalSection.staffCarerTasks => Icons.pets_outlined,
-    PortalSection.repairs ||
-    PortalSection.staffRepairDispatches ||
-    PortalSection.adminRepairs => Icons.build_outlined,
-    PortalSection.bills || PortalSection.adminBills => Icons.receipt_long_outlined,
-    PortalSection.calendar => Icons.calendar_month_outlined,
-    PortalSection.plans || PortalSection.staffPlanChanges => Icons.repeat_outlined,
-    PortalSection.households ||
-    PortalSection.adminHandoffs ||
-    PortalSection.adminHouseholdAudit => Icons.group_outlined,
-    PortalSection.incidents || PortalSection.adminIncidents => Icons.report_problem_outlined,
-    PortalSection.adminRegistrations => Icons.how_to_reg_outlined,
-    PortalSection.adminReminders => Icons.notifications_active_outlined,
-    PortalSection.adminPostReviews => Icons.rate_review_outlined,
-    PortalSection.adminWishes => Icons.checklist_outlined,
-    PortalSection.adminEvents => Icons.event_outlined,
-    PortalSection.adminReports => Icons.flag_outlined,
-    PortalSection.adminPetQualifications ||
-    PortalSection.adminPetRefusals => Icons.verified_user_outlined,
-    PortalSection.adminCatalog => Icons.storefront_outlined,
-    PortalSection.adminPartners => Icons.handshake_outlined,
-    PortalSection.adminUtilityLinks => Icons.electrical_services_outlined,
-    PortalSection.profile => Icons.person_outline,
-  };
+IconData _iconForSection(PortalSection section) => switch (section) {
+  PortalSection.workbench => Icons.home_outlined,
+  PortalSection.inbox => Icons.mail_outline,
+  PortalSection.square => Icons.forum_outlined,
+  PortalSection.meals || PortalSection.staffMealOrders => Icons.restaurant_outlined,
+  PortalSection.restaurantMenu => Icons.restaurant_menu_outlined,
+  PortalSection.staffCourierDeliveries => Icons.local_shipping_outlined,
+  PortalSection.pets || PortalSection.staffCarerTasks => Icons.pets_outlined,
+  PortalSection.repairs ||
+  PortalSection.staffRepairDispatches ||
+  PortalSection.adminRepairs => Icons.build_outlined,
+  PortalSection.bills || PortalSection.adminBills => Icons.receipt_long_outlined,
+  PortalSection.calendar => Icons.calendar_month_outlined,
+  PortalSection.plans || PortalSection.staffPlanChanges => Icons.repeat_outlined,
+  PortalSection.households ||
+  PortalSection.adminHandoffs ||
+  PortalSection.adminHouseholdAudit => Icons.group_outlined,
+  PortalSection.incidents || PortalSection.adminIncidents => Icons.report_problem_outlined,
+  PortalSection.adminRegistrations => Icons.how_to_reg_outlined,
+  PortalSection.adminReminders => Icons.notifications_active_outlined,
+  PortalSection.adminPostReviews => Icons.rate_review_outlined,
+  PortalSection.adminWishes => Icons.checklist_outlined,
+  PortalSection.adminEvents => Icons.event_outlined,
+  PortalSection.adminReports => Icons.flag_outlined,
+  PortalSection.adminPetQualifications ||
+  PortalSection.adminPetRefusals => Icons.verified_user_outlined,
+  PortalSection.adminCatalog => Icons.storefront_outlined,
+  PortalSection.adminPartners => Icons.handshake_outlined,
+  PortalSection.adminUtilityLinks => Icons.electrical_services_outlined,
+  PortalSection.profile => Icons.person_outline,
+};
+
+class _PortalBottomNavBar extends StatelessWidget {
+  const _PortalBottomNavBar({
+    required this.sections,
+    required this.selected,
+    required this.unreadCount,
+    required this.hasBackground,
+    required this.onSelectSection,
+  });
+
+  final List<PortalSection> sections;
+  final PortalSection selected;
+  final int unreadCount;
+  final bool hasBackground;
+  final ValueChanged<PortalSection> onSelectSection;
+
+  @override
+  Widget build(BuildContext context) {
+    final PortalPalette palette = portalPaletteOf(context);
+    final ThemeData theme = Theme.of(context);
+
+    return DecoratedBox(
+      key: const ValueKey<String>('portal-bottom-nav'),
+      decoration: BoxDecoration(
+        color: palette.surface.withValues(alpha: hasBackground ? 0.88 : 1.0),
+        border: Border(top: BorderSide(color: palette.border)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: 60,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: sections.map((PortalSection section) {
+              final bool active = section == selected;
+              return Expanded(
+                child: Material(
+                  color: active ? palette.surfaceSoft : Colors.transparent,
+                  child: InkWell(
+                    key: ValueKey<String>('bottom-nav-${section.name}'),
+                    onTap: () => onSelectSection(section),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: <Widget>[
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          height: 2,
+                          color: active ? palette.accent : Colors.transparent,
+                        ),
+                        Expanded(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: <Widget>[
+                              Stack(
+                                clipBehavior: Clip.none,
+                                children: <Widget>[
+                                  AnimatedScale(
+                                    scale: active ? 1.06 : 1.0,
+                                    duration: const Duration(milliseconds: 160),
+                                    curve: Curves.easeOutCubic,
+                                    child: Icon(
+                                      _iconForSection(section),
+                                      size: 19,
+                                      color: active ? palette.ink : palette.muted,
+                                    ),
+                                  ),
+                                  if (section == PortalSection.inbox && unreadCount > 0)
+                                    Positioned(
+                                      top: -2,
+                                      right: -5,
+                                      child: Container(
+                                        width: 7,
+                                        height: 7,
+                                        color: const Color(0xFFED444C),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                section.shortTitle,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  fontSize: 11,
+                                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                                  color: active ? palette.ink : palette.muted,
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
 }
