@@ -4,21 +4,26 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -46,7 +51,8 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
     var contact by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
-    val amounts = remember { mutableStateMapOf<Long, String>() }
+    var detailDish by remember { mutableStateOf<JSONObject?>(null) }
+    var bookingDish by remember { mutableStateOf<JSONObject?>(null) }
     var selectedOrder by remember { mutableLongStateOf(initialOrderId ?: 0L) }
     var orderPage by remember { mutableIntStateOf(1) }
     var refresh by remember { mutableIntStateOf(0) }
@@ -152,36 +158,50 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
         }
     }
 
-    fun review() {
+    fun reviewSingleDish(
+        variantId: Long,
+        quantity: Int,
+        bookingMode: String,
+        bookingContact: String,
+        bookingPhone: String,
+        bookingAddress: String,
+        onModalError: (String) -> Unit,
+    ) {
         if (saving) return
         val slotTiming = menu?.entries("slots")?.find { it.field("id") == slot }?.field("timing")
-        val selections = JSONObject()
-        for ((id, value) in amounts) {
-            if (value.isBlank() || value == "0") continue
-            val quantity = value.toIntOrNull()
-            if (quantity == null || quantity !in 1..99) {
-                error = "每个规格的订单数量须为 1 至 99 份。"
-                return
-            }
-            selections.put(id.toString(), quantity)
-        }
-        if (slotTiming == null || selections.length() == 0) {
-            error = "请选择可订时段并填写菜品份数。"
+        if (slotTiming == null) {
+            onModalError("请选择可订时段。")
             return
         }
+        if (bookingContact.isBlank() || bookingPhone.isBlank()) {
+            onModalError("请填写联系人和联系方式。")
+            return
+        }
+        if (bookingMode == "DELIVERY" && bookingAddress.isBlank()) {
+            onModalError("送餐到家需要填写本次送餐地址。")
+            return
+        }
+        val selections = JSONObject().put(variantId.toString(), quantity)
         val form = JSONObject()
-            .put("itemId", diner.toLongOrNull()).put("slotId", slot.toLongOrNull()).put("mode", mode)
-            .put("bookingKind", (if (mode == "DELIVERY") "DELIVERY_" else "PICKUP_") + slotTiming)
-            .put("contactName", contact).put("contactPhone", phone).put("deliveryAddress", address)
+            .put("itemId", diner.toLongOrNull()).put("slotId", slot.toLongOrNull()).put("mode", bookingMode)
+            .put("bookingKind", (if (bookingMode == "DELIVERY") "DELIVERY_" else "PICKUP_") + slotTiming)
+            .put("contactName", bookingContact.trim())
+            .put("contactPhone", bookingPhone.trim())
+            .put("deliveryAddress", bookingAddress.trim())
             .put("quantities", selections)
         saving = true
         error = ""
         scope.launch {
             try {
                 quote = api.send("/meals/restaurants/$restaurant/review", "POST", form)
+                mode = bookingMode
+                contact = bookingContact.trim()
+                phone = bookingPhone.trim()
+                address = bookingAddress.trim()
+                bookingDish = null
                 navigate(MealPage.Review)
             } catch (failure: Exception) {
-                error = problem(failure)
+                onModalError(problem(failure))
             } finally {
                 saving = false
             }
@@ -199,7 +219,6 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                 selectedOrder = result.getLong("id")
                 notice = "订单 #$selectedOrder 已提交。"
                 uncertain = false
-                amounts.clear()
                 quote = null
                 order = null
                 navigate(if (result.getBoolean("canView")) MealPage.Order else MealPage.Orders)
@@ -267,7 +286,7 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text("选择餐厅与时段", style = MaterialTheme.typography.titleMedium)
                                 OutlinedButton(onClick = { navigate(MealPage.Orders) }) { Text("我的订单") }
@@ -277,7 +296,7 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             if (choices != null && restaurants.isEmpty()) Text("本社区暂无开放餐厅。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (choices != null && diners.isEmpty()) Text("暂无可代订的就餐人，请核对家庭档案及授权。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (restaurants.isNotEmpty()) ChoiceMenu("餐厅", restaurant, mealChoices(restaurants, "name"), !saving) {
-                                if (restaurant != it) { restaurant = it; slot = ""; menu = null; amounts.clear() }
+                                if (restaurant != it) { restaurant = it; slot = ""; menu = null }
                             }
                             if (diners.isNotEmpty()) ChoiceMenu("就餐人", diner, mealChoices(diners, "name"), !saving) {
                                 if (diner != it) diner = it
@@ -291,7 +310,7 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             if (slots.isNotEmpty()) ChoiceMenu("供餐时段", slot, slots.map {
                                 it.field("id") to (it.field("time") + if (it.field("timing") == "IMMEDIATE") " · 供餐中" else " · 可预约")
                             }, !saving) {
-                                if (slot != it) { slot = it; amounts.clear() }
+                                if (slot != it) { slot = it }
                             }
                             if (menu != null && slots.isEmpty()) Text("暂无可订时段。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (menuError.isNotBlank()) PortalBanner(menuError, isError = true)
@@ -301,46 +320,21 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                         }
                     }
                     val dishes = menu?.entries("dishes").orEmpty()
+                    val contextBookable = !loadingMenu && !saving && !loadingDiner && dinerInfo != null &&
+                        menu?.entries("slots").orEmpty().isNotEmpty()
                     items(dishes, key = { it.getLong("id") }) { dish ->
-                        MealDish(api, restaurant.toLongOrNull(), dish, amounts, !loadingMenu && !saving, onExpired)
+                        MealDishCard(
+                            api = api,
+                            restaurant = restaurant.toLongOrNull(),
+                            dish = dish,
+                            contextBookable = contextBookable,
+                            onExpired = onExpired,
+                            onOpenDetail = { detailDish = dish },
+                            onOpenBook = { bookingDish = dish },
+                        )
                     }
                     if (menu != null && !loadingMenu && dishes.isEmpty() && slot.isNotBlank()) {
-                        item { Text("该时段暂无菜品。") }
-                    }
-                    if (dishes.isNotEmpty() && diner.isNotBlank()) item {
-                        PortalCard {
-                            Text("就餐与联系信息", style = MaterialTheme.typography.titleMedium)
-                            ChoiceMenu("取餐方式", mode, listOf("DINE_IN" to "到店取餐", "DELIVERY" to "送餐到家"), !saving) { mode = it }
-                            OutlinedTextField(contact, { contact = it }, Modifier.fillMaxWidth(), enabled = !loadingDiner && !saving,
-                                label = { Text("联系人") }, singleLine = true)
-                            OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), enabled = !loadingDiner && !saving,
-                                label = { Text("联系方式") }, singleLine = true)
-                            if (mode == "DELIVERY") OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(),
-                                enabled = !loadingDiner && !saving, label = { Text("本次送餐地址") })
-                            else PortalInfoRow("到店地址", menu?.optJSONObject("restaurant")?.field("address").orEmpty())
-                            val dishesForTotal = menu?.entries("dishes").orEmpty()
-                            val selectedCount = dishesForTotal.flatMap { it.entries("options") }
-                                .sumOf { amounts[it.getLong("id")]?.toIntOrNull() ?: 0 }
-                            val selectedTotal = dishesForTotal.flatMap { it.entries("options") }
-                                .sumOf { opt ->
-                                    val q = amounts[opt.getLong("id")]?.toIntOrNull() ?: 0
-                                    q * (opt.field("price").toDoubleOrNull() ?: 0.0)
-                                }
-                            Button(
-                                onClick = ::review,
-                                enabled = !saving && !loadingDiner && !loadingMenu && dinerInfo != null && selectedCount > 0,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().height(46.dp),
-                            ) {
-                                Text(
-                                    if (selectedCount > 0) {
-                                        "核对订单（已选 $selectedCount 份 · ¥" + String.format(Locale.ROOT, "%.2f", selectedTotal) + "）"
-                                    } else {
-                                        "请先选择菜品份数"
-                                    },
-                                )
-                            }
-                        }
+                        item { PortalEmptyCard("该时段暂无菜品。") }
                     }
                 }
                 MealPage.Review -> quote?.let { quote ->
@@ -361,7 +355,12 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                     Text("订单合计", style = MaterialTheme.typography.titleMedium)
                                     Text("¥" + quote.field("total"), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
                                 }
-                                Button(onClick = ::reserve, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+                                Button(
+                                    onClick = ::reserve,
+                                    enabled = !saving,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                                ) {
                                     Text(if (uncertain) "使用本次核对重试" else "确认提交订单")
                                 }
                             }
@@ -425,7 +424,8 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                         Button(
                                             enabled = !saving && !loadingOrder,
                                             onClick = ::confirmReceipt,
-                                            modifier = Modifier.fillMaxWidth(),
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.fillMaxWidth().height(46.dp),
                                         ) { Text("确认收餐") }
                                     }
                                 }
@@ -462,13 +462,61 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
             }
         }
     }
+
+    detailDish?.let { activeDetail ->
+        MealDishDetailSheet(
+            api = api,
+            restaurant = restaurant.toLongOrNull(),
+            dish = activeDetail,
+            dinerRestrictions = dinerInfo?.field("restrictions").orEmpty(),
+            canBook = !loadingMenu && !saving && !loadingDiner && dinerInfo != null &&
+                isDishBookable(activeDetail),
+            onExpired = onExpired,
+            onDismiss = { detailDish = null },
+            onBook = {
+                detailDish = null
+                bookingDish = activeDetail
+            },
+        )
+    }
+
+    bookingDish?.let { activeBookDish ->
+        val slotLabel = menu?.entries("slots")?.find { it.field("id") == slot }?.field("time").orEmpty()
+        MealBookingSheet(
+            restaurantName = menu?.optJSONObject("restaurant")?.field("name").orEmpty(),
+            restaurantAddress = menu?.optJSONObject("restaurant")?.field("address").orEmpty(),
+            dinerName = dinerInfo?.field("name").orEmpty(),
+            slotTime = slotLabel,
+            similarBooking = menu?.optBoolean("similarBooking") == true,
+            dish = activeBookDish,
+            initialMode = mode,
+            initialContact = contact,
+            initialPhone = phone,
+            initialAddress = address,
+            saving = saving,
+            onDismiss = { if (!saving) bookingDish = null },
+            onConfirm = { variantId, qty, bMode, bContact, bPhone, bAddr, onModalError ->
+                reviewSingleDish(variantId, qty, bMode, bContact, bPhone, bAddr, onModalError)
+            },
+        )
+    }
 }
 
 private fun mealChoices(rows: List<JSONObject>, label: String) = rows.map { it.field("id") to it.field(label) }
 
-@Composable
-private fun textIfPresent(label: String, value: String) {
-    if (value.isNotBlank()) Text("$label · $value")
+private fun isDishBookable(dish: JSONObject): Boolean {
+    val soldOut = dish.optBoolean("soldOut") || dish.field("unavailable").contains("售罄")
+    val hasAvailableOption = dish.entries("options").any { it.optBoolean("available") }
+    return !soldOut && dish.field("unavailable").isBlank() && hasAvailableOption
+}
+
+private fun referencePrice(dish: JSONObject): String {
+    val explicit = dish.field("price").trim()
+    if (explicit.isNotBlank()) return explicit
+    val minOption = dish.entries("options")
+        .mapNotNull { it.field("price").toDoubleOrNull() }
+        .minOrNull()
+    return if (minOption != null) String.format(Locale.ROOT, "%.2f", minOption) else "0.00"
 }
 
 @Composable
@@ -498,11 +546,19 @@ private fun LazyListScope.lineItems(detail: JSONObject) {
 }
 
 @Composable
-private fun MealDish(api: AccountApi, restaurant: Long?, dish: JSONObject, amounts: MutableMap<Long, String>,
-    enabled: Boolean, onExpired: () -> Unit) {
+private fun MealDishCard(
+    api: AccountApi,
+    restaurant: Long?,
+    dish: JSONObject,
+    contextBookable: Boolean,
+    onExpired: () -> Unit,
+    onOpenDetail: () -> Unit,
+    onOpenBook: () -> Unit,
+) {
     val dishId = dish.getLong("id")
     val soldOut = dish.optBoolean("soldOut") || dish.field("unavailable").contains("售罄")
-    var showProof by remember(restaurant, dishId) { mutableStateOf(false) }
+    val dishBookable = isDishBookable(dish)
+    val canBook = contextBookable && dishBookable
     var bitmap by remember(restaurant, dishId) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(restaurant, dishId) {
         if (restaurant != null && dish.optBoolean("hasPhoto")) {
@@ -513,103 +569,503 @@ private fun MealDish(api: AccountApi, restaurant: Long?, dish: JSONObject, amoun
             } catch (failure: ApiError) {
                 if (failure.code == "SESSION_EXPIRED") onExpired()
             } catch (_: Exception) {
-                // Menu text and booking remain usable if the thumbnail cannot load.
+                // Keep text card usable when image cannot load.
             }
         }
     }
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(dish.field("name"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (soldOut) StatusPill("已售罄", PortalTone.Danger)
+
+    PortalCard(onClick = onOpenDetail) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap!!.asImageBitmap(),
+                contentDescription = dish.field("name"),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(176.dp)
+                    .clip(RoundedCornerShape(12.dp)),
+                contentScale = ContentScale.Crop,
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(108.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PortalVectorIcon(PortalIconKind.Meal, MaterialTheme.colorScheme.onSurfaceVariant, size = 24.dp)
+                    Text(
+                        if (dish.optBoolean("hasPhoto")) "加载图片中..." else "暂无菜品图片",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            bitmap?.let { Image(it.asImageBitmap(), dish.field("name"), Modifier.fillMaxWidth().heightIn(max = 160.dp),
-                contentScale = ContentScale.Fit) }
-            if (dish.field("description").isNotBlank()) Text(dish.field("description"))
-            textIfPresent("食材", dish.field("ingredients"))
-            if (!soldOut) textIfPresent("当前供应", dish.field("unavailable"))
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                dish.field("name"),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (soldOut) {
+                StatusPill("已售罄", PortalTone.Danger)
+            } else if (!dishBookable) {
+                StatusPill("暂不可订", PortalTone.Warning)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            val statusText = when {
+                soldOut -> "当前时段已售罄"
+                dish.field("unavailable").isNotBlank() -> dish.field("unavailable")
+                !dishBookable -> "当前时段暂无可订规格"
+                else -> "¥" + referencePrice(dish) + "／份起 · 点卡片看详情"
+            }
+            Text(
+                statusText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = onOpenBook,
+                enabled = canBook,
+                shape = RoundedCornerShape(10.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
+            ) {
+                Text("预订")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MealDishDetailSheet(
+    api: AccountApi,
+    restaurant: Long?,
+    dish: JSONObject,
+    dinerRestrictions: String,
+    canBook: Boolean,
+    onExpired: () -> Unit,
+    onDismiss: () -> Unit,
+    onBook: () -> Unit,
+) {
+    val dishId = dish.getLong("id")
+    var bitmap by remember(restaurant, dishId) { mutableStateOf<Bitmap?>(null) }
+    var showProof by remember(restaurant, dishId) { mutableStateOf(false) }
+    var proofBitmap by remember(restaurant, dishId) { mutableStateOf<Bitmap?>(null) }
+    var proofLoading by remember(restaurant, dishId) { mutableStateOf(false) }
+
+    LaunchedEffect(restaurant, dishId) {
+        if (restaurant != null && dish.optBoolean("hasPhoto")) {
+            try {
+                bitmap = api.mealPhoto(restaurant, dishId)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: ApiError) {
+                if (failure.code == "SESSION_EXPIRED") onExpired()
+            } catch (_: Exception) {
+                // Keep detail text readable if image loading fails.
+            }
+        }
+    }
+
+    LaunchedEffect(showProof, restaurant, dishId) {
+        if (showProof && proofBitmap == null && restaurant != null && dish.optBoolean("hasProof")) {
+            proofLoading = true
+            try {
+                proofBitmap = api.mealProof(restaurant, dishId)
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: ApiError) {
+                if (failure.code == "SESSION_EXPIRED") onExpired()
+            } catch (_: Exception) {
+                // Leave fallback text visible.
+            } finally {
+                proofLoading = false
+            }
+        }
+    }
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    dish.field("name"),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                ) { Text("关闭") }
+            }
+
+            bitmap?.let { bmp ->
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = dish.field("name"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .clip(RoundedCornerShape(12.dp)),
+                    contentScale = ContentScale.Fit,
+                )
+            }
+
+            if (dish.field("description").isNotBlank()) {
+                Text(dish.field("description"), style = MaterialTheme.typography.bodyMedium)
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            PortalInfoRow("参考单价", "¥" + referencePrice(dish) + " / 份")
+            PortalInfoRow("主要食材", dish.field("ingredients"))
+            val elderText = buildString {
+                if (dish.optBoolean("elderRecommended")) append("老人推荐 ")
+                append(dish.field("elderNote"))
+            }.trim()
+            PortalInfoRow("老人适用", elderText)
+            val childText = buildString {
+                if (dish.optBoolean("childRecommended")) append("儿童推荐 ")
+                append(dish.field("childNote"))
+            }.trim()
+            PortalInfoRow("儿童适用", childText)
+            PortalInfoRow("就餐人忌口", dinerRestrictions)
+            if (!dish.isNull("remaining")) {
+                PortalInfoRow("本时段余量", "余 ${dish.optInt("remaining")} 份")
+            }
+            PortalInfoRow("食材证明说明", dish.field("proofNote"))
+
+            val options = dish.entries("options")
+            if (options.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("规格与价格", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                options.forEach { opt ->
+                    val supply = opt.field("supply")
+                    val label = "${opt.field("portion")} · ${opt.field("texture")} · ¥${opt.field("price")}" +
+                        if (supply.isNotBlank() && !opt.optBoolean("available")) "（$supply）" else ""
+                    Text("• $label", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+
             if (dish.optBoolean("hasProof") || dish.field("proofNote").isNotBlank()) {
-                TextButton(onClick = { showProof = true }) { Text("食材快照与证明") }
-            }
-            textIfPresent("余量", dish.field("remaining"))
-            val maxQty = if (dish.isNull("remaining")) 99 else dish.optInt("remaining", 99).coerceIn(1, 99)
-            dish.entries("options").forEach { option ->
-                val id = option.getLong("id")
-                val label = option.field("portion") + "／" + option.field("texture")
-                val supply = option.field("supply")
-                val available = option.optBoolean("available")
-                val canStep = dish.field("unavailable").isBlank() && available || amounts.containsKey(id)
-                val qty = amounts[id]?.toIntOrNull() ?: 0
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Surface(
+                    onClick = { showProof = !showProof },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("食材快照与证明", style = MaterialTheme.typography.titleSmall)
                         Text(
-                            "$label · ¥" + option.field("price"),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
+                            if (showProof) "收起" else "展开查看",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                        if (!soldOut && supply.isNotBlank()) {
-                            Text(
-                                supply,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    }
+                }
+                if (showProof) {
+                    if (proofLoading) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else if (proofBitmap != null) {
+                        Image(
+                            bitmap = proofBitmap!!.asImageBitmap(),
+                            contentDescription = "食材证明",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Fit,
+                        )
+                    } else if (!dish.optBoolean("hasProof")) {
+                        Text(
+                            dish.field("proofNote").ifBlank { "暂无证明图片。" },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(
+                            "暂无法加载证明图片。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) { Text("关闭") }
+                Button(
+                    onClick = onBook,
+                    enabled = canBook,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) { Text("立即预订") }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MealBookingSheet(
+    restaurantName: String,
+    restaurantAddress: String,
+    dinerName: String,
+    slotTime: String,
+    similarBooking: Boolean,
+    dish: JSONObject,
+    initialMode: String,
+    initialContact: String,
+    initialPhone: String,
+    initialAddress: String,
+    saving: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (
+        variantId: Long,
+        qty: Int,
+        mode: String,
+        contact: String,
+        phone: String,
+        address: String,
+        onModalError: (String) -> Unit,
+    ) -> Unit,
+) {
+    val availableOptions = dish.entries("options").filter { it.optBoolean("available") }
+    var selectedOptId by remember(dish) {
+        mutableStateOf(availableOptions.firstOrNull()?.field("id").orEmpty())
+    }
+    val maxQty = if (dish.isNull("remaining")) 99 else dish.optInt("remaining", 99).coerceIn(1, 99)
+    var qty by remember(dish) { mutableIntStateOf(1) }
+    var bookingMode by remember { mutableStateOf(initialMode) }
+    var bookingContact by remember { mutableStateOf(initialContact) }
+    var bookingPhone by remember { mutableStateOf(initialPhone) }
+    var bookingAddress by remember { mutableStateOf(initialAddress) }
+    var modalError by remember { mutableStateOf("") }
+
+    val selectedOpt = availableOptions.firstOrNull { it.field("id") == selectedOptId }
+        ?: availableOptions.firstOrNull()
+    val unitPrice = selectedOpt?.field("price")?.toDoubleOrNull() ?: 0.0
+    val estTotal = String.format(Locale.ROOT, "%.2f", unitPrice * qty)
+
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "助餐预订 · ${dish.field("name")}",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                TextButton(onClick = onDismiss, enabled = !saving) { Text("关闭") }
+            }
+
+            if (modalError.isNotBlank()) PortalBanner(modalError, isError = true)
+            if (similarBooking) {
+                PortalBanner("此就餐人在该时段已有助餐订单，请核对后按需继续预约。", isError = false)
+            }
+
+            PortalCard {
+                PortalInfoRow("餐厅", restaurantName)
+                PortalInfoRow("就餐人", dinerName)
+                PortalInfoRow("供餐时段", slotTime)
+                if (!dish.isNull("remaining")) {
+                    PortalInfoRow("本时段余量", "余 ${dish.optInt("remaining")} 份")
+                }
+                if (bookingMode == "DINE_IN") {
+                    PortalInfoRow("到店地址", restaurantAddress)
+                }
+            }
+
+            if (availableOptions.size > 1) {
+                ChoiceMenu(
+                    label = "规格",
+                    selected = selectedOptId,
+                    choices = availableOptions.map { opt ->
+                        opt.field("id") to "${opt.field("portion")} · ${opt.field("texture")} · ¥${opt.field("price")}"
+                    },
+                    enabled = !saving,
+                ) { selectedOptId = it }
+            } else if (selectedOpt != null) {
+                PortalInfoRow(
+                    "已选规格",
+                    "${selectedOpt.field("portion")} · ${selectedOpt.field("texture")} · ¥${selectedOpt.field("price")}",
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("购买份数", style = MaterialTheme.typography.titleSmall)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { if (qty > 1) qty-- },
+                            enabled = !saving && qty > 1,
+                            modifier = Modifier.size(36.dp).semantics { contentDescription = "减少份数" },
+                        ) {
+                            PortalVectorIcon(
+                                PortalIconKind.Minus,
+                                if (!saving && qty > 1) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                size = 15.dp,
                             )
                         }
-                    }
-                    if (canStep) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        Text(
+                            qty.toString(),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                        IconButton(
+                            onClick = { if (qty < maxQty) qty++ },
+                            enabled = !saving && qty < maxQty,
+                            modifier = Modifier.size(36.dp).semantics { contentDescription = "增加份数" },
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = {
-                                        if (qty <= 1) amounts.remove(id) else amounts[id] = (qty - 1).toString()
-                                    },
-                                    enabled = enabled && qty > 0,
-                                    modifier = Modifier.size(34.dp).semantics { contentDescription = "减少 $label 份数" },
-                                ) {
-                                    PortalVectorIcon(
-                                        PortalIconKind.Minus,
-                                        if (enabled && qty > 0) MaterialTheme.colorScheme.onSurface
-                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                        size = 15.dp,
-                                    )
-                                }
-                                Text(
-                                    qty.toString(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 8.dp),
-                                )
-                                IconButton(
-                                    onClick = {
-                                        if (qty < maxQty) amounts[id] = (qty + 1).toString()
-                                    },
-                                    enabled = enabled && available && qty < maxQty,
-                                    modifier = Modifier.size(34.dp).semantics { contentDescription = "增加 $label 份数" },
-                                ) {
-                                    PortalVectorIcon(
-                                        PortalIconKind.Plus,
-                                        if (enabled && available && qty < maxQty) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                        size = 15.dp,
-                                    )
-                                }
-                            }
+                            PortalVectorIcon(
+                                PortalIconKind.Plus,
+                                if (!saving && qty < maxQty) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                size = 15.dp,
+                            )
                         }
                     }
                 }
             }
+
+            ChoiceMenu(
+                label = "取餐方式",
+                selected = bookingMode,
+                choices = listOf("DINE_IN" to "到店取餐", "DELIVERY" to "送餐到家"),
+                enabled = !saving,
+            ) { bookingMode = it }
+
+            if (bookingMode == "DELIVERY") {
+                OutlinedTextField(
+                    value = bookingAddress,
+                    onValueChange = { bookingAddress = it; modalError = "" },
+                    label = { Text("本次送餐地址") },
+                    enabled = !saving,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            OutlinedTextField(
+                value = bookingContact,
+                onValueChange = { bookingContact = it; modalError = "" },
+                label = { Text("联系人") },
+                singleLine = true,
+                enabled = !saving,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = bookingPhone,
+                onValueChange = { bookingPhone = it; modalError = "" },
+                label = { Text("联系方式") },
+                singleLine = true,
+                enabled = !saving,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text("预计合计", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("¥$estTotal", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = {
+                        val optId = selectedOpt?.getLong("id")
+                        if (optId == null) {
+                            modalError = "暂无可订规格。"
+                        } else {
+                            modalError = ""
+                            onConfirm(optId, qty, bookingMode, bookingContact, bookingPhone, bookingAddress) { msg ->
+                                modalError = msg
+                            }
+                        }
+                    },
+                    enabled = !saving && selectedOpt != null,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp),
+                ) { Text(if (saving) "提交核对中..." else "提交预约") }
+            }
         }
-    }
-    if (showProof && restaurant != null) {
-        MenuImageDialog("食材快照与证明", dish.field("proofNote"), { showProof = false },
-            load = if (dish.optBoolean("hasProof")) {{ api.mealProof(restaurant, dishId) }} else null)
     }
 }

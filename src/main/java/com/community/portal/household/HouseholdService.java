@@ -460,6 +460,108 @@ public class HouseholdService {
   }
 
   @Transactional
+  public int grantBatch(
+      long householdId,
+      long accountId,
+      List<Long> targetIds,
+      List<Area> areas,
+      List<Action> actions,
+      Actor actor) {
+    requireOwner(householdId, actor);
+    if (targetIds == null
+        || targetIds.isEmpty()
+        || areas == null
+        || areas.isEmpty()
+        || actions == null
+        || actions.isEmpty()) {
+      throw badPermission();
+    }
+    if (jdbc.sql(
+            """
+        SELECT 1 FROM household_link l JOIN community_role r ON r.account_id = l.account_id
+        WHERE l.household_id = :household AND l.account_id = :grantee AND r.community_id = :community
+          AND r.role = 'RESIDENT' AND l.removed_at IS NULL
+        """)
+        .param("household", householdId)
+        .param("grantee", accountId)
+        .param("community", actor.communityId())
+        .query(Integer.class)
+        .optional()
+        .isEmpty()) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请先邀请居民加入本家庭。");
+    }
+    int count = 0;
+    for (Area area : areas) {
+      boolean utility = area == Area.UTILITY;
+      for (Long rawTargetId : targetIds) {
+        if (rawTargetId == null) {
+          continue;
+        }
+        long targetId = rawTargetId;
+        boolean targetValid;
+        if (utility) {
+          targetValid =
+              jdbc.sql(
+                      """
+                  SELECT 1 FROM household_utility
+                  WHERE household_id = :household AND utility_account_id = :target
+                  """)
+                  .param("household", householdId)
+                  .param("target", targetId)
+                  .query(Integer.class)
+                  .optional()
+                  .isPresent();
+        } else {
+          targetValid =
+              jdbc.sql(
+                      """
+                  SELECT kind FROM household_item WHERE household_id = :household AND id = :target
+                  """)
+                  .param("household", householdId)
+                  .param("target", targetId)
+                  .query(ObjectKind.class)
+                  .optional()
+                  .filter(area::supports)
+                  .isPresent();
+        }
+        if (!targetValid) {
+          continue;
+        }
+        for (Action action : actions) {
+          if (action == null) {
+            continue;
+          }
+          boolean actionValid =
+              utility ? Action.utilities().contains(action) : Action.services().contains(action);
+          if (!actionValid) {
+            continue;
+          }
+          jdbc.sql(
+                  """
+              INSERT INTO family_grant
+                (household_id, grantee_account_id, item_id, utility_account_id, area, action, granted_by)
+              VALUES (:household, :grantee, :item, :utility, :area, :action, :owner)
+              ON CONFLICT DO NOTHING
+              """)
+              .param("household", householdId)
+              .param("grantee", accountId)
+              .param("item", utility ? null : targetId, Types.BIGINT)
+              .param("utility", utility ? targetId : null, Types.BIGINT)
+              .param("area", area.name())
+              .param("action", action.name())
+              .param("owner", actor.accountId())
+              .update();
+          count++;
+        }
+      }
+    }
+    if (count == 0) {
+      throw badPermission();
+    }
+    return count;
+  }
+
+  @Transactional
   public void revoke(long householdId, long grantId, Actor actor) {
     requireOwner(householdId, actor);
     // An in-flight bill delivery holds a shared lock on the same utility account.

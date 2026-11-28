@@ -97,7 +97,7 @@ internal fun AccountScreen(
                 operation()
             } catch (failure: ApiError) {
                 if (failure.code == "SESSION_EXPIRED") unbind(
-                    if (screen == Screen.Loading && !api.hasRestoredSession) "请登录社区账号。"
+                    if (screen == Screen.Loading && !api.hasRestoredSession) ""
                     else "会话已失效，请重新登录。"
                 ) else {
                     error = true
@@ -452,7 +452,9 @@ internal fun AccountScreen(
                                     .navigationBarsPadding(),
                                 verticalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                if (message.isNotBlank()) PortalBanner(message, isError = error)
+                                if (message.isNotBlank() && activeScreen !in setOf(Screen.Login, Screen.Register)) {
+                                    PortalBanner(message, isError = error)
+                                }
                                 when (activeScreen) {
                                     Screen.Loading -> {
                                         Heading("检查登录状态")
@@ -513,6 +515,28 @@ internal fun AccountScreen(
                     error = false
                 }
             }
+        }
+        if ((screen == Screen.Login || screen == Screen.Register) && message.isNotBlank()) {
+            AlertDialog(
+                onDismissRequest = { message = ""; error = false },
+                shape = RoundedCornerShape(18.dp),
+                title = {
+                    Text(
+                        when {
+                            error && screen == Screen.Login -> "登录提示"
+                            error && screen == Screen.Register -> "注册提示"
+                            else -> "提示"
+                        },
+                    )
+                },
+                text = { Text(message) },
+                confirmButton = {
+                    Button(
+                        onClick = { message = ""; error = false },
+                        shape = RoundedCornerShape(10.dp),
+                    ) { Text("知道了") }
+                },
+            )
         }
     }
 }

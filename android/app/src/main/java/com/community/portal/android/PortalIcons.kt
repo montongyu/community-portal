@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class PortalIconKind {
-    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Eye, EyeOff, ChevronRight, Menu, Image, Plus, Minus, Typeface, Default
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Eye, EyeOff, ChevronRight, Menu, Image, Plus, Minus, Typeface, ThumbUp, ThumbUpFilled, Flag, Default
 }
 
 @Composable
@@ -369,6 +369,45 @@ internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.d
                     strokeWidth = stroke.width, cap = StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.36f, h * 0.80f), Offset(w * 0.64f, h * 0.80f),
                     strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.ThumbUp, PortalIconKind.ThumbUpFilled -> {
+                drawRoundRect(
+                    tint,
+                    topLeft = Offset(w * 0.14f, h * 0.44f),
+                    size = Size(w * 0.18f, h * 0.40f),
+                    cornerRadius = CornerRadius(w * 0.04f),
+                    style = if (icon == PortalIconKind.ThumbUpFilled) androidx.compose.ui.graphics.drawscope.Fill else stroke,
+                )
+                val body = Path().apply {
+                    moveTo(w * 0.34f, h * 0.44f)
+                    lineTo(w * 0.48f, h * 0.18f)
+                    cubicTo(w * 0.55f, h * 0.14f, w * 0.60f, h * 0.20f, w * 0.58f, h * 0.34f)
+                    lineTo(w * 0.56f, h * 0.40f)
+                    lineTo(w * 0.79f, h * 0.40f)
+                    cubicTo(w * 0.87f, h * 0.40f, w * 0.90f, h * 0.47f, w * 0.88f, h * 0.54f)
+                    lineTo(w * 0.82f, h * 0.77f)
+                    cubicTo(w * 0.80f, h * 0.82f, w * 0.75f, h * 0.84f, w * 0.69f, h * 0.84f)
+                    lineTo(w * 0.34f, h * 0.84f)
+                    close()
+                }
+                if (icon == PortalIconKind.ThumbUpFilled) {
+                    drawPath(body, tint)
+                } else {
+                    drawPath(body, tint, style = stroke)
+                }
+            }
+            PortalIconKind.Flag -> {
+                drawLine(tint, Offset(w * 0.24f, h * 0.16f), Offset(w * 0.24f, h * 0.86f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                val pennant = Path().apply {
+                    moveTo(w * 0.24f, h * 0.20f)
+                    lineTo(w * 0.78f, h * 0.20f)
+                    lineTo(w * 0.66f, h * 0.38f)
+                    lineTo(w * 0.78f, h * 0.56f)
+                    lineTo(w * 0.24f, h * 0.56f)
+                    close()
+                }
+                drawPath(pennant, tint, style = stroke)
             }
             PortalIconKind.Default -> {
                 val r = w * 0.11f

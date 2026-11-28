@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -446,11 +447,32 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                                 }
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                                     SquareAuthor(post, post.squareAvatarRef()?.let { avatarImages[it] }, Modifier.weight(1f))
-                                                    Text(
-                                                        "赞 ${post.optInt("votes")} · 回复 ${post.optLong("replyCount")}",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                    ) {
+                                                        PortalVectorIcon(
+                                                            if (post.optBoolean("liked", false)) PortalIconKind.ThumbUpFilled else PortalIconKind.ThumbUp,
+                                                            MaterialTheme.colorScheme.primary,
+                                                            size = 14.dp,
+                                                        )
+                                                        Text(
+                                                            post.optInt("votes").toString(),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = MaterialTheme.colorScheme.primary,
+                                                        )
+                                                        Spacer(Modifier.width(4.dp))
+                                                        PortalVectorIcon(
+                                                            PortalIconKind.Message,
+                                                            MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            size = 14.dp,
+                                                        )
+                                                        Text(
+                                                            post.optLong("replyCount").toString(),
+                                                            style = MaterialTheme.typography.labelMedium,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -537,8 +559,19 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                             OutlinedButton(
                                                 onClick = { toggleWishSupport(id, !supported) },
                                                 enabled = !saving,
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = if (supported) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent,
+                                                ),
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                            ) { Text((if (supported) "已支持 " else "支持 ") + w.optLong("supporters")) }
+                                            ) {
+                                                PortalVectorIcon(
+                                                    if (supported) PortalIconKind.ThumbUpFilled else PortalIconKind.ThumbUp,
+                                                    if (supported) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    size = 15.dp,
+                                                )
+                                                Spacer(Modifier.width(6.dp))
+                                                Text((if (supported) "已支持 " else "支持 ") + w.optLong("supporters"))
+                                            }
                                         }
                                     }
                                 }
@@ -575,12 +608,30 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Text(post.field("body"), style = MaterialTheme.typography.bodyLarge)
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     if (published) {
-                                        OutlinedButton(onClick = { togglePostVote(id, !liked) }, enabled = !busy) {
+                                        OutlinedButton(
+                                            onClick = { togglePostVote(id, !liked) },
+                                            enabled = !busy,
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = if (liked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f) else Color.Transparent,
+                                            ),
+                                        ) {
+                                            PortalVectorIcon(
+                                                if (liked) PortalIconKind.ThumbUpFilled else PortalIconKind.ThumbUp,
+                                                if (liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                size = 16.dp,
+                                            )
+                                            Spacer(Modifier.width(6.dp))
                                             Text((if (liked) "已点赞 " else "点赞 ") + post.optInt("votes"))
                                         }
                                         TextButton(onClick = { showReport = !showReport }, enabled = !busy) {
+                                            PortalVectorIcon(
+                                                PortalIconKind.Flag,
+                                                if (showReport) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                size = 15.dp,
+                                            )
+                                            Spacer(Modifier.width(5.dp))
                                             Text(if (showReport) "收起举报" else "举报")
                                         }
                                     }
@@ -662,7 +713,15 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                                     saving = false
                                                 }
                                             }
-                                        }, enabled = !busy) { Text((if (repLiked) "已赞 " else "赞 ") + rep.optLong("likes")) }
+                                        }, enabled = !busy) {
+                                            PortalVectorIcon(
+                                                if (repLiked) PortalIconKind.ThumbUpFilled else PortalIconKind.ThumbUp,
+                                                if (repLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                size = 14.dp,
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text((if (repLiked) "已赞 " else "赞 ") + rep.optLong("likes"))
+                                        }
                                         if (data.optBoolean("canReply", false)) {
                                             TextButton(onClick = { replyParentId = repId }, enabled = !busy) { Text("回复") }
                                         }
@@ -766,7 +825,15 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                     onClick = { toggleWishSupport(id, !supported) },
                                     enabled = !busy,
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text((if (supported) "已支持 · 取消支持（" else "支持此建议（") + w.optLong("supporters") + "）") }
+                                ) {
+                                    PortalVectorIcon(
+                                        if (supported) PortalIconKind.ThumbUpFilled else PortalIconKind.ThumbUp,
+                                        MaterialTheme.colorScheme.onPrimary,
+                                        size = 16.dp,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text((if (supported) "已支持 · 取消支持（" else "支持此建议（") + w.optLong("supporters") + "）")
+                                }
                             }
                             val events = data.optJSONArray("events")?.entries().orEmpty()
                             if (events.isNotEmpty()) {

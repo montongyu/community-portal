@@ -5,6 +5,7 @@ import com.community.portal.household.FamilyPermission.Area;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
@@ -181,11 +182,13 @@ public class HouseholdController {
   String grant(
       @PathVariable long id,
       @RequestParam long accountId,
-      @RequestParam long targetId,
-      @RequestParam Area area,
-      @RequestParam Action action,
-      @ModelAttribute("currentActor") Actor actor) {
-    households.grant(id, accountId, targetId, area, action, actor);
+      @RequestParam(name = "targetId", required = false) List<Long> targetIds,
+      @RequestParam(name = "area", required = false) List<Area> areas,
+      @RequestParam(name = "action", required = false) List<Action> actions,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    int granted = households.grantBatch(id, accountId, targetIds, areas, actions, actor);
+    redirect.addFlashAttribute("grantNotice", "已授予 " + granted + " 项家庭业务权限。");
     return detailUrl(id);
   }
 

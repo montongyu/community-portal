@@ -2,6 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('家庭档案详情', ~{::main})}">
 <main>
+  <script defer th:src="@{/assets/household-grant.js}"></script>
   <p><a class="button quiet back-link" th:href="@{/resident/households}">返回家庭档案</a></p>
   <h1 th:text="${home.name}"></h1>
   <p><a class="button quiet" th:href="@{/resident/households#invitations}">家庭邀请</a></p>
@@ -104,6 +105,7 @@
 
   <section class="panel">
     <h2>业务授权</h2>
+    <p data-operation-result="success" class="notice" role="status" th:if="${grantNotice}" th:text="${grantNotice}"></p>
     <p th:if="${grants.empty}">暂无业务授权。</p>
     <ul class="record-list" th:unless="${grants.empty}">
       <li th:each="grant : ${grants}">

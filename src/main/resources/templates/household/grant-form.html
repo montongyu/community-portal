@@ -1,28 +1,36 @@
 <form xmlns:th="http://www.thymeleaf.org" th:fragment="fields(utility)" class="stack" method="post"
-      th:action="@{/resident/households/{id}/grants(id=${home.id})}">
+      data-grant-form th:action="@{/resident/households/{id}/grants(id=${home.id})}">
   <label>家属
     <select name="accountId" required>
       <option th:each="link : ${links}" th:value="${link.accountId}" th:text="${link.displayName}"></option>
     </select>
   </label>
-  <label>对象
-    <select name="targetId" required>
-      <option th:each="entry : ${utility ? utilities : items}" th:value="${entry.id}"
-              th:text="${utility ? entry.accountNumber : entry.name}"></option>
-    </select>
-  </label>
+  <div class="action-row">
+    <button class="quiet" type="button" data-grant-select-all>全选全部权限</button>
+    <button class="quiet" type="button" data-grant-clear-all>清空全部</button>
+  </div>
+  <fieldset data-grant-group data-group-label="对象">
+    <legend>对象（可多选） <button class="quiet" type="button" data-grant-group-toggle>全选本栏</button></legend>
+    <label class="check" th:each="entry : ${utility ? utilities : items}">
+      <input type="checkbox" name="targetId" th:value="${entry.id}">
+      <span th:text="${utility ? entry.accountNumber : entry.name}"></span>
+    </label>
+  </fieldset>
   <input type="hidden" name="area" value="UTILITY" th:if="${utility}">
-  <label th:unless="${utility}">服务
-    <select name="area" required>
-      <option th:each="area : ${areas}" th:unless="${area.name() == 'UTILITY'}"
-              th:value="${area.name()}" th:text="${area.label}"></option>
-    </select>
-  </label>
-  <label>权限
-    <select name="action" required>
-      <option th:each="action : ${utility ? utilityActions : serviceActions}"
-              th:value="${action.name()}" th:text="${action.label}"></option>
-    </select>
-  </label>
-  <button type="submit">授予权限</button>
+  <fieldset th:unless="${utility}" data-grant-group data-group-label="服务">
+    <legend>服务（可多选） <button class="quiet" type="button" data-grant-group-toggle>全选本栏</button></legend>
+    <label class="check" th:each="area : ${areas}" th:unless="${area.name() == 'UTILITY'}">
+      <input type="checkbox" name="area" th:value="${area.name()}">
+      <span th:text="${area.label}"></span>
+    </label>
+  </fieldset>
+  <fieldset data-grant-group data-group-label="权限">
+    <legend>权限（可多选） <button class="quiet" type="button" data-grant-group-toggle>全选本栏</button></legend>
+    <label class="check" th:each="action : ${utility ? utilityActions : serviceActions}">
+      <input type="checkbox" name="action" th:value="${action.name()}">
+      <span th:text="${action.label}"></span>
+    </label>
+  </fieldset>
+  <p class="notice error" role="alert" data-grant-error hidden></p>
+  <button type="submit" data-grant-submit>授予所选权限</button>
 </form>

@@ -1,15 +1,21 @@
 package com.community.portal.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import org.json.JSONObject
 
 private enum class HomePage { List, Detail, Archive, Handoffs }
@@ -403,7 +409,16 @@ internal fun HouseholdScreen(api: AccountApi, onBack: () -> Unit, onExpired: () 
                         val query = draft.item?.let { "?itemId=" + it.getLong("id") }.orEmpty()
                         post("$home/items$query", values, "档案已保存。")
                     }
-                    HomeForm.Grant -> post("$home/grants", values, "业务授权已保存。")
+                    HomeForm.Grant -> perform(true) {
+                        val list = values.optJSONArray("grants")
+                        val count = list?.length() ?: 0
+                        for (i in 0 until count) {
+                            api.send("$home/grants", "POST", list!!.getJSONObject(i))
+                        }
+                        form = null
+                        info = "已授予 $count 项业务权限。"
+                        refresh++
+                    }
                     is HomeForm.Complete -> post("$home/handoffs/${draft.id}", values, "已登记交接完成。")
                     is HomeForm.Confirm -> {
                         if (draft.path.endsWith("/archive")) perform(true) {
@@ -433,10 +448,32 @@ private val itemFields = listOf(
 private fun HouseholdDialog(form: HomeForm, detail: JSONObject?, busy: Boolean, failure: String,
     onDismiss: () -> Unit, onSave: (JSONObject) -> Unit) {
     val input = remember { mutableStateMapOf<String, String>() }
+    val choices = remember(detail) { detail?.rows("permissions").orEmpty() }
     var member by remember { mutableStateOf("") }
-    var area by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var action by remember { mutableStateOf("") }
+    var area by remember(choices) {
+        mutableStateOf(choices.firstOrNull()?.getJSONObject("area")?.field("id").orEmpty())
+    }
+    val selectedTargets = remember { mutableStateMapOf<String, Boolean>() }
+    val selectedActions = remember { mutableStateMapOf<String, Boolean>() }
+
+    val totalPossible = choices.sumOf { perm ->
+        perm.rows("targets").size * perm.rows("actions").size
+    }
+    val selectedGrants = choices.flatMap { perm ->
+        val areaId = perm.getJSONObject("area").field("id")
+        val tgts = perm.rows("targets").filter { selectedTargets["$areaId:${it.field("id")}"] == true }
+        val acts = perm.rows("actions").filter { selectedActions["$areaId:${it.field("id")}"] == true }
+        tgts.flatMap { t ->
+            acts.map { a ->
+                JSONObject()
+                    .put("accountId", member.toLongOrNull())
+                    .put("area", areaId)
+                    .put("targetId", t.field("id").toLongOrNull())
+                    .put("action", a.field("id"))
+            }
+        }
+    }
+
     val title = when (form) {
         HomeForm.Create -> "创建家庭"
         HomeForm.Invite -> "邀请家庭成员"
@@ -453,8 +490,8 @@ private fun HouseholdDialog(form: HomeForm, detail: JSONObject?, busy: Boolean, 
         else -> emptyList()
     }
     AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = {
-        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (form is HomeForm.Confirm) Text(form.text)
             for ((name, label) in fields) {
                 val initial = (form as? HomeForm.Document)?.item?.field(name).orEmpty()
@@ -462,21 +499,167 @@ private fun HouseholdDialog(form: HomeForm, detail: JSONObject?, busy: Boolean, 
                     enabled = !busy, singleLine = name != "result", label = { Text(label) })
             }
             if (form == HomeForm.Grant) {
-                val choices = detail?.rows("permissions").orEmpty()
                 val current = choices.firstOrNull { it.getJSONObject("area").field("id") == area }
                 ChoiceMenu("家庭成员", member, detail?.rows("members").orEmpty().map {
                     it.field("accountId") to it.field("displayName")
                 }, !busy) { member = it }
-                ChoiceMenu("服务", area, choices.map { it.getJSONObject("area") }.map { it.field("id") to it.field("label") }, !busy) {
-                    area = it; target = ""; action = ""
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            choices.forEach { perm ->
+                                val areaId = perm.getJSONObject("area").field("id")
+                                perm.rows("targets").forEach { selectedTargets["$areaId:${it.field("id")}"] = true }
+                                perm.rows("actions").forEach { selectedActions["$areaId:${it.field("id")}"] = true }
+                            }
+                        },
+                        enabled = !busy && totalPossible > 0,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            if (totalPossible > 0 && selectedGrants.size == totalPossible) "已全部全选 (${selectedGrants.size})"
+                            else "一键全选全部 ($totalPossible)",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            selectedTargets.clear()
+                            selectedActions.clear()
+                        },
+                        enabled = !busy && (selectedTargets.isNotEmpty() || selectedActions.isNotEmpty()),
+                    ) { Text("清空全部") }
                 }
-                ChoiceMenu("对象", target, current?.rows("targets").orEmpty().map { it.field("id") to it.field("label") }, !busy) { target = it }
-                ChoiceMenu("权限", action, current?.rows("actions").orEmpty().map { it.field("id") to it.field("label") }, !busy) { action = it }
+
+                ChoiceMenu(
+                    "查看/设置服务",
+                    area,
+                    choices.map { it.getJSONObject("area") }.map { it.field("id") to it.field("label") },
+                    !busy,
+                ) { area = it }
+
+                current?.let { perm ->
+                    val currentTargets = perm.rows("targets")
+                    val currentActions = perm.rows("actions")
+                    val allTargetsChecked = currentTargets.isNotEmpty() &&
+                        currentTargets.all { selectedTargets["$area:${it.field("id")}"] == true }
+                    val allActionsChecked = currentActions.isNotEmpty() &&
+                        currentActions.all { selectedActions["$area:${it.field("id")}"] == true }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("对象（可多选）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                TextButton(
+                                    onClick = {
+                                        val nextVal = !allTargetsChecked
+                                        currentTargets.forEach { t ->
+                                            val key = "$area:${t.field("id")}"
+                                            if (nextVal) selectedTargets[key] = true else selectedTargets.remove(key)
+                                        }
+                                    },
+                                    enabled = !busy && currentTargets.isNotEmpty(),
+                                ) { Text(if (allTargetsChecked) "取消全选" else "全选对象") }
+                            }
+                            if (currentTargets.isEmpty()) {
+                                Text("该服务暂无可授权对象。", style = MaterialTheme.typography.bodySmall)
+                            } else {
+                                currentTargets.forEach { t ->
+                                    val tid = t.field("id")
+                                    val key = "$area:$tid"
+                                    val checked = selectedTargets[key] == true
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable(enabled = !busy) {
+                                                if (checked) selectedTargets.remove(key) else selectedTargets[key] = true
+                                            }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(
+                                            checked = checked,
+                                            enabled = !busy,
+                                            onCheckedChange = { next ->
+                                                if (next) selectedTargets[key] = true else selectedTargets.remove(key)
+                                            },
+                                        )
+                                        Text(t.field("label"), style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("权限（可多选）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                TextButton(
+                                    onClick = {
+                                        val nextVal = !allActionsChecked
+                                        currentActions.forEach { a ->
+                                            val key = "$area:${a.field("id")}"
+                                            if (nextVal) selectedActions[key] = true else selectedActions.remove(key)
+                                        }
+                                    },
+                                    enabled = !busy && currentActions.isNotEmpty(),
+                                ) { Text(if (allActionsChecked) "取消全选" else "全选权限") }
+                            }
+                            currentActions.forEach { a ->
+                                val aid = a.field("id")
+                                val key = "$area:$aid"
+                                val checked = selectedActions[key] == true
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable(enabled = !busy) {
+                                            if (checked) selectedActions.remove(key) else selectedActions[key] = true
+                                        }
+                                        .padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Checkbox(
+                                        checked = checked,
+                                        enabled = !busy,
+                                        onCheckedChange = { next ->
+                                            if (next) selectedActions[key] = true else selectedActions.remove(key)
+                                        },
+                                    )
+                                    Text(a.field("label"), style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                    }
+                }
             }
             if (failure.isNotBlank()) Text(failure, color = MaterialTheme.colorScheme.error)
         }
     }, confirmButton = {
-        Button(enabled = !busy, onClick = {
+        val grantReady = form != HomeForm.Grant || (member.isNotBlank() && selectedGrants.isNotEmpty())
+        Button(enabled = !busy && grantReady, onClick = {
             val values = JSONObject()
             fields.forEach { (name, _) ->
                 values.put(name, input[name] ?: (form as? HomeForm.Document)?.item?.field(name).orEmpty())
@@ -485,13 +668,22 @@ private fun HouseholdDialog(form: HomeForm, detail: JSONObject?, busy: Boolean, 
                 is HomeForm.Document -> values.put("kind", form.item?.field("kind") ?: "PET")
                 is HomeForm.Complete -> values.put("complete", true)
                 HomeForm.Grant -> {
-                    values.put("accountId", member.toLongOrNull()).put("area", area.ifBlank { null })
-                        .put("targetId", target.toLongOrNull()).put("action", action.ifBlank { null })
+                    val array = JSONArray()
+                    selectedGrants.forEach { array.put(it) }
+                    values.put("grants", array)
                 }
                 else -> Unit
             }
             onSave(values)
-        }) { Text(if (form == HomeForm.Invite) "发送邀请" else "确认") }
+        }) {
+            Text(
+                when (form) {
+                    HomeForm.Invite -> "发送邀请"
+                    HomeForm.Grant -> "确认授予 (${selectedGrants.size})"
+                    else -> "确认"
+                },
+            )
+        }
     }, dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") } })
 }
 
