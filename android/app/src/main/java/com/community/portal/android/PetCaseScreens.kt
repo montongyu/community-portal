@@ -91,7 +91,7 @@ internal fun PetExtraSection(
             val candidates = rb.optJSONArray("candidates")?.entries().orEmpty()
                 .map { it.getLong("id").toString() to it.field("name") }
             val history = rb.optJSONArray("history")?.entries().orEmpty()
-            PortalCard {
+            if (rb.optBoolean("canPropose") || history.isNotEmpty()) PortalCard {
                 Text("照护换人办理", style = MaterialTheme.typography.titleMedium)
                 if (rb.optBoolean("canPropose") && candidates.isNotEmpty()) {
                     ChoiceMenu("候选照护者", selectedCandidate, candidates, !saving) { selectedCandidate = it }
@@ -176,7 +176,7 @@ internal fun PetExtraSection(
             val reviews = cb.optJSONArray("reviews")?.entries().orEmpty()
             val reports = cb.optJSONArray("reports")?.entries().orEmpty()
 
-            if (isResident && (cb.optBoolean("canReview") || reviews.isNotEmpty())) {
+            if ((isResident && cb.optBoolean("canReview")) || reviews.isNotEmpty()) {
                 PortalCard {
                     Text("服务验收评价", style = MaterialTheme.typography.titleMedium)
                     reviews.forEach { rev ->

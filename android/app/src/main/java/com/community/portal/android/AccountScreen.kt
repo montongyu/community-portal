@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -59,8 +60,8 @@ internal fun AccountScreen(
     connectionScreen: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
     val workspaceState = rememberSaveableStateHolder()
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
     var screen by remember { mutableStateOf(Screen.Loading) }
     var workspacePage by remember { mutableStateOf(WorkspacePage.Home) }
     var unreadCount by remember { mutableLongStateOf(0) }
@@ -71,6 +72,7 @@ internal fun AccountScreen(
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
+    var bitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     fun navigate(target: Screen) {
         screen = target
@@ -79,8 +81,12 @@ internal fun AccountScreen(
     }
 
     fun unbind(reason: String) {
+        focusManager.clearFocus(force = true)
         api.clear()
         WorkspacePage.entries.forEach { workspaceState.removeState(it.name) }
+        staffModule = null
+        workbenchLink = null
+        bitmap = null
         profile = null
         workspacePage = WorkspacePage.Home
         unreadCount = 0
@@ -130,29 +136,11 @@ internal fun AccountScreen(
         else if (profile != null) call { profile = api.session() }
     }
 
-    BackHandler(drawerState.isOpen) {
-        scope.launch { drawerState.close() }
-    }
-
-    BackHandler(screen in listOf(Screen.Register, Screen.Profile, Screen.Password) && !drawerState.isOpen) {
-        if (!busy) navigate(
-            when (screen) {
-                Screen.Register -> Screen.Login
-                Screen.Password -> Screen.Profile
-                else -> Screen.Workspace
-            },
-        )
-    }
-
-    BackHandler(screen == Screen.Workspace && workspacePage !in setOf(WorkspacePage.Home, WorkspacePage.Square) && !drawerState.isOpen) {
-        workspacePage = WorkspacePage.Home
-    }
-
     val current = profile
     val role = current?.field("role").orEmpty()
     val squareFeed = remember(api, current?.optLong("accountId")) { SquareHomeFeed() }
     val workspacePages = workspacePages(role)
-    val showNavigation = workspacePages.size > 1 && screen == Screen.Workspace
+    val showNavigation = current != null && workspacePages.size > 1 && screen == Screen.Workspace
     LaunchedEffect(current?.optLong("accountId"), screen, resume) {
         if (current == null || screen != Screen.Workspace) return@LaunchedEffect
         while (true) {
@@ -167,9 +155,9 @@ internal fun AccountScreen(
         }
     }
     val avatarId = current?.optString("avatarId").orEmpty()
-    var bitmap by remember(avatarId, current?.optLong("accountId")) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(avatarId, current?.optLong("accountId")) {
-        if (avatarId.startsWith("upload-")) {
+        bitmap = null
+        if (current != null && avatarId.startsWith("upload-")) {
             try {
                 bitmap = api.uploadedAvatar()
             } catch (failure: CancellationException) {
@@ -195,104 +183,8 @@ internal fun AccountScreen(
     val activeStaff = staffModule
     val rootBg = if (LocalHasBackground.current) Color.Transparent else MaterialTheme.colorScheme.background
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = screen == Screen.Workspace && current != null,
-        drawerContent = {
-            if (current != null) {
-                PortalDrawerSheet(
-                    profile = current,
-                    bitmap = bitmap,
-                    role = role,
-                    unreadCount = unreadCount,
-                    onSelectDestination = { action ->
-                        scope.launch {
-                            drawerState.close()
-                            action()
-                        }
-                    },
-                    onOpenSquare = {
-                        scope.launch {
-                            drawerState.close()
-                            workspacePage = if (role == "ADMIN") WorkspacePage.Community else WorkspacePage.Square
-                            navigate(Screen.Workspace)
-                        }
-                    },
-                    onOpenMessages = {
-                        scope.launch {
-                            drawerState.close()
-                            openMessages()
-                        }
-                    },
-                    onOpenProfile = {
-                        scope.launch {
-                            drawerState.close()
-                            openProfile()
-                        }
-                    },
-                    onOpenHouseholds = {
-                        scope.launch {
-                            drawerState.close()
-                            navigate(Screen.Households)
-                        }
-                    },
-                    onOpenConnection = {
-                        scope.launch {
-                            drawerState.close()
-                            connectionScreen()
-                        }
-                    },
-                    onOpenService = { name ->
-                        scope.launch {
-                            drawerState.close()
-                            when (role) {
-                                "RESIDENT" -> when (name) {
-                                    "报修与便民" -> navigate(Screen.Repairs)
-                                    "社区助餐" -> navigate(Screen.Meals)
-                                    "宠物照护" -> navigate(Screen.Pets)
-                                    "水电账单" -> navigate(Screen.Bills)
-                                    "家庭日历" -> navigate(Screen.Calendar)
-                                    "周期计划" -> navigate(Screen.Plans)
-                                    "异常中心" -> navigate(Screen.Incidents)
-                                }
-                                "PARTNER" -> if (name == "我的派单") {
-                                    staffModule = StaffModule.RepairDispatches
-                                    navigate(Screen.Staff)
-                                }
-                                "RESTAURANT" -> {
-                                    staffModule = when (name) {
-                                        "助餐订单" -> StaffModule.MealOrders
-                                        "周期订单变更" -> StaffModule.PlanChanges
-                                        else -> StaffModule.RestaurantMenu
-                                    }
-                                    navigate(Screen.Staff)
-                                }
-                                "COURIER" -> if (name == "我的配送") {
-                                    staffModule = StaffModule.CourierDeliveries
-                                    navigate(Screen.Staff)
-                                }
-                                "CARER" -> {
-                                    staffModule = if (name == "照护需求与任务") StaffModule.CarerTasks else StaffModule.PlanChanges
-                                    navigate(Screen.Staff)
-                                }
-                                "ADMIN" -> {
-                                    if (name == "运营概览") {
-                                        openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
-                                    } else {
-                                        val mod = adminModuleForName(name)
-                                        if (mod != null) {
-                                            staffModule = mod
-                                            navigate(Screen.Staff)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-        },
-    ) {
+    @Composable
+    fun MainContent(onOpenDrawer: () -> Unit) {
         Column(Modifier.fillMaxSize().background(rootBg)) {
             PortalPageTransition(
                 targetState = screen,
@@ -305,14 +197,13 @@ internal fun AccountScreen(
                         val workbench = key(current.optLong("accountId")) {
                             rememberWorkbenchFeed(api, resume, expired)
                         }
-                        val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
                         PortalFadeContent(workspacePage, Modifier.fillMaxSize()) { activePage ->
                             workspaceState.SaveableStateProvider(activePage.name) {
                                 if (activePage == WorkspacePage.Square) {
                                     SquareScreen(api, feed = squareFeed, onExpired = expired) { refreshing, refresh ->
                                         WorkspaceHeading(
                                             current, bitmap, busy, appearance, onAppearanceChange,
-                                            unreadCount, openDrawer, openProfile, openMessages,
+                                            unreadCount, onOpenDrawer, openProfile, openMessages,
                                             onPickBackground = onPickBackground,
                                             onClearBackground = onClearBackground,
                                             refresh = refresh,
@@ -323,7 +214,7 @@ internal fun AccountScreen(
                                     Column(Modifier.fillMaxSize().imePadding()) {
                                         WorkspaceHeading(
                                             current, bitmap, busy, appearance, onAppearanceChange,
-                                            unreadCount, openDrawer, openProfile, openMessages,
+                                            unreadCount, onOpenDrawer, openProfile, openMessages,
                                             onPickBackground = onPickBackground,
                                             onClearBackground = onClearBackground,
                                         )
@@ -394,6 +285,10 @@ internal fun AccountScreen(
                         onUnreadCount = { unreadCount = it },
                         onMessageRead = { unreadCount = (unreadCount - 1).coerceAtLeast(0) },
                         rootBackLabel = workspaceBackLabel,
+                        onOpenSquare = {
+                            workspacePage = if (role == "ADMIN") WorkspacePage.Community else WorkspacePage.Square
+                            navigate(Screen.Workspace)
+                        },
                     )
                     Screen.Plans -> RecurringPlanScreen(
                         api,
@@ -492,7 +387,7 @@ internal fun AccountScreen(
                                         households = { navigate(Screen.Households) },
                                         serverSettings = connectionScreen,
                                         signOut = { call {
-                                            api.send("/logout", "POST")
+                                            runCatching { api.send("/logout", "POST") }
                                             unbind("已退出登录。")
                                         } })
                                     Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
@@ -538,6 +433,128 @@ internal fun AccountScreen(
                 },
             )
         }
+    }
+
+    if (current != null) {
+        key(current.optLong("accountId")) {
+            val drawerState = rememberDrawerState(DrawerValue.Closed)
+            BackHandler(drawerState.isOpen) {
+                scope.launch { drawerState.close() }
+            }
+            BackHandler(screen in listOf(Screen.Profile, Screen.Password) && !drawerState.isOpen) {
+                if (!busy) navigate(if (screen == Screen.Password) Screen.Profile else Screen.Workspace)
+            }
+            BackHandler(
+                screen == Screen.Workspace &&
+                    workspacePage !in setOf(WorkspacePage.Home, WorkspacePage.Square) &&
+                    !drawerState.isOpen,
+            ) {
+                workspacePage = WorkspacePage.Home
+            }
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = screen == Screen.Workspace,
+                drawerContent = {
+                    PortalDrawerSheet(
+                        profile = current,
+                        bitmap = bitmap,
+                        role = role,
+                        unreadCount = unreadCount,
+                        onSelectDestination = { action ->
+                            scope.launch {
+                                drawerState.close()
+                                action()
+                            }
+                        },
+                        onOpenSquare = {
+                            scope.launch {
+                                drawerState.close()
+                                workspacePage = if (role == "ADMIN") WorkspacePage.Community else WorkspacePage.Square
+                                navigate(Screen.Workspace)
+                            }
+                        },
+                        onOpenMessages = {
+                            scope.launch {
+                                drawerState.close()
+                                openMessages()
+                            }
+                        },
+                        onOpenProfile = {
+                            scope.launch {
+                                drawerState.close()
+                                openProfile()
+                            }
+                        },
+                        onOpenHouseholds = {
+                            scope.launch {
+                                drawerState.close()
+                                navigate(Screen.Households)
+                            }
+                        },
+                        onOpenConnection = {
+                            scope.launch {
+                                drawerState.close()
+                                connectionScreen()
+                            }
+                        },
+                        onOpenService = { name ->
+                            scope.launch {
+                                drawerState.close()
+                                when (role) {
+                                    "RESIDENT" -> when (name) {
+                                        "报修与便民" -> navigate(Screen.Repairs)
+                                        "社区助餐" -> navigate(Screen.Meals)
+                                        "宠物照护" -> navigate(Screen.Pets)
+                                        "水电账单" -> navigate(Screen.Bills)
+                                        "家庭日历" -> navigate(Screen.Calendar)
+                                        "周期计划" -> navigate(Screen.Plans)
+                                        "异常中心" -> navigate(Screen.Incidents)
+                                    }
+                                    "PARTNER" -> if (name == "我的派单") {
+                                        staffModule = StaffModule.RepairDispatches
+                                        navigate(Screen.Staff)
+                                    }
+                                    "RESTAURANT" -> {
+                                        staffModule = when (name) {
+                                            "助餐订单" -> StaffModule.MealOrders
+                                            "周期订单变更" -> StaffModule.PlanChanges
+                                            else -> StaffModule.RestaurantMenu
+                                        }
+                                        navigate(Screen.Staff)
+                                    }
+                                    "COURIER" -> if (name == "我的配送") {
+                                        staffModule = StaffModule.CourierDeliveries
+                                        navigate(Screen.Staff)
+                                    }
+                                    "CARER" -> {
+                                        staffModule = if (name == "照护需求与任务") StaffModule.CarerTasks else StaffModule.PlanChanges
+                                        navigate(Screen.Staff)
+                                    }
+                                    "ADMIN" -> {
+                                        if (name == "运营概览") {
+                                            openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
+                                        } else {
+                                            val mod = adminModuleForName(name)
+                                            if (mod != null) {
+                                                staffModule = mod
+                                                navigate(Screen.Staff)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                    )
+                },
+            ) {
+                MainContent(onOpenDrawer = { scope.launch { drawerState.open() } })
+            }
+        }
+    } else {
+        BackHandler(screen == Screen.Register) {
+            if (!busy) navigate(Screen.Login)
+        }
+        MainContent(onOpenDrawer = {})
     }
 }
 

@@ -9,9 +9,13 @@
   <div class="panel">
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list">
-      <li th:each="task : ${entries}">
+      <li th:each="task : ${entries}" th:with="carerSt=${carerStatuses != null ? carerStatuses.get(task.id) : null}">
         <a th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})}" th:text="|照护 #${task.id} · ${task.petType.label}|"></a>
-        <th:block th:replace="~{shared/status :: badge('pet', ${task.state}, ${task.state.label})}"></th:block>
+        <span class="status" data-tone="neutral" th:if="${carerSt != null && carerSt.otherSelected}">雇主已同意他人申请</span>
+        <th:block th:unless="${carerSt != null && carerSt.otherSelected}">
+          <th:block th:replace="~{shared/status :: badge('pet', ${task.state}, ${task.state.label})}"></th:block>
+          <span class="status" data-tone="info" th:if="${task.state.name() == 'OPEN' && carerSt != null && carerSt.applied}">已提交申请</span>
+        </th:block>
         <p th:text="|${task.communityName} · ${task.services} · ¥${task.fee}（模拟，${task.feeBasis.label}）|"></p>
         <p class="secondary" th:text="|${@portalView.compact(task.windowStart)} – ${@portalView.compact(task.windowEnd)}|"
            th:title="|${@portalView.full(task.windowStart)} 至 ${@portalView.full(task.windowEnd)}|"></p>

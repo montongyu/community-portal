@@ -57,7 +57,7 @@
       <p class="secondary" th:text="|${a.experience}|"></p>
       <p th:if="${petTab != null}" class="secondary" th:text="${a.appliedAt != null ? '提交于 ' + #temporals.format(a.appliedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm') : '历史记录未提供提交时间'}"></p>
       <span class="status" th:if="${chosen}">已选定</span>
-      <span class="status" th:if="${petTab != null && !chosen}" th:text="${open ? '等待雇主处理' : state == 'TERMINATED' ? '预约已终止' : '当前约定未选定'}"></span>
+      <span class="status" th:if="${petTab != null && !chosen}" th:text="${open ? '等待雇主处理' : state == 'TERMINATED' ? '预约已终止' : '雇主已同意他人申请'}"></span>
       <h3>任务内沟通</h3>
       <ul class="record-list" data-pet-messages>
         <li th:each="message : ${entry.messages}">

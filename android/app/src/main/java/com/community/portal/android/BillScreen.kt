@@ -40,11 +40,13 @@ private data class BillFilter(
 
 @Composable
 internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialLinks: Boolean = false,
-    initialBillId: Long? = null, initialIssueId: Long? = null, returnToIncidentId: Long? = null) {
+    initialBillId: Long? = null, initialIssueId: Long? = null, returnToIncidentId: Long? = null,
+    initialLinkId: Long? = null) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val pages = remember {
         mutableStateListOf(when {
+            initialLinkId != null -> BillPage.LinkDetail
             initialBillId != null -> BillPage.Detail
             initialLinks -> BillPage.Links
             else -> BillPage.List
@@ -58,7 +60,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
     var link by remember { mutableStateOf<JSONObject?>(null) }
     var detail by remember { mutableStateOf<JSONObject?>(null) }
     var id by remember { mutableLongStateOf(initialBillId ?: 0L) }
-    var linkId by remember { mutableLongStateOf(0) }
+    var linkId by remember { mutableLongStateOf(initialLinkId ?: 0L) }
     var listPage by remember { mutableIntStateOf(1) }
     var refresh by remember { mutableIntStateOf(0) }
     var filter by remember { mutableStateOf(BillFilter()) }

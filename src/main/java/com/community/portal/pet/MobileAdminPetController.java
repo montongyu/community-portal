@@ -43,7 +43,22 @@ public class MobileAdminPetController {
       String status,
       String submittedAt) {}
 
-  record QualificationList(List<QualificationView> entries) {}
+  record ResidentVerificationView(
+      long id,
+      long accountId,
+      String displayName,
+      String username,
+      String phone,
+      String households,
+      String note,
+      String status,
+      String submittedAt,
+      String reviewer,
+      String reviewNote,
+      String reviewedAt) {}
+
+  record QualificationList(
+      List<QualificationView> entries, List<ResidentVerificationView> residentRequests) {}
 
   record QualificationDecisionInput(PetTypes.QualificationDecision decision, String note) {}
 
@@ -78,7 +93,38 @@ public class MobileAdminPetController {
                         q.experience(),
                         q.status(),
                         format(q.submittedAt())))
+            .toList(),
+        dossier.managedResidentVerifications(actor).stream()
+            .map(
+                r ->
+                    new ResidentVerificationView(
+                        r.id(),
+                        r.accountId(),
+                        r.displayName(),
+                        r.username(),
+                        r.phone(),
+                        r.households(),
+                        r.note(),
+                        r.status(),
+                        format(r.submittedAt()),
+                        r.reviewer(),
+                        r.reviewNote(),
+                        format(r.reviewedAt())))
             .toList());
+  }
+
+  @PostMapping("/resident-verifications/{id}")
+  QualificationList reviewResidentVerification(
+      @PathVariable long id,
+      @RequestBody QualificationDecisionInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null || input.decision() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择审核结论。");
+    }
+    dossier.reviewResidentVerification(
+        id, input.decision(), input.note() == null ? "" : input.note(), actor);
+    return qualifications(actor);
   }
 
   @PostMapping("/qualifications/{accountId}/{kind}")

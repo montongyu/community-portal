@@ -52,6 +52,11 @@ class PetController {
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     var page = pets.list(browse, actor, work);
+    if (actor.role() == com.community.portal.identity.Role.CARER) {
+      model.addAttribute(
+          "carerStatuses",
+          pets.carerStatuses(page.entries().stream().map(PetCare.Summary::id).toList(), actor));
+    }
     model.addAttribute("workFilter", work);
     model.addAttribute("businessPage", page);
     model.addAttribute("entries", page.entries());
@@ -63,11 +68,22 @@ class PetController {
   String form(@ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("pets", pets.pets(actor));
     model.addAttribute("verified", dossier.verifiedResident(actor));
+    model.addAttribute("verificationRequest", dossier.latestResidentVerificationRequest(actor));
     model.addAttribute("kinds", PetTypes.Kind.values());
     model.addAttribute("items", PetTypes.Item.values());
     model.addAttribute("fees", PetTypes.FeeBasis.values());
     model.addAttribute("profilePhone", profiles.profile(actor).phone());
     return "pet/publish";
+  }
+
+  @PostMapping("/resident/pets/verification-request")
+  String applyResidentVerification(
+      @RequestParam(defaultValue = "") String note,
+      @ModelAttribute("currentActor") Actor actor,
+      org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
+    dossier.applyResidentVerification(note, actor);
+    redirect.addFlashAttribute("notice", "住户核验申请已提交，请等待社区管理员根据住户资料审核。");
+    return "redirect:/resident/pets/new";
   }
 
   @PostMapping("/resident/pets")
@@ -444,6 +460,11 @@ class PetController {
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     model.addAttribute(
+        "residentRequests",
+        dossier.managedResidentVerifications(actor).stream()
+            .filter(req -> !pending || "PENDING".equals(req.status()))
+            .toList());
+    model.addAttribute(
         "audits",
         dossier.managed(actor).stream()
             .filter(qualification -> !pending || "PENDING".equals(qualification.status()))
@@ -454,6 +475,20 @@ class PetController {
                         dossier.reviews(qualification.accountId(), qualification.petType(), actor)))
             .toList());
     return "pet/qualification-admin";
+  }
+
+  @PostMapping("/admin/pet-qualifications/resident-requests/{id}")
+  String reviewResidentRequest(
+      @PathVariable long id,
+      @RequestParam PetTypes.QualificationDecision decision,
+      @RequestParam(defaultValue = "") String note,
+      @ModelAttribute("currentActor") Actor actor,
+      org.springframework.web.servlet.mvc.support.RedirectAttributes redirect) {
+    dossier.reviewResidentVerification(id, decision, note, actor);
+    redirect.addFlashAttribute(
+        "notice",
+        decision == PetTypes.QualificationDecision.APPROVED ? "已通过居民住户核验申请。" : "已驳回居民住户核验申请。");
+    return "redirect:/admin/pet-qualifications";
   }
 
   @PostMapping("/admin/pet-qualifications/{id}")

@@ -3,7 +3,25 @@
 <main data-workflow-actions>
   <p><a class="button quiet back-link" th:href="@{/resident/pets}">返回照护需求</a></p>
   <h1>发布单次照护需求</h1>
-  <p class="notice" th:unless="${verified}">请社区管理员根据住户资料完成核验。正式核验方式待定。</p>
+  <section class="panel" th:unless="${verified}">
+    <h2>申请住户资料核验</h2>
+    <p class="secondary">发布宠物照护需求前，须先完成社区住户资料核验。</p>
+    <div th:if="${verificationRequest != null && verificationRequest.status() == 'PENDING'}" class="notice">
+      <p><strong>核验审核中</strong>（提交于 <span th:text="${#temporals.format(verificationRequest.submittedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}"></span>）</p>
+      <p th:if="${!verificationRequest.note().empty}" th:text="|补充说明：${verificationRequest.note()}|"></p>
+      <p class="secondary">请等待社区管理员根据住户档案核验通过，审核结果将发送至站内消息。</p>
+    </div>
+    <th:block th:if="${verificationRequest == null || verificationRequest.status() != 'PENDING'}">
+      <p class="notice" th:if="${verificationRequest != null && verificationRequest.status() == 'REJECTED'}"
+         th:text="|上次核验未通过：${verificationRequest.reviewNote()}（可补充说明后重新申请）|"></p>
+      <form method="post" class="stack" th:action="@{/resident/pets/verification-request}">
+        <label>住户资料补充说明（选填，如楼栋门牌、联系方式或家庭名称）
+          <textarea name="note" maxlength="500" placeholder="例如：桂雨社区3栋2单元501室，已绑定家庭档案"></textarea>
+        </label>
+        <button type="submit">申请社区管理员核验</button>
+      </form>
+    </th:block>
+  </section>
   <p class="notice" th:if="${pets.empty}">暂无可代办的宠物，请先在<a th:href="@{/resident/households}">家庭档案</a>添加宠物或获得代办权限。</p>
   <section class="panel" th:if="${verified && !pets.empty}">
     <p class="secondary">已完成社区住户核验。请填写本次服务所需的地址和联系方式。</p>

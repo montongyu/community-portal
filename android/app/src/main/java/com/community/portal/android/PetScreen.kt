@@ -43,10 +43,19 @@ private fun petTime(value: String) = value.replace('T', ' ').take(16)
 private fun newToken() = UUID.randomUUID().toString()
 
 @Composable
-internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit, initialTaskId: Long? = null) {
+internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit,
+    initialTaskId: Long? = null, initialPublish: Boolean = false) {
     val scope = rememberCoroutineScope()
     val scroll = rememberLazyListState()
-    var page by remember { mutableStateOf(if (initialTaskId == null) PetPage.List else PetPage.Detail) }
+    var page by remember {
+        mutableStateOf(
+            when {
+                initialTaskId != null -> PetPage.Detail
+                initialPublish -> PetPage.Publish
+                else -> PetPage.List
+            },
+        )
+    }
     var tab by remember { mutableStateOf(PetTab.Care) }
     var pageNumber by remember { mutableIntStateOf(1) }
     var taskId by remember { mutableLongStateOf(initialTaskId ?: 0L) }
@@ -69,6 +78,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
     var newStart by remember { mutableStateOf(PortalDateTimeInput()) }
     var newEnd by remember { mutableStateOf(PortalDateTimeInput()) }
     var changeReason by remember { mutableStateOf("") }
+    var verifyNote by remember { mutableStateOf("") }
 
     fun problem(failure: Exception): String {
         if (failure is CancellationException) throw failure
@@ -84,7 +94,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
 
     fun back() {
         if (saving) return
-        if (initialTaskId != null) onBack()
+        if (initialTaskId != null || initialPublish) onBack()
         else if (page != PetPage.List) navigate(PetPage.List)
         else if (publishRetry != null) navigate(PetPage.Publish)
         else onBack()
@@ -202,7 +212,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
         PetPage.Publish -> "发布照护需求"
         PetPage.Detail -> "照护详情"
     }
-    val petBack = if (initialTaskId != null) "返回" else if (page == PetPage.List) {
+    val petBack = if (initialTaskId != null || initialPublish) "返回" else if (page == PetPage.List) {
         if (publishRetry != null) "原申请" else "工作台"
     } else "照护列表"
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -247,8 +257,24 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                     }
                 }
                 PetPage.Publish -> choices?.let {
-                    PublishForm(it, draft, items, { items = it }, !saving && !loading,
-                        publishRetry != null, ::publish)
+                    PublishForm(
+                        data = it,
+                        draft = draft,
+                        chosen = items,
+                        select = { next -> items = next },
+                        enabled = !saving && !loading,
+                        retry = publishRetry != null,
+                        verifyNote = verifyNote,
+                        onVerifyNote = { value -> verifyNote = value },
+                        onApplyVerification = {
+                            post("/pets/verification-request", JSONObject().put("note", verifyNote.trim())) { updated ->
+                                choices = updated
+                                verifyNote = ""
+                                notice = "住户核验申请已提交，请等待社区管理员审核。"
+                            }
+                        },
+                        submit = ::publish,
+                    )
                 }
                 PetPage.Detail -> detail?.let { model ->
                     Row(
@@ -350,16 +376,79 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
 }
 
 @Composable
-private fun PublishForm(data: JSONObject, draft: MutableMap<String, String>, chosen: Set<String>,
-    select: (Set<String>) -> Unit, enabled: Boolean, retry: Boolean, submit: () -> Unit) {
+private fun PublishForm(
+    data: JSONObject,
+    draft: MutableMap<String, String>,
+    chosen: Set<String>,
+    select: (Set<String>) -> Unit,
+    enabled: Boolean,
+    retry: Boolean,
+    verifyNote: String,
+    onVerifyNote: (String) -> Unit,
+    onApplyVerification: () -> Unit,
+    submit: () -> Unit,
+) {
     val editing = enabled && !retry
+    val verified = data.optBoolean("verified", false)
+    val verificationRequest = data.optJSONObject("verificationRequest")
+    val reqStatus = verificationRequest?.field("status").orEmpty()
     LazyColumn(contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("发布单次宠物照护", style = MaterialTheme.typography.headlineSmall) }
-        if (!data.getBoolean("verified")) item { Text("请先由社区管理员核验住户资料，核验完成后返回本页刷新。") }
-        if (data.rows("pets").isEmpty()) item {
-            Text("暂无可代办的宠物。请在网页「个人信息 → 家庭档案与授权」添加宠物或取得代办权限，再返回刷新。")
+        if (!verified) {
+            item {
+                PortalCard {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("住户资料核验", style = MaterialTheme.typography.titleMedium)
+                        when (reqStatus) {
+                            "PENDING" -> StatusPill("核验审核中", PortalTone.Warning)
+                            "REJECTED" -> StatusPill("核验未通过", PortalTone.Danger)
+                            else -> StatusPill("未核验", PortalTone.Neutral)
+                        }
+                    }
+                    Text(
+                        "发布照护需求前，须先由社区管理员根据您的住户资料完成核验。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (reqStatus == "PENDING" && verificationRequest != null) {
+                        if (verificationRequest.field("submittedAt").isNotBlank()) {
+                            PortalInfoRow("提交时间", verificationRequest.field("submittedAt"))
+                        }
+                        if (verificationRequest.field("note").isNotBlank()) {
+                            PortalInfoRow("补充说明", verificationRequest.field("note"))
+                        }
+                        Text(
+                            "审核通过后会通过站内消息通知您，也可稍后点击右上角「刷新」直接发布。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        if (reqStatus == "REJECTED" && verificationRequest != null &&
+                            verificationRequest.field("reviewNote").isNotBlank()
+                        ) {
+                            PortalBanner("上次核验未通过：${verificationRequest.field("reviewNote")}", isError = true)
+                        }
+                        Field(
+                            label = "住户资料补充说明（选填，如楼栋门牌、联系方式等）",
+                            value = verifyNote,
+                            change = onVerifyNote,
+                            enabled = enabled,
+                            max = 500,
+                            multiline = true,
+                        )
+                        Button(
+                            onClick = onApplyVerification,
+                            enabled = enabled,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("申请社区管理员核验") }
+                    }
+                }
+            }
         }
-        if (!data.getBoolean("verified") || data.rows("pets").isEmpty()) return@LazyColumn
+        if (data.rows("pets").isEmpty()) item {
+            Text("暂无可代办的宠物。请在「个人信息 → 家庭档案与授权」添加宠物或取得代办权限，再返回刷新。")
+        }
+        if (!verified || data.rows("pets").isEmpty()) return@LazyColumn
         item { ChoiceMenu("家庭宠物", draft["petId"].orEmpty(), options(data, "pets", "name"), editing) { draft["petId"] = it } }
         item { ChoiceMenu("宠物类型", draft["petType"].orEmpty(), options(data, "kinds"), editing) { draft["petType"] = it } }
         item { PortalDateChoice("照护日期", draft["date"].orEmpty(), editing) { draft["date"] = it } }

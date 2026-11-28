@@ -323,15 +323,38 @@ public class MobileAdminController {
 
   record ReportResolveInput(String result) {}
 
-  record RestaurantView(long id, String name, String address, boolean enabled) {}
+  record RestaurantView(
+      long id,
+      String name,
+      String address,
+      boolean enabled,
+      int revision,
+      List<String> staffNames) {}
 
   record FacilityView(
-      long id, String code, String name, String location, String category, boolean enabled) {}
+      long id,
+      String code,
+      String name,
+      String location,
+      String category,
+      boolean enabled,
+      int revision) {}
+
+  record StaffOption(long id, String name, String username) {}
 
   record CatalogView(
-      BigDecimal checkFee, List<RestaurantView> restaurants, List<FacilityView> facilities) {}
+      BigDecimal checkFee,
+      List<RestaurantView> restaurants,
+      List<FacilityView> facilities,
+      List<StaffOption> restaurantStaff) {}
 
   record CreateRestaurantInput(String name, String address) {}
+
+  record RestaurantStateInput(int revision, boolean enabled, Long staffId) {}
+
+  record RevisionInput(int revision) {}
+
+  record FacilityStateInput(int revision, boolean enabled) {}
 
   @GetMapping("/square/reports")
   ReportList reports(@ModelAttribute("currentActor") Actor actor) {
@@ -367,9 +390,24 @@ public class MobileAdminController {
   @GetMapping("/catalog")
   CatalogView catalog(@ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.ADMIN);
+    var staffByRestaurant =
+        catalog.assignments(actor).stream()
+            .collect(
+                java.util.stream.Collectors.groupingBy(
+                    CommunityCatalog.Assignment::restaurantId,
+                    java.util.stream.Collectors.mapping(
+                        CommunityCatalog.Assignment::name, java.util.stream.Collectors.toList())));
     var rests =
         catalog.restaurants(actor).stream()
-            .map(r -> new RestaurantView(r.id(), r.name(), r.address(), r.enabled()))
+            .map(
+                r ->
+                    new RestaurantView(
+                        r.id(),
+                        r.name(),
+                        r.address(),
+                        r.enabled(),
+                        r.revision(),
+                        staffByRestaurant.getOrDefault(r.id(), List.of())))
             .toList();
     var facPage =
         catalog.page(
@@ -383,9 +421,19 @@ public class MobileAdminController {
             .map(
                 f ->
                     new FacilityView(
-                        f.id(), f.code(), f.name(), f.location(), f.category().label, f.enabled()))
+                        f.id(),
+                        f.code(),
+                        f.name(),
+                        f.location(),
+                        f.category().label,
+                        f.enabled(),
+                        f.revision()))
             .toList();
-    return new CatalogView(repairs.checkFee(actor), rests, facs);
+    var staff =
+        catalog.people(actor).stream()
+            .map(p -> new StaffOption(p.id(), p.name(), p.username()))
+            .toList();
+    return new CatalogView(repairs.checkFee(actor), rests, facs, staff);
   }
 
   @PostMapping("/catalog/restaurants")
@@ -399,6 +447,32 @@ public class MobileAdminController {
         input.name(), input.address() == null ? "" : input.address(), actor)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "本社区已有同名餐厅。");
     }
+    return catalog(actor);
+  }
+
+  @PostMapping("/catalog/restaurants/{id}/state")
+  CatalogView setRestaurantState(
+      @PathVariable long id,
+      @RequestBody RestaurantStateInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少餐厅状态参数。");
+    }
+    catalog.restaurantState(id, input.revision(), input.enabled(), input.staffId(), actor);
+    return catalog(actor);
+  }
+
+  @PostMapping("/catalog/restaurants/{id}/delete")
+  CatalogView deleteRestaurant(
+      @PathVariable long id,
+      @RequestBody RevisionInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少版本参数。");
+    }
+    catalog.deleteRestaurant(id, input.revision(), actor);
     return catalog(actor);
   }
 
@@ -433,6 +507,32 @@ public class MobileAdminController {
         input.code(), input.name() == null ? "" : input.name(), input.location(), cat, actor)) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "本社区已有该设施编号。");
     }
+    return catalog(actor);
+  }
+
+  @PostMapping("/catalog/facilities/{id}/state")
+  CatalogView setFacilityState(
+      @PathVariable long id,
+      @RequestBody FacilityStateInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少设施状态参数。");
+    }
+    catalog.facilityState(id, input.revision(), input.enabled(), actor);
+    return catalog(actor);
+  }
+
+  @PostMapping("/catalog/facilities/{id}/delete")
+  CatalogView deleteFacility(
+      @PathVariable long id,
+      @RequestBody RevisionInput input,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.ADMIN);
+    if (input == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "缺少版本参数。");
+    }
+    catalog.deleteFacility(id, input.revision(), actor);
     return catalog(actor);
   }
 

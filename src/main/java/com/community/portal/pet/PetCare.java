@@ -112,6 +112,10 @@ public class PetCare implements CalendarSource {
       State state,
       String services) {}
 
+  public record CarerTaskStatus(boolean applied, boolean selected, boolean otherSelected) {}
+
+  private record CarerTaskRow(long id, State state, Long selectedId, Long applicationId) {}
+
   record Task(
       long id,
       long petId,
@@ -237,6 +241,35 @@ public class PetCare implements CalendarSource {
             .query(Pet.class)
             .optional()
             .isPresent();
+  }
+
+  @Transactional(readOnly = true)
+  public java.util.Map<Long, CarerTaskStatus> carerStatuses(List<Long> taskIds, Actor actor) {
+    if (actor.role() != Role.CARER || taskIds == null || taskIds.isEmpty()) {
+      return java.util.Map.of();
+    }
+    var rows =
+        jdbc.sql(
+                """
+                SELECT t.id, t.state, t.selected_id, p.id AS application_id
+                FROM pet_task t
+                LEFT JOIN pet_application p ON p.task_id = t.id AND p.carer_id = :actor
+                WHERE t.community_id = :community AND t.id IN (:ids)
+                """)
+            .param("community", actor.communityId())
+            .param("actor", actor.accountId())
+            .param("ids", taskIds)
+            .query(CarerTaskRow.class)
+            .list();
+    var map = new java.util.HashMap<Long, CarerTaskStatus>(rows.size());
+    for (var row : rows) {
+      boolean applied = row.applicationId() != null;
+      boolean selected = applied && Objects.equals(row.selectedId(), row.applicationId());
+      boolean otherSelected =
+          applied && !selected && row.state() != State.OPEN && row.state() != State.TERMINATED;
+      map.put(row.id(), new CarerTaskStatus(applied, selected, otherSelected));
+    }
+    return map;
   }
 
   public boolean residentCanView(long taskId, Actor actor) {

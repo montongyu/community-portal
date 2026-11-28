@@ -129,12 +129,20 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         repairPreview(request("/pets/$id/photo"))
     }
 
+    suspend fun staffPetPhoto(id: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/staff/pets/$id/photo"))
+    }
+
     suspend fun mealPhoto(restaurant: Long, dish: Long): Bitmap? = withContext(Dispatchers.IO) {
         repairPreview(request("/meals/restaurants/$restaurant/dishes/$dish/photo"))
     }
 
     suspend fun repairPhoto(id: Long, photoId: Long): Bitmap? = withContext(Dispatchers.IO) {
         repairPreview(request("/repairs/$id/photos/$photoId"))
+    }
+
+    suspend fun staffRepairPhoto(id: Long, photoId: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/staff/repairs/$id/photos/$photoId"))
     }
 
     suspend fun submitRepair(token: String, location: String, description: String, photo: ByteArray): JSONObject =
@@ -230,12 +238,12 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         if (uri.scheme != "https" && !(BuildConfig.DEBUG && uri.scheme == "http")) throw IOException()
         val connection = uri.resolve("/api/mobile/v1$path").toURL().openConnection() as HttpURLConnection
         try {
-            connection.connectTimeout = 5000
-            connection.readTimeout = 7000
-            connection.instanceFollowRedirects = false
-            connection.requestMethod = method
             val image = method == "GET" && (path.endsWith("/photo") || path.endsWith("/proof") ||
                 path == "/profile/avatar" || path.startsWith("/square/avatars/") || "/photos/" in path || "/receipts/" in path)
+            connection.connectTimeout = 5000
+            connection.readTimeout = if (image || contentType.startsWith("multipart/")) 25_000 else 10_000
+            connection.instanceFollowRedirects = false
+            connection.requestMethod = method
             connection.setRequestProperty("Accept", if (image) "image/*, application/json" else "application/json")
             cookie?.let { connection.setRequestProperty("Cookie", "JSESSIONID=$it") }
             csrf?.let { connection.setRequestProperty(it.getString("header"), it.getString("token")) }
@@ -251,10 +259,15 @@ internal class AccountApi(private val context: Context, private val endpoint: St
                 for (value in values) {
                     val pair = value.substringBefore(';')
                     if (!pair.startsWith("JSESSIONID=")) continue
+                    val cookieVal = pair.substringAfter('=')
+                    if (cookieVal.isBlank()) {
+                        cookie = null
+                        continue
+                    }
                     if (connection is HttpsURLConnection && !value.split(';').any { it.trim().equals("Secure", true) }) {
                         throw IOException("HTTPS session cookie is missing Secure")
                     }
-                    cookie = pair.substringAfter('=').ifBlank { null }
+                    cookie = cookieVal
                 }
             }
             if (status !in 200..299) {

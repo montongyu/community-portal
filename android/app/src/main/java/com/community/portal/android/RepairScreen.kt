@@ -143,11 +143,11 @@ private fun time(value: String): String =
 
 @Composable
 internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () -> Unit, onExpired: () -> Unit,
-    initialOrderId: Long? = null) {
+    initialOrderId: Long? = null, initialPublicView: Boolean = false, initialQuoteId: Long? = null) {
     val routes = remember {
         mutableStateListOf<RepairDestination>(
-                        when {
-                initialOrderId != null -> RepairDestination.Order(initialOrderId)
+            when {
+                initialOrderId != null -> RepairDestination.Order(initialOrderId, initialPublicView, initialQuoteId)
                 startMessages -> RepairDestination.Inbox
                 else -> RepairDestination.Orders
             },

@@ -70,5 +70,16 @@ class MobileAdminControllerTest {
     var wishes = controller.wishes(ADMIN);
     assertEquals(0, wishes.wishes().size());
     verify(community).wishes(ADMIN);
+
+    when(catalog.restaurants(ADMIN)).thenReturn(List.of());
+    when(catalog.assignments(ADMIN)).thenReturn(List.of());
+    when(catalog.people(ADMIN)).thenReturn(List.of());
+    when(catalog.page(eq("facilities"), any(), eq(ADMIN)))
+        .thenReturn(new BusinessList.Page<>(List.of(), 0L, 0L, 0L, 1, 50, 1, null, null));
+    controller.setRestaurantState(
+        3L, new MobileAdminController.RestaurantStateInput(1, false, null), ADMIN);
+    verify(catalog).restaurantState(3L, 1, false, null, ADMIN);
+    controller.deleteRestaurant(3L, new MobileAdminController.RevisionInput(2), ADMIN);
+    verify(catalog).deleteRestaurant(3L, 2, ADMIN);
   }
 }

@@ -90,6 +90,8 @@ final class PetProgress {
               link(keys.canReturn(), "前往登记钥匙归还", "#pet-keys")));
     }
     boolean complete = detail.checklist().stream().noneMatch(item -> item.doneAt() == null);
+    boolean carerNotSelected =
+        actor.role() == Role.CARER && !detail.selectedCarer() && !detail.entries().isEmpty();
     return stage(
             state,
             facts.hasApplications(),
@@ -97,6 +99,7 @@ final class PetProgress {
             detail.canApply(),
             actor.role() == Role.CARER && !detail.entries().isEmpty(),
             detail.selectedCarer(),
+            carerNotSelected,
             complete,
             detail.canManage() && !facts.keysPending(),
             facts.keysPending(),
@@ -126,6 +129,7 @@ final class PetProgress {
             false,
             false,
             false,
+            false,
             facts.keysPending(),
             time)
         .withParallel(steps);
@@ -138,10 +142,14 @@ final class PetProgress {
       boolean canApply,
       boolean hasOwnApplication,
       boolean assignedCarer,
+      boolean carerNotSelected,
       boolean checklistDone,
       boolean canVerify,
       boolean keysPending,
       OffsetDateTime time) {
+    if (carerNotSelected && state != State.OPEN && state != State.TERMINATED) {
+      return WorkflowProgress.ended("雇主已同意他人申请", "雇主已同意其他照护者的申请，您本次申请未中选。", time);
+    }
     String carer = assignedCarer ? "您（当前照护者）" : "当前照护者";
     return switch (state) {
       case OPEN ->

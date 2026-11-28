@@ -38,6 +38,8 @@ public class MobileInboxController {
       Pattern.compile("/resident/meals/orders/([0-9]{1,18})(?:/substitutions/[0-9]{1,18})?");
   private static final Pattern PET_PATH = Pattern.compile("/resident/pets/([0-9]{1,18})");
   private static final Pattern BILL_PATH = Pattern.compile("/resident/bills/([0-9]{1,18})");
+  private static final Pattern BILL_LINK_PATH =
+      Pattern.compile("/resident/bills/link-requests/([0-9]{1,18})");
   private static final Pattern PLAN_PATH = Pattern.compile("/resident/plans/([0-9]{1,18})");
   private static final Pattern INCIDENT_PATH = Pattern.compile("/resident/incidents/([0-9]{1,18})");
 
@@ -236,7 +238,12 @@ public class MobileInboxController {
 
   private Target resolveTarget(ResidentInbox.Message message, Actor actor) {
     String raw = WorkflowNotices.target(message);
-    if (raw == null) return null;
+    if (raw == null) {
+      if (actor.role() == Role.RESIDENT && message.manual() && !message.expired()) {
+        return new Target("BILLS", 0, false, null, "查看水电账单");
+      }
+      return null;
+    }
     String path = URI.create(raw).getPath();
     if (path == null) return null;
     if (actor.role() != Role.RESIDENT) return staffTarget(path, actor.role());
@@ -261,10 +268,18 @@ public class MobileInboxController {
       long id = Long.parseLong(meal.group(1));
       return new Target("MEAL", id, false, null, "查看助餐订单 #" + id);
     }
+    if ("/resident/pets/new".equals(path)) {
+      return new Target("PET_PUBLISH", 0, false, null, "去发布宠物照护需求");
+    }
     var pet = PET_PATH.matcher(path);
     if (pet.matches()) {
       long id = Long.parseLong(pet.group(1));
       return new Target("PET", id, false, null, "查看宠物照护 #" + id);
+    }
+    var billLink = BILL_LINK_PATH.matcher(path);
+    if (billLink.matches()) {
+      long id = Long.parseLong(billLink.group(1));
+      return new Target("BILL_LINK", id, false, null, "查看户号关联申请 #" + id);
     }
     var bill = BILL_PATH.matcher(path);
     if (bill.matches()) {
@@ -281,6 +296,9 @@ public class MobileInboxController {
       long id = Long.parseLong(incident.group(1));
       return new Target("INCIDENT", id, false, null, "查看异常记录 #" + id);
     }
+    if ("/resident/square/mine".equals(path)) {
+      return new Target("SQUARE_MINE", 0, false, null, "查看邻里广场");
+    }
     return null;
   }
 
@@ -292,15 +310,23 @@ public class MobileInboxController {
           new StaffRoute(Role.ADMIN, "/admin/bills", "AdminBills", "查看水电账单", true),
           new StaffRoute(Role.ADMIN, "/admin/incidents", "AdminIncidents", "查看异常记录", true),
           new StaffRoute(Role.ADMIN, "/admin/registrations", "AdminRegistrations", "查看账号审核", false),
+          new StaffRoute(Role.ADMIN, "/admin/square/reviews", "AdminPostReviews", "查看帖子审核", true),
+          new StaffRoute(
+              Role.ADMIN, "/admin/utility-links/requests", "AdminUtilityLinks", "查看户号关联申请", true),
           new StaffRoute(
               Role.ADMIN, "/admin/pet-qualifications", "AdminPetQualifications", "查看宠物照护审核", false),
-          new StaffRoute(Role.ADMIN, "/admin/pet-refusals", "AdminPetRefusals", "查看拒绝派单申请", false),
+          new StaffRoute(Role.ADMIN, "/admin/pet-refusals", "AdminPetRefusals", "查看拒绝派单申请", true),
           new StaffRoute(Role.PARTNER, "/partner/repairs", "RepairDispatches", "查看工单", true),
           new StaffRoute(
               Role.RESTAURANT, "/staff/restaurant/meals/orders", "MealOrders", "查看助餐订单", true),
           new StaffRoute(
+              Role.RESTAURANT, "/staff/restaurant/plan-changes", "PlanChanges", "查看周期变更", false),
+          new StaffRoute(
               Role.COURIER, "/staff/courier/meals/orders", "CourierDeliveries", "查看配送订单", true),
-          new StaffRoute(Role.CARER, "/staff/carer/pets", "CarerTasks", "查看照护任务", true));
+          new StaffRoute(Role.CARER, "/staff/carer/pets", "CarerTasks", "查看照护任务", true),
+          new StaffRoute(Role.CARER, "/staff/carer/plan-changes", "PlanChanges", "查看周期变更", false),
+          new StaffRoute(
+              Role.CARER, "/staff/carer/qualification", "CarerTasks", "查看照护任务与资格", false));
 
   private static Target staffTarget(String path, Role role) {
     for (StaffRoute route : STAFF_ROUTES) {

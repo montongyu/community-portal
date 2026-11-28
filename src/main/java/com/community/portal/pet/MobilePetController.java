@@ -73,8 +73,19 @@ public class MobilePetController {
 
   record PetOption(long id, String name) {}
 
+  record VerificationRequestView(
+      long id,
+      String status,
+      String statusLabel,
+      String note,
+      String submittedAt,
+      String reviewNote,
+      String reviewedAt,
+      boolean canApply) {}
+
   record Options(
       boolean verified,
+      VerificationRequestView verificationRequest,
       List<PetOption> pets,
       List<Option> kinds,
       List<Option> items,
@@ -184,8 +195,36 @@ public class MobilePetController {
   @GetMapping("/options")
   Options options(@ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESIDENT);
+    boolean verified = dossier.verifiedResident(actor);
+    var latest = dossier.latestResidentVerificationRequest(actor);
+    var reqView =
+        latest == null
+            ? new VerificationRequestView(
+                0L,
+                verified ? "APPROVED" : "NONE",
+                verified ? "已核验" : "未申请",
+                "",
+                "",
+                "",
+                "",
+                !verified)
+            : new VerificationRequestView(
+                latest.id(),
+                latest.status(),
+                switch (latest.status()) {
+                  case "PENDING" -> "审核中";
+                  case "APPROVED" -> "已通过";
+                  case "REJECTED" -> "已驳回";
+                  default -> latest.status();
+                },
+                latest.note(),
+                formatTime(local(latest.submittedAt())),
+                latest.reviewNote(),
+                formatTime(local(latest.reviewedAt())),
+                !verified && !"PENDING".equals(latest.status()));
     return new Options(
-        dossier.verifiedResident(actor),
+        verified,
+        reqView,
         pets.pets(actor).stream().map(pet -> new PetOption(pet.id(), pet.name())).toList(),
         Stream.of(PetTypes.Kind.values()).map(kind -> new Option(kind.name(), kind.label)).toList(),
         Stream.of(PetTypes.Item.values()).map(item -> new Option(item.name(), item.label)).toList(),
@@ -194,6 +233,21 @@ public class MobilePetController {
             .toList(),
         profiles.profile(actor).phone(),
         java.time.LocalDate.now(zone).toString());
+  }
+
+  @PostMapping("/verification-request")
+  Options applyVerification(
+      @RequestBody(required = false) Note input, @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    dossier.applyResidentVerification(
+        input == null || input.note() == null ? "" : input.note(), actor);
+    return options(actor);
+  }
+
+  private static String formatTime(OffsetDateTime time) {
+    return time == null
+        ? ""
+        : time.format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
   }
 
   @GetMapping

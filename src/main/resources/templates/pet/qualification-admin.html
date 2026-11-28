@@ -4,7 +4,34 @@
   <a class="button quiet" th:href="@{/admin/pet-refusals}">处理拒绝派单申请</a>
   <h1>核验与照护资格审核</h1>
   <section class="panel">
-    <h2>登记居民核验</h2>
+    <h2>居民发布核验申请</h2>
+    <p class="empty-state" th:if="${residentRequests.empty}">本社区暂无居民自主发起的核验申请。</p>
+    <ul class="record-list" th:unless="${residentRequests.empty}">
+      <li th:each="req : ${residentRequests}" th:id="|resident-verify-${req.id()}|">
+        <h3 th:text="|${req.displayName()} · ${req.username()}|"></h3>
+        <p>
+          <span th:if="${!req.households().empty}" th:text="|关联家庭：${req.households()}|"></span>
+          <span th:if="${req.households().empty}" class="secondary">暂未关联家庭档案</span>
+          <span th:if="${!req.phone().empty}" th:text="| · 电话：${req.phone()}|"></span>
+          <th:block th:replace="~{shared/status :: badge('approval', ${req.status()}, ${req.status() == 'PENDING' ? '待审核' : req.status() == 'APPROVED' ? '已通过' : '已驳回'})}"></th:block>
+        </p>
+        <p th:if="${!req.note().empty}" th:text="|居民说明：${req.note()}|"></p>
+        <p class="secondary" th:text="|提交时间：${#temporals.format(req.submittedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+        <form method="post" class="stack" th:if="${req.status() == 'PENDING'}"
+              th:action="@{/admin/pet-qualifications/resident-requests/{id}(id=${req.id()})}">
+          <label>核验依据或驳回理由（驳回必填）<textarea name="note" maxlength="350" placeholder="例如：已核对住户名册及家庭档案"></textarea></label>
+          <div>
+            <button name="decision" value="APPROVED">通过核验</button>
+            <button class="quiet" name="decision" value="REJECTED">驳回申请</button>
+          </div>
+        </form>
+        <p th:if="${req.status() != 'PENDING'}" class="secondary"
+           th:text="|${req.reviewer()} · ${req.reviewedAt() == null ? '' : #temporals.format(req.reviewedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · ${req.reviewNote()}|"></p>
+      </li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2>手动登记居民核验</h2>
     <p class="secondary">填写社区核验的资料来源，例如住户名册或登记编号。正式核验方式待定。</p>
     <form method="post" class="stack" th:action="@{/admin/pet-qualifications/verify-resident}">
       <label>居民账号<input name="username" required></label>

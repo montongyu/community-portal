@@ -1,9 +1,13 @@
 package com.community.portal.android
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,6 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -58,6 +65,10 @@ internal fun StaffWorkScreen(
         AdminBillsScreen(api, onBack, onExpired, initialId)
         return
     }
+    if (module == StaffModule.CarerTasks) {
+        CarerPetScreen(api, onBack, onExpired, initialId)
+        return
+    }
     if (module in setOf(
             StaffModule.AdminIncidents,
             StaffModule.AdminPetQualifications,
@@ -88,7 +99,11 @@ internal fun StaffWorkScreen(
     var selectedCourier by remember { mutableStateOf("") }
     var selectedPartner by remember { mutableStateOf("") }
     var noteInput by remember { mutableStateOf("") }
+    var inspectNote by remember { mutableStateOf("") }
     var wishStatus by remember { mutableStateOf("REVIEWING") }
+    var repairStatusFilter by remember(module) { mutableStateOf("") }
+    var repairPage by remember(module) { mutableIntStateOf(1) }
+    var previewPhoto by remember { mutableStateOf<Pair<String, Bitmap>?>(null) }
     var pickedPhotoUri by remember { mutableStateOf<Uri?>(null) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) pickedPhotoUri = uri
@@ -110,6 +125,8 @@ internal fun StaffWorkScreen(
             selectedId = 0L
             detailData = null
             noteInput = ""
+            inspectNote = ""
+            previewPhoto = null
             error = ""
             notice = ""
             reload++
@@ -121,7 +138,7 @@ internal fun StaffWorkScreen(
     BackHandler { back() }
 
     var reviewPage by remember { mutableIntStateOf(1) }
-    LaunchedEffect(module, selectedId, reload, reviewPage) {
+    LaunchedEffect(module, selectedId, reload, reviewPage, repairPage, repairStatusFilter) {
         loading = true
         error = ""
         try {
@@ -129,7 +146,6 @@ internal fun StaffWorkScreen(
                 detailData = when (module) {
                     StaffModule.MealOrders, StaffModule.CourierDeliveries -> api.get("/staff/meals/orders/$selectedId")
                     StaffModule.RepairDispatches, StaffModule.AdminRepairs -> api.get("/staff/repairs/$selectedId")
-                    StaffModule.CarerTasks -> api.get("/staff/pets/$selectedId")
                     else -> null
                 }
             } else {
@@ -137,8 +153,10 @@ internal fun StaffWorkScreen(
                 listData = when (module) {
                     StaffModule.MealOrders, StaffModule.CourierDeliveries -> api.get("/staff/meals/orders?page=1")
                     StaffModule.PlanChanges -> api.get("/staff/plan-changes")
-                    StaffModule.RepairDispatches, StaffModule.AdminRepairs -> api.get("/staff/repairs?page=1")
-                    StaffModule.CarerTasks -> api.get("/staff/pets?page=1")
+                    StaffModule.RepairDispatches, StaffModule.AdminRepairs -> {
+                        val suffix = if (repairStatusFilter.isBlank()) "" else "&status=$repairStatusFilter"
+                        api.get("/staff/repairs?page=$repairPage$suffix")
+                    }
                     StaffModule.AdminRegistrations -> api.get("/admin/registrations?page=$reviewPage$state")
                     StaffModule.AdminPostReviews -> if (reviewId != null) api.get("/admin/square/reviews/$reviewId")
                     else api.get("/admin/square/reviews?page=$reviewPage$state")
@@ -249,61 +267,61 @@ internal fun StaffWorkScreen(
 
                             StaffModule.RepairDispatches, StaffModule.AdminRepairs -> {
                                 val rows = listData?.optJSONArray("entries")?.entries().orEmpty()
+                                val statusChoices = listOf(
+                                    "" to "全部",
+                                    "SUBMITTED" to "待受理",
+                                    "ACCEPTED" to "已受理",
+                                    "ASSIGNED" to "已派单",
+                                    "AWAITING_INSPECTION" to "待验收",
+                                    "COMPLETED" to "已完成",
+                                )
+                                Row(
+                                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    statusChoices.forEach { (key, label) ->
+                                        FilterChip(
+                                            selected = repairStatusFilter == key,
+                                            enabled = !busy,
+                                            onClick = {
+                                                if (repairStatusFilter != key) {
+                                                    repairStatusFilter = key
+                                                    repairPage = 1
+                                                }
+                                            },
+                                            label = { Text(label) },
+                                        )
+                                    }
+                                }
                                 if (listData != null && rows.isEmpty()) PortalEmptyCard("暂无报修与便民工单。")
                                 rows.forEach { row ->
                                     val id = row.optLong("id")
                                     PortalCard(onClick = { if (!busy) selectedId = id }) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("工单 #$id · ${row.field("category")}", style = MaterialTheme.typography.titleMedium)
+                                            Text("工单 #$id · ${row.field("category")}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                                             StatusPill(row.field("statusLabel"), statusTone(row.field("statusLabel")))
                                         }
                                         if (row.field("location").isNotBlank()) Text(row.field("location"), style = MaterialTheme.typography.bodyMedium)
+                                        if (!row.isNull("mergedInto")) {
+                                            StatusPill("已合并至 #${row.optLong("mergedInto")}", PortalTone.Neutral)
+                                        }
+                                        if (module == StaffModule.AdminRepairs && row.field("status") == "AWAITING_INSPECTION") {
+                                            val isPrivate = row.optBoolean("privateService", false)
+                                            Text(
+                                                if (isPrivate) "待居民验收" else "待社区验收 · 点击进入验收",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (isPrivate) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
                                         Text(row.field("updatedAt"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
-                            }
-
-                            StaffModule.CarerTasks -> {
-                                val rows = listData?.optJSONArray("entries")?.entries().orEmpty()
-                                var showQual by remember { mutableStateOf(false) }
-                                var qualKind by remember { mutableStateOf("CAT") }
-                                var qualExp by remember { mutableStateOf("") }
-                                PortalCard {
+                                val lastRepairPage = listData?.optInt("lastPage", 1) ?: 1
+                                if (lastRepairPage > 1) {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("照护接单资格申请", style = MaterialTheme.typography.titleMedium)
-                                        TextButton(onClick = { showQual = !showQual }, enabled = !busy) { Text(if (showQual) "收起" else "申请资格") }
-                                    }
-                                    if (showQual) {
-                                        ChoiceMenu("宠物类型", qualKind, listOf("CAT" to "猫", "DOG" to "狗", "OTHER" to "其他小宠"), !busy) { qualKind = it }
-                                        OutlinedTextField(qualExp, { qualExp = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("照护经验与申请理由 *") })
-                                        Button(
-                                            onClick = {
-                                                postAction(
-                                                    "/staff/pets/qualification",
-                                                    JSONObject().put("kind", qualKind).put("experience", qualExp.trim()),
-                                                    "照护资格申请已提交管理员审核。",
-                                                )
-                                                qualExp = ""
-                                                showQual = false
-                                            },
-                                            enabled = !busy && qualExp.isNotBlank(),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) { Text("提交资格申请") }
-                                    }
-                                }
-                                if (listData != null && rows.isEmpty()) PortalEmptyCard("暂无可见的宠物照护任务。")
-                                rows.forEach { row ->
-                                    val id = row.optLong("id")
-                                    PortalCard(onClick = { if (!busy) selectedId = id }) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("照护 #$id · ${row.field("kind")}", style = MaterialTheme.typography.titleMedium)
-                                            StatusPill(row.field("status"), statusTone(row.field("status")))
-                                        }
-                                        Text("${row.field("start")} 至 ${row.field("end")}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text(row.field("services"), style = MaterialTheme.typography.bodySmall)
-                                            Text("¥${row.field("fee")} / ${row.field("feeBasis")}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                        }
+                                        TextButton(onClick = { repairPage-- }, enabled = !busy && repairPage > 1) { Text("上一页") }
+                                        Text("$repairPage / $lastRepairPage")
+                                        TextButton(onClick = { repairPage++ }, enabled = !busy && repairPage < lastRepairPage) { Text("下一页") }
                                     }
                                 }
                             }
@@ -583,27 +601,115 @@ internal fun StaffWorkScreen(
                                 }
 
                                 StaffModule.RepairDispatches, StaffModule.AdminRepairs -> {
+                                    val archived = d.optBoolean("archived", false)
+                                    val primaryId = d.optLong("primaryRepairId", d.optLong("id"))
+                                    val photos = d.optJSONArray("photos")?.entries().orEmpty()
+                                    val quotes = d.optJSONArray("quotes")?.entries().orEmpty()
+                                    val history = d.optJSONArray("history")?.entries().orEmpty()
+                                    val feedbacks = d.optJSONArray("feedback")?.entries().orEmpty()
+                                    val booking = d.optJSONObject("booking")
+
+                                    if (archived) {
+                                        PortalBanner("此工单已合并至主工单 #$primaryId，请从主工单查看并办理后续流程。", isError = false)
+                                    }
+
                                     PortalCard {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("工单 #${d.optLong("id")} · ${d.field("category")}", style = MaterialTheme.typography.titleLarge)
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "工单 #${d.optLong("id")} · ${d.field("category")}",
+                                                style = MaterialTheme.typography.titleLarge,
+                                                modifier = Modifier.weight(1f),
+                                            )
                                             StatusPill(d.field("statusLabel"), statusTone(d.field("statusLabel")))
                                         }
+                                        Text(
+                                            "第 ${d.optInt("roundNo", 1)} 轮" + if (d.optBoolean("privateService")) " · 便民服务" else " · 公共报修",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        PortalInfoRow("位置", d.field("location"))
-                                        PortalInfoRow("跟进人", d.field("coordinator"))
-                                        if (d.field("description").isNotBlank()) Text(d.field("description"))
-                                        if (d.optBoolean("canStart", false)) {
+                                        if (d.field("facilityCode").isNotBlank()) PortalInfoRow("设施编号", d.field("facilityCode"))
+                                        if (d.field("facilityName").isNotBlank()) PortalInfoRow("设施名称", d.field("facilityName"))
+                                        if (d.field("facilityLocation").isNotBlank()) PortalInfoRow("设施位置", d.field("facilityLocation"))
+                                        if (d.field("location").isNotBlank()) PortalInfoRow("具体位置", d.field("location"))
+                                        if (d.field("impactScope").isNotBlank()) PortalInfoRow("影响范围", d.field("impactScope"))
+                                        if (!d.optBoolean("privateService")) {
+                                            PortalInfoRow("社区受理人", d.field("coordinator").ifBlank { "待受理" })
+                                        }
+                                        if (booking != null) {
+                                            if (booking.field("address").isNotBlank()) PortalInfoRow("服务地址", booking.field("address"))
+                                            PortalInfoRow("预约时段", "${booking.field("startsAt")} – ${booking.field("endsAt")}")
+                                            if (booking.field("waterSpec").isNotBlank()) {
+                                                PortalInfoRow("品牌规格", booking.field("waterSpec"))
+                                                PortalInfoRow("数量", "${booking.optInt("waterQuantity", 1)} 桶")
+                                                PortalInfoRow("换空桶", if (booking.optBoolean("exchangeBucket")) "需要" else "不需要")
+                                            }
+                                        }
+                                        if (d.field("description").isNotBlank()) {
+                                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            Text("问题描述", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(d.field("description"), style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                    }
+
+                                    if (d.optBoolean("canInspect", false)) {
+                                        val latestResult = history.lastOrNull {
+                                            it.field("actionLabel").contains("验收") || it.field("actionLabel").contains("结果")
+                                        } ?: history.lastOrNull()
+                                        PortalCard {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text("社区验收", style = MaterialTheme.typography.titleMedium)
+                                                StatusPill("待验收", PortalTone.Warning)
+                                            }
+                                            if (latestResult != null && latestResult.field("note").isNotBlank()) {
+                                                Text(
+                                                    "维修提交结果：${latestResult.field("actorName")}（${latestResult.field("occurredAt")}）：${latestResult.field("note")}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                )
+                                            }
+                                            Text("请核对合作人员提交的维修结果与完工照片，确认无误后验收通过。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            OutlinedTextField(
+                                                value = inspectNote,
+                                                onValueChange = { inspectNote = it },
+                                                label = { Text("验收说明") },
+                                                placeholder = { Text("例如：现场已恢复照明，验收通过") },
+                                                minLines = 2,
+                                                modifier = Modifier.fillMaxWidth(),
+                                                enabled = !busy,
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    val noteText = inspectNote.trim().ifBlank { "社区核查完工结果，验收通过" }
+                                                    postAction("/staff/repairs/$selectedId/inspect", JSONObject().put("note", noteText), "工单已完成社区验收。", updatesDetail = true)
+                                                    inspectNote = ""
+                                                },
+                                                enabled = !busy,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("验收通过") }
+                                        }
+                                    } else if (module == StaffModule.AdminRepairs && d.field("status") == "AWAITING_INSPECTION" && d.optBoolean("privateService", false)) {
+                                        PortalBanner("便民预约工单待居民在居民端确认验收。", isError = false)
+                                    }
+
+                                    if (d.optBoolean("canStart", false)) {
+                                        PortalCard {
+                                            Text("上门履约", style = MaterialTheme.typography.titleMedium)
                                             Button(
                                                 onClick = { postAction("/staff/repairs/$selectedId/begin", JSONObject(), "已登记开始处理。", updatesDetail = true) },
                                                 enabled = !busy,
                                                 modifier = Modifier.fillMaxWidth(),
                                             ) { Text("开始处理") }
                                         }
-                                        if (d.optBoolean("canSubmitResult", false) || d.optBoolean("canAccept", false) || d.optBoolean("canInspect", false)) {
+                                    }
+
+                                    if (d.optBoolean("canSubmitResult", false) || d.optBoolean("canAccept", false)) {
+                                        PortalCard {
+                                            Text(if (d.optBoolean("canAccept", false)) "受理工单" else "提交维修结果", style = MaterialTheme.typography.titleMedium)
                                             OutlinedTextField(
                                                 value = noteInput,
                                                 onValueChange = { noteInput = it },
-                                                label = { Text("处理说明 / 备注") },
+                                                label = { Text(if (d.optBoolean("canAccept", false)) "受理说明 / 备注" else "维修措施与处理结果") },
                                                 minLines = 2,
                                                 modifier = Modifier.fillMaxWidth(),
                                                 enabled = !busy,
@@ -640,7 +746,7 @@ internal fun StaffWorkScreen(
                                                             postAction("/staff/repairs/$selectedId/result", JSONObject().put("note", noteInput.trim()), "已提交处理结果。", updatesDetail = true)
                                                         }
                                                     },
-                                                    enabled = !busy,
+                                                    enabled = !busy && noteInput.isNotBlank(),
                                                     modifier = Modifier.fillMaxWidth(),
                                                 ) { Text("提交处理结果") }
                                             }
@@ -649,23 +755,37 @@ internal fun StaffWorkScreen(
                                                     onClick = { postAction("/staff/repairs/$selectedId/accept", JSONObject().put("note", noteInput.trim().ifBlank { "已受理" }), "已受理工单。", updatesDetail = true) },
                                                     enabled = !busy,
                                                     modifier = Modifier.fillMaxWidth(),
-                                                ) { Text("受理工单") }
-                                            }
-                                            if (d.optBoolean("canInspect", false)) {
-                                                Button(
-                                                    onClick = { postAction("/staff/repairs/$selectedId/inspect", JSONObject().put("note", noteInput.trim().ifBlank { "验收通过" }), "已验收通过。", updatesDetail = true) },
-                                                    enabled = !busy,
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                ) { Text("验收通过") }
+                                                ) { Text("确认受理工单") }
                                             }
                                         }
                                     }
+
+                                    val partners = d.optJSONArray("partners")?.entries().orEmpty()
+                                        .map { it.optLong("id").toString() to it.field("name") }
+                                    if (d.optBoolean("canAssign", false) && partners.isNotEmpty()) {
+                                        PortalCard {
+                                            Text("分派合作人员", style = MaterialTheme.typography.titleMedium)
+                                            ChoiceMenu("合作人员", selectedPartner, partners, !busy) { selectedPartner = it }
+                                            Button(
+                                                onClick = {
+                                                    val pid = selectedPartner.toLongOrNull()
+                                                    if (pid == null) error = "请选择合作人员。"
+                                                    else postAction("/staff/repairs/$selectedId/assign", JSONObject().put("assigneeId", pid), "已派单。", updatesDetail = true)
+                                                },
+                                                enabled = !busy,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("确认派单") }
+                                        }
+                                    }
+
                                     if (d.optBoolean("canQuote", false)) {
-                                        var quoteKind by remember { mutableStateOf("ONSITE") }
+                                        val nextKind = d.field("nextQuoteKind").ifBlank { "ONSITE" }
+                                        val nextLabel = d.field("nextQuoteLabel").ifBlank { "便民报价" }
+                                        var quoteKind by remember(selectedId, nextKind) { mutableStateOf(nextKind) }
                                         var quoteAmount by remember { mutableStateOf("") }
                                         var quoteNote by remember { mutableStateOf("") }
                                         PortalCard {
-                                            Text("提交便民报价", style = MaterialTheme.typography.titleMedium)
+                                            Text("提交$nextLabel", style = MaterialTheme.typography.titleMedium)
                                             ChoiceMenu(
                                                 "费用类型",
                                                 quoteKind,
@@ -700,178 +820,113 @@ internal fun StaffWorkScreen(
                                             ) { Text("提交报价") }
                                         }
                                     }
-                                    val partners = d.optJSONArray("partners")?.entries().orEmpty()
-                                        .map { it.optLong("id").toString() to it.field("name") }
-                                    if (d.optBoolean("canAssign", false) && partners.isNotEmpty()) {
-                                        PortalCard {
-                                            Text("分派合作人员", style = MaterialTheme.typography.titleMedium)
-                                            ChoiceMenu("合作人员", selectedPartner, partners, !busy) { selectedPartner = it }
-                                            Button(
-                                                onClick = {
-                                                    val pid = selectedPartner.toLongOrNull()
-                                                    if (pid == null) error = "请选择合作人员。"
-                                                    else postAction("/staff/repairs/$selectedId/assign", JSONObject().put("assigneeId", pid), "已派单。", updatesDetail = true)
-                                                },
-                                                enabled = !busy,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("确认派单") }
-                                        }
-                                    }
-                                }
 
-                                StaffModule.CarerTasks -> {
-                                    val task = d.getJSONObject("task")
-                                    PortalCard {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                            Text("照护 #${task.optLong("id")} · ${task.field("kind")}", style = MaterialTheme.typography.titleLarge)
-                                            StatusPill(task.field("status"), statusTone(task.field("status")))
-                                        }
-                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        PortalInfoRow("宠物", d.field("petName"))
-                                        PortalInfoRow("时段", "${task.field("start")} 至 ${task.field("end")}")
-                                        PortalInfoRow("模拟报酬", "¥${task.field("fee")} / ${task.field("feeBasis")}")
-                                        PortalInfoRow("照护卡", d.field("careCard"))
-                                        PortalInfoRow("入户地址", d.field("address"))
-                                        PortalInfoRow("联系方式", d.field("contact"))
-                                        PortalInfoRow("交接说明", d.field("handover"))
-                                        if (d.optBoolean("canArrive", false)) {
-                                            Button(
-                                                onClick = { postAction("/staff/pets/$selectedId/arrive", JSONObject(), "已登记到达。", updatesDetail = true) },
-                                                enabled = !busy,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("登记到达") }
-                                        }
-                                        if (d.optBoolean("canReceiveKey", false)) {
-                                            OutlinedButton(
-                                                onClick = { postAction("/staff/pets/$selectedId/keys/RECEIVE", JSONObject(), "已确认领取实体钥匙。", updatesDetail = true) },
-                                                enabled = !busy,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("确认领取实体钥匙") }
-                                        }
-                                        if (d.optBoolean("canReturnKey", false)) {
-                                            OutlinedButton(
-                                                onClick = { postAction("/staff/pets/$selectedId/keys/RETURN", JSONObject(), "已确认归还实体钥匙。", updatesDetail = true) },
-                                                enabled = !busy,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("确认归还实体钥匙") }
+                                    if (photos.isNotEmpty()) {
+                                        PortalCard {
+                                            Text("现场与处理照片（${photos.size} 张 · 点击放大）", style = MaterialTheme.typography.titleMedium)
+                                            photos.forEach { photo ->
+                                                val photoId = photo.optLong("id")
+                                                val label = photo.field("label").ifBlank { "工单照片 #$photoId" }
+                                                StaffRepairPhotoItem(
+                                                    api = api,
+                                                    orderId = selectedId,
+                                                    photoId = photoId,
+                                                    label = label,
+                                                    refreshKey = reload,
+                                                    onExpired = onExpired,
+                                                    onClick = { bmp -> previewPhoto = label to bmp },
+                                                )
+                                            }
                                         }
                                     }
-                                    if (d.optBoolean("canApply", false)) {
-                                        var applyStart by remember { mutableStateOf("09:30") }
-                                        var applyNote by remember { mutableStateOf("") }
+
+                                    if (quotes.isNotEmpty()) {
                                         PortalCard {
-                                            Text("申请接单", style = MaterialTheme.typography.titleMedium)
-                                            PortalTimeChoice("可上门时间", applyStart, !busy) { applyStart = it }
-                                            OutlinedTextField(applyNote, { applyNote = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("接单说明") })
-                                            Button(
-                                                onClick = {
-                                                    postAction(
-                                                        "/staff/pets/$selectedId/apply",
-                                                        JSONObject().put("startTime", applyStart.trim()).put("note", applyNote.trim()),
-                                                        "已提交接单申请。",
-                                                        updatesDetail = true,
-                                                    )
-                                                    applyNote = ""
-                                                },
-                                                enabled = !busy && applyStart.isNotBlank(),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("提交接单申请") }
-                                        }
-                                    }
-                                    val checklist = d.optJSONArray("checklist")?.entries().orEmpty()
-                                    if (checklist.isNotEmpty()) {
-                                        PortalCard {
-                                            Text("照护清单", style = MaterialTheme.typography.titleMedium)
-                                            checklist.forEach { item ->
-                                                val doneAt = item.field("doneAt")
+                                            Text("费用与报价（${quotes.size}）", style = MaterialTheme.typography.titleMedium)
+                                            quotes.forEachIndexed { idx, q ->
+                                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                val qId = q.optLong("id")
                                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(item.field("label"), style = MaterialTheme.typography.bodyMedium)
-                                                    if (doneAt.isNotBlank()) {
-                                                        StatusPill("已完成", PortalTone.Success)
-                                                    } else if (d.optBoolean("canCheck", false)) {
-                                                        OutlinedButton(
-                                                            onClick = { postAction("/staff/pets/$selectedId/checklist/${item.field("id")}", JSONObject(), "已完成「${item.field("label")}」。", updatesDetail = true) },
+                                                    Text("#$qId · ${q.field("label")} · ¥${q.field("amount")}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                                    StatusPill(q.field("status"), statusTone(q.field("status")))
+                                                }
+                                                if (q.field("note").isNotBlank()) Text(q.field("note"), style = MaterialTheme.typography.bodySmall)
+                                                Text(
+                                                    "${q.field("proposer")} · 第 ${q.optInt("roundNo", 1)} 轮 · ${q.field("proposedAt")}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                if (q.field("reviewer").isNotBlank()) {
+                                                    Text(
+                                                        "审核：${q.field("reviewer")} · ${q.field("decidedAt")}",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                if (q.optBoolean("actionable", false)) {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Button(
+                                                            onClick = {
+                                                                postAction(
+                                                                    "/staff/repairs/$selectedId/quotes/$qId/decide",
+                                                                    JSONObject().put("decision", "APPROVED"),
+                                                                    "已确认报价 #$qId。",
+                                                                    updatesDetail = true,
+                                                                )
+                                                            },
                                                             enabled = !busy,
-                                                        ) { Text("标记完成") }
-                                                    } else {
-                                                        StatusPill("待完成", PortalTone.Neutral)
+                                                            modifier = Modifier.weight(1f),
+                                                        ) { Text("确认费用") }
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                postAction(
+                                                                    "/staff/repairs/$selectedId/quotes/$qId/decide",
+                                                                    JSONObject().put("decision", "REJECTED"),
+                                                                    "已拒绝报价 #$qId。",
+                                                                    updatesDetail = true,
+                                                                )
+                                                            },
+                                                            enabled = !busy,
+                                                            modifier = Modifier.weight(1f),
+                                                        ) { Text("拒绝报价") }
                                                     }
                                                 }
                                             }
                                         }
                                     }
-                                    if (d.optBoolean("canLeave", false)) {
-                                        var doorsOk by remember { mutableStateOf(true) }
-                                        var petOk by remember { mutableStateOf(true) }
-                                        var leaveNote by remember { mutableStateOf("") }
+                                    if (feedbacks.isNotEmpty()) {
                                         PortalCard {
-                                            Text("提交离场回执", style = MaterialTheme.typography.titleMedium)
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text("已确认门窗锁好", style = MaterialTheme.typography.bodyMedium)
-                                                Switch(checked = doorsOk, onCheckedChange = { doorsOk = it }, enabled = !busy)
-                                            }
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                                Text("已确认宠物安全无异常", style = MaterialTheme.typography.bodyMedium)
-                                                Switch(checked = petOk, onCheckedChange = { petOk = it }, enabled = !busy)
-                                            }
-                                            OutlinedTextField(leaveNote, { leaveNote = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("离场照护回执说明 *") })
-                                            OutlinedButton(
-                                                onClick = { photoPicker.launch("image/*") },
-                                                enabled = !busy,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text(if (pickedPhotoUri == null) "选择回执现场照片（可选）" else "已选回执照片 · 点击重选") }
-                                            Button(
-                                                onClick = {
-                                                    saving = true
-                                                    error = ""
-                                                    notice = ""
-                                                    scope.launch {
-                                                        try {
-                                                            detailData = api.submitStaffDish(
-                                                                "/staff/pets/$selectedId/leave",
-                                                                mapOf(
-                                                                    "doors" to doorsOk.toString(),
-                                                                    "petSafe" to petOk.toString(),
-                                                                    "note" to leaveNote.trim(),
-                                                                ),
-                                                                pickedPhotoUri,
-                                                            )
-                                                            leaveNote = ""
-                                                            pickedPhotoUri = null
-                                                            notice = "已提交离场回执。"
-                                                        } catch (failure: Exception) {
-                                                            error = problem(failure)
-                                                        } finally {
-                                                            saving = false
-                                                        }
-                                                    }
-                                                },
-                                                enabled = !busy && leaveNote.isNotBlank(),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("提交离场回执") }
-                                        }
-                                    }
-                                    if (d.optBoolean("canRefuse", false)) {
-                                        var refuseReason by remember { mutableStateOf("") }
-                                        PortalCard {
-                                            Text("申请拒绝派单", style = MaterialTheme.typography.titleMedium)
-                                            OutlinedTextField(refuseReason, { refuseReason = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("无法履约原因 *") })
-                                            OutlinedButton(
-                                                onClick = {
-                                                    postAction(
-                                                        "/staff/pets/$selectedId/refusals",
-                                                        JSONObject().put("reason", refuseReason.trim()),
-                                                        "拒绝派单申请已提交管理员审核。",
-                                                        updatesDetail = true,
+                                            Text("居民评价与反馈（${feedbacks.size}）", style = MaterialTheme.typography.titleMedium)
+                                            feedbacks.forEachIndexed { idx, fb ->
+                                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                val ratingText = if (fb.isNull("rating")) "" else " · ${fb.optInt("rating")} 星"
+                                                Text("${fb.field("kindLabel")}$ratingText · ${fb.field("author")}", style = MaterialTheme.typography.titleSmall)
+                                                if (fb.field("note").isNotBlank()) Text(fb.field("note"), style = MaterialTheme.typography.bodySmall)
+                                                if (fb.field("responseNote").isNotBlank()) {
+                                                    Text(
+                                                        "社区答复：${fb.field("conclusionLabel")} ${fb.field("responseNote")}",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.primary,
                                                     )
-                                                    refuseReason = ""
-                                                },
-                                                enabled = !busy && refuseReason.isNotBlank(),
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) { Text("提交拒绝派单申请") }
+                                                }
+                                            }
                                         }
                                     }
-                                    PetExtraSection(api, selectedId, isResident = false, onExpired = onExpired)
+                                    if (history.isNotEmpty()) {
+                                        PortalCard {
+                                            Text("处理时间线", style = MaterialTheme.typography.titleMedium)
+                                            history.forEachIndexed { idx, ev ->
+                                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                Text(ev.field("actionLabel"), style = MaterialTheme.typography.titleSmall)
+                                                Text(
+                                                    "${ev.field("actorName")} · ${ev.field("occurredAt")}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                if (ev.field("note").isNotBlank()) Text(ev.field("note"), style = MaterialTheme.typography.bodySmall)
+                                            }
+                                        }
+                                    }
                                 }
 
                                 else -> Unit
@@ -879,6 +934,77 @@ internal fun StaffWorkScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+    previewPhoto?.let { (label, bmp) ->
+        AlertDialog(
+            onDismissRequest = { previewPhoto = null },
+            title = { Text(label) },
+            text = {
+                Image(
+                    bmp.asImageBitmap(),
+                    contentDescription = label,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                    contentScale = ContentScale.Fit,
+                )
+            },
+            confirmButton = { TextButton(onClick = { previewPhoto = null }) { Text("关闭") } },
+        )
+    }
+}
+
+@Composable
+private fun StaffRepairPhotoItem(
+    api: AccountApi,
+    orderId: Long,
+    photoId: Long,
+    label: String,
+    refreshKey: Int,
+    onExpired: () -> Unit,
+    onClick: (Bitmap) -> Unit,
+) {
+    var bitmap by remember(orderId, photoId) { mutableStateOf<Bitmap?>(null) }
+    var loading by remember(orderId, photoId) { mutableStateOf(true) }
+    var failed by remember(orderId, photoId) { mutableStateOf(false) }
+    var attempt by remember(orderId, photoId) { mutableIntStateOf(0) }
+    LaunchedEffect(api, orderId, photoId, refreshKey, attempt) {
+        bitmap = null
+        loading = true
+        failed = false
+        try {
+            bitmap = api.staffRepairPhoto(orderId, photoId)
+            failed = bitmap == null
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            if (failure is ApiError && failure.code == "SESSION_EXPIRED") onExpired()
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        bitmap?.let { bmp ->
+            Image(
+                bmp.asImageBitmap(),
+                contentDescription = label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 140.dp, max = 230.dp)
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable { onClick(bmp) },
+            )
+        }
+        if (failed) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("照片加载失败", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                TextButton(onClick = { attempt++ }) { Text("重试") }
             }
         }
     }

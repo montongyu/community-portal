@@ -28,7 +28,8 @@ private data class InboxDestination(
 
 @Composable
 internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit,
-    onUnreadCount: (Long) -> Unit, onMessageRead: () -> Unit, rootBackLabel: String) {
+    onUnreadCount: (Long) -> Unit, onMessageRead: () -> Unit, rootBackLabel: String,
+    onOpenSquare: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     var page by remember { mutableStateOf(InboxPage.List) }
@@ -58,14 +59,41 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
         key(activeTarget) {
             val module = staffDestination(activeTarget.kind)
             if (module != null) {
-                StaffWorkScreen(api, module, returnToInbox, onExpired, initialId = activeTarget.id.takeIf { it > 0 })
+                val isReviewModule = module in setOf(
+                    StaffModule.AdminPostReviews,
+                    StaffModule.AdminUtilityLinks,
+                    StaffModule.AdminPetRefusals,
+                )
+                StaffWorkScreen(
+                    api,
+                    module,
+                    returnToInbox,
+                    onExpired,
+                    initialId = if (!isReviewModule) activeTarget.id.takeIf { it > 0 } else null,
+                    reviewId = if (isReviewModule) activeTarget.id.takeIf { it > 0 } else null,
+                )
             } else when (activeTarget.kind) {
-                "REPAIR" -> RepairScreen(api, false, returnToInbox, onExpired, initialOrderId = activeTarget.id)
+                "REPAIR" -> RepairScreen(
+                    api,
+                    false,
+                    returnToInbox,
+                    onExpired,
+                    initialOrderId = activeTarget.id,
+                    initialPublicView = activeTarget.publicView,
+                    initialQuoteId = activeTarget.quoteId,
+                )
                 "MEAL" -> MealScreen(api, returnToInbox, onExpired, initialOrderId = activeTarget.id)
                 "PET" -> PetScreen(api, returnToInbox, onExpired, initialTaskId = activeTarget.id)
+                "PET_PUBLISH" -> PetScreen(api, returnToInbox, onExpired, initialPublish = true)
+                "BILLS" -> BillScreen(api, returnToInbox, onExpired)
                 "BILL" -> BillScreen(api, returnToInbox, onExpired, initialBillId = activeTarget.id)
+                "BILL_LINK" -> BillScreen(api, returnToInbox, onExpired, initialLinkId = activeTarget.id)
                 "PLAN" -> RecurringPlanScreen(api, returnToInbox, onExpired, initialPlanId = activeTarget.id)
                 "INCIDENT" -> IncidentScreen(api, returnToInbox, onExpired, initialIncidentId = activeTarget.id)
+                "SQUARE_MINE" -> LaunchedEffect(activeTarget) {
+                    target = null
+                    onOpenSquare()
+                }
                 else -> returnToInbox()
             }
         }
@@ -271,9 +299,53 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                                                         if (row.field("summary").isNotBlank()) {
                                                             Text(row.field("summary"), style = MaterialTheme.typography.bodySmall)
                                                         }
-                                                        Text("收到 " + row.field("deliveredAt"),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                        val rowDest = row.optJSONObject("target")
+                                                        val rowKind = rowDest?.field("kind").orEmpty()
+                                                        val rowDestId = rowDest?.optLong("id", 0L) ?: 0L
+                                                        val canJumpRow = rowKind.isNotBlank() && (
+                                                            rowDestId > 0 ||
+                                                                rowKind in setOf("BILLS", "SQUARE_MINE", "PET_PUBLISH") ||
+                                                                staffDestination(rowKind) != null
+                                                            )
+                                                        Row(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Text(
+                                                                "收到 " + row.field("deliveredAt"),
+                                                                style = MaterialTheme.typography.labelSmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                            if (canJumpRow && rowDest != null) {
+                                                                TextButton(
+                                                                    enabled = !saving,
+                                                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                                    onClick = {
+                                                                        val msgId = row.optLong("id")
+                                                                        if (unread && msgId > 0L) {
+                                                                            scope.launch {
+                                                                                runCatching {
+                                                                                    api.send("/messages/$msgId/read", "POST")
+                                                                                    onMessageRead()
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                        target = InboxDestination(
+                                                                            kind = rowKind,
+                                                                            id = rowDestId,
+                                                                            publicView = rowDest.optBoolean("publicView", false),
+                                                                            quoteId = if (rowDest.isNull("quoteId")) null else rowDest.optLong("quoteId"),
+                                                                        )
+                                                                    },
+                                                                ) {
+                                                                    Text(
+                                                                        rowDest.field("label").ifBlank { "前往查看" },
+                                                                        style = MaterialTheme.typography.labelMedium,
+                                                                    )
+                                                                }
+                                                            }
+                                                        }
                                                     }
                                                 }
                                             }
@@ -367,7 +439,12 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                                 current.optJSONObject("target")?.let { dest ->
                                     val kind = dest.field("kind")
                                     val destId = dest.optLong("id", 0L)
-                                    if ((kind.isNotBlank() && destId > 0) || staffDestination(kind) != null) {
+                                    val canJump = kind.isNotBlank() && (
+                                        destId > 0 ||
+                                            kind in setOf("BILLS", "SQUARE_MINE", "PET_PUBLISH") ||
+                                            staffDestination(kind) != null
+                                        )
+                                    if (canJump) {
                                         Button(
                                             onClick = {
                                                 target = InboxDestination(

@@ -5,6 +5,7 @@ import com.community.portal.identity.Role;
 import com.community.portal.web.FormText;
 import java.time.OffsetDateTime;
 import java.util.List;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
@@ -29,6 +30,40 @@ public class PetDossier {
 
   public record Review(
       String label, String reason, String note, String reviewer, OffsetDateTime reviewedAt) {}
+
+  public record ResidentVerificationRequest(
+      long id,
+      long accountId,
+      String displayName,
+      String username,
+      String phone,
+      String households,
+      String note,
+      String status,
+      OffsetDateTime submittedAt,
+      String reviewer,
+      String reviewNote,
+      OffsetDateTime reviewedAt) {}
+
+  private static final String RESIDENT_VERIFICATION_REQUESTS =
+      """
+      SELECT req.id, req.account_id, a.display_name, a.username,
+        COALESCE(a.contact_phone, '') AS phone,
+        COALESCE((
+          SELECT string_agg(h.name, '、' ORDER BY h.id)
+          FROM household_membership_records hm
+          JOIN household h ON h.id = hm.household_id
+          WHERE hm.account_id = req.account_id AND h.community_id = req.community_id
+        ), '') AS households,
+        req.note, req.status, req.submitted_at,
+        COALESCE(rv.display_name, '') AS reviewer,
+        COALESCE(req.review_note, '') AS review_note,
+        req.reviewed_at
+      FROM pet_resident_verification_request req
+      JOIN portal_account a ON a.id = req.account_id
+      LEFT JOIN portal_account rv ON rv.id = req.reviewed_by
+      WHERE req.community_id = :community
+      """;
 
   private static final String QUALIFICATIONS =
       """
@@ -76,6 +111,7 @@ public class PetDossier {
   @Transactional
   public void verify(String username, String evidence, Actor admin) {
     admin.requireRole(Role.ADMIN);
+    String reason = FormText.required(evidence, "核验依据", 350);
     long resident =
         jdbc.sql(
                 """
@@ -97,8 +133,109 @@ public class PetDossier {
         .param("resident", resident)
         .param("community", admin.communityId())
         .param("admin", admin.accountId())
-        .param("evidence", FormText.required(evidence, "核验依据", 350))
+        .param("evidence", reason)
         .update();
+    jdbc.sql(
+            """
+        UPDATE pet_resident_verification_request
+        SET status = 'APPROVED', reviewed_by = :admin, reviewed_at = clock_timestamp(),
+          review_note = :evidence
+        WHERE community_id = :community AND account_id = :resident AND status = 'PENDING'
+        """)
+        .param("community", admin.communityId())
+        .param("resident", resident)
+        .param("admin", admin.accountId())
+        .param("evidence", reason)
+        .update();
+  }
+
+  public ResidentVerificationRequest latestResidentVerificationRequest(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return jdbc.sql(
+            RESIDENT_VERIFICATION_REQUESTS
+                + " AND req.account_id = :account ORDER BY req.id DESC LIMIT 1")
+        .param("community", actor.communityId())
+        .param("account", actor.accountId())
+        .query(ResidentVerificationRequest.class)
+        .optional()
+        .orElse(null);
+  }
+
+  @Transactional
+  public void applyResidentVerification(String note, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    if (verifiedResident(actor)) {
+      throw PetCare.conflict("您已完成社区住户资料核验，可直接发布照护需求。");
+    }
+    try {
+      jdbc.sql(
+              """
+          INSERT INTO pet_resident_verification_request (community_id, account_id, note)
+          VALUES (:community, :account, :note)
+          """)
+          .param("community", actor.communityId())
+          .param("account", actor.accountId())
+          .param("note", FormText.optional(note, "住户资料说明", 500))
+          .update();
+    } catch (DuplicateKeyException duplicate) {
+      throw PetCare.conflict("您的住户核验申请正在审核中，请等待社区管理员处理。");
+    }
+  }
+
+  public List<ResidentVerificationRequest> managedResidentVerifications(Actor admin) {
+    admin.requireRole(Role.ADMIN);
+    return jdbc.sql(
+            RESIDENT_VERIFICATION_REQUESTS
+                + " ORDER BY CASE req.status WHEN 'PENDING' THEN 0 ELSE 1 END, req.id DESC")
+        .param("community", admin.communityId())
+        .query(ResidentVerificationRequest.class)
+        .list();
+  }
+
+  @Transactional
+  public void reviewResidentVerification(
+      long requestId, PetTypes.QualificationDecision decision, String note, Actor admin) {
+    admin.requireRole(Role.ADMIN);
+    if (decision == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请选择审核结论。");
+    }
+    String reviewNote =
+        decision == PetTypes.QualificationDecision.REJECTED
+            ? FormText.required(note, "驳回理由", 350)
+            : FormText.optional(note, "核验依据", 350);
+    if (decision == PetTypes.QualificationDecision.APPROVED && reviewNote.isBlank()) {
+      reviewNote = "社区已根据住户资料核验通过";
+    }
+    Long residentId =
+        jdbc.sql(
+                """
+            UPDATE pet_resident_verification_request
+            SET status = :status, reviewed_by = :admin, reviewed_at = clock_timestamp(),
+              review_note = :note
+            WHERE id = :id AND community_id = :community AND status = 'PENDING'
+            RETURNING account_id
+            """)
+            .param("status", decision.name())
+            .param("admin", admin.accountId())
+            .param("note", reviewNote)
+            .param("id", requestId)
+            .param("community", admin.communityId())
+            .query(Long.class)
+            .optional()
+            .orElseThrow(() -> PetCare.conflict("该住户核验申请不存在或已处理。"));
+    if (decision == PetTypes.QualificationDecision.APPROVED) {
+      jdbc.sql(
+              """
+          INSERT INTO pet_resident_verification (account_id, community_id, verified_by, evidence)
+          VALUES (:resident, :community, :admin, :evidence)
+          ON CONFLICT (community_id, account_id) DO NOTHING
+          """)
+          .param("resident", residentId)
+          .param("community", admin.communityId())
+          .param("admin", admin.accountId())
+          .param("evidence", reviewNote)
+          .update();
+    }
   }
 
   @Transactional

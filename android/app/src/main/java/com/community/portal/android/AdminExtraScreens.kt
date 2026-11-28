@@ -366,12 +366,89 @@ internal fun AdminExtraWorkScreen(
                     }
 
                     StaffModule.AdminPetQualifications -> {
+                        val residentReqs = data.optJSONArray("residentRequests")?.entries().orEmpty()
+                            .filter { queueState != "PENDING" || it.field("status") == "PENDING" }
                         val entries = data.optJSONArray("entries")?.entries().orEmpty()
                             .filter { queueState != "PENDING" || it.field("status") == "PENDING" }
                         var resUser by remember { mutableStateOf("") }
                         var resEvidence by remember { mutableStateOf("") }
+                        var reqVerifyNote by remember { mutableStateOf("") }
+
                         PortalCard {
-                            Text("登记居民宠物发布核验", style = MaterialTheme.typography.titleMedium)
+                            Text("居民宠物发布核验申请（${residentReqs.size}）", style = MaterialTheme.typography.titleMedium)
+                            if (residentReqs.isEmpty()) {
+                                Text("暂无居民自主发起的住户核验申请。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                OutlinedTextField(
+                                    value = reqVerifyNote,
+                                    onValueChange = { reqVerifyNote = it },
+                                    label = { Text("核验依据 / 驳回理由（驳回时必填）") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = !saving,
+                                )
+                                residentReqs.forEach { req ->
+                                    val rId = req.getLong("id")
+                                    val rStatus = req.field("status")
+                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("${req.field("displayName")} · ${req.field("username")}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                        StatusPill(
+                                            when (rStatus) {
+                                                "APPROVED" -> "已通过"
+                                                "REJECTED" -> "已驳回"
+                                                else -> "待审核"
+                                            },
+                                            when (rStatus) {
+                                                "APPROVED" -> PortalTone.Success
+                                                "REJECTED" -> PortalTone.Danger
+                                                else -> PortalTone.Warning
+                                            },
+                                        )
+                                    }
+                                    PortalInfoRow("关联家庭", req.field("households").ifBlank { "暂未关联家庭档案" })
+                                    if (req.field("phone").isNotBlank()) PortalInfoRow("联系电话", req.field("phone"))
+                                    if (req.field("note").isNotBlank()) PortalInfoRow("居民说明", req.field("note"))
+                                    PortalInfoRow("提交时间", req.field("submittedAt"))
+                                    if (rStatus == "PENDING") {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Button(
+                                                onClick = {
+                                                    submit(
+                                                        "/admin/pets/resident-verifications/$rId",
+                                                        JSONObject().put("decision", "APPROVED").put("note", reqVerifyNote.trim()),
+                                                        "已通过居民 ${req.field("displayName")} 的核验申请。",
+                                                        updateList = true,
+                                                    ) { reqVerifyNote = "" }
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text("通过核验") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    if (reqVerifyNote.isBlank()) {
+                                                        error = "驳回核验申请时请填写驳回理由。"
+                                                    } else {
+                                                        submit(
+                                                            "/admin/pets/resident-verifications/$rId",
+                                                            JSONObject().put("decision", "REJECTED").put("note", reqVerifyNote.trim()),
+                                                            "已驳回核验申请。",
+                                                            updateList = true,
+                                                        ) { reqVerifyNote = "" }
+                                                    }
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text("驳回") }
+                                        }
+                                    } else if (req.field("reviewNote").isNotBlank()) {
+                                        PortalInfoRow("审核结果", "${req.field("reviewer")} · ${req.field("reviewNote")}")
+                                    }
+                                }
+                            }
+                        }
+
+                        PortalCard {
+                            Text("手动登记居民宠物发布核验", style = MaterialTheme.typography.titleMedium)
                             OutlinedTextField(resUser, { resUser = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("居民账号（如 campus_resident）") })
                             OutlinedTextField(resEvidence, { resEvidence = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("核验依据") })
                             Button(
@@ -510,95 +587,287 @@ internal fun AdminExtraWorkScreen(
                     StaffModule.AdminCatalog -> {
                         val rests = data.optJSONArray("restaurants")?.entries().orEmpty()
                         val facs = data.optJSONArray("facilities")?.entries().orEmpty()
+                        val staffOpts = data.optJSONArray("restaurantStaff")?.entries().orEmpty()
+                            .map { it.getLong("id").toString() to "${it.field("name")}（${it.field("username")}）" }
+                        var catalogTab by remember { mutableStateOf("RESTAURANTS") }
+                        var showAddRestaurant by remember { mutableStateOf(false) }
+                        var showAddFacility by remember { mutableStateOf(false) }
                         var feeInput by remember(data.opt("checkFee")) { mutableStateOf(data.opt("checkFee")?.toString().orEmpty()) }
                         var facCode by remember { mutableStateOf("") }
                         var facName by remember { mutableStateOf("") }
                         var facLoc by remember { mutableStateOf("") }
+                        var facCat by remember { mutableStateOf("LIGHTING") }
+                        var pendingCatalogAction by remember { mutableStateOf<JSONObject?>(null) }
+                        var enableStaffId by remember { mutableStateOf("") }
+
                         PortalCard {
-                            Text("便民服务基础配置", style = MaterialTheme.typography.titleMedium)
-                            PortalInfoRow("当前住户疏通上门检查费", "¥${data.opt("checkFee")}")
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                OutlinedTextField(
-                                    value = feeInput,
-                                    onValueChange = { feeInput = it },
-                                    label = { Text("新检查费（元）") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !saving,
+                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                                val tabs = listOf(
+                                    "RESTAURANTS" to "社区餐厅(${rests.size})",
+                                    "FACILITIES" to "公共设施(${facs.size})",
+                                    "SETTINGS" to "便民配置",
                                 )
-                                Button(
-                                    onClick = {
-                                        val num = feeInput.trim().toDoubleOrNull()
-                                        if (num == null) error = "请输入有效金额。"
-                                        else submit("/admin/catalog/check-fee", JSONObject().put("amount", num), "上门检查费已保存。", updateList = true)
-                                    },
-                                    enabled = !saving && feeInput.isNotBlank(),
-                                ) { Text("保存") }
+                                tabs.forEachIndexed { idx, (key, lbl) ->
+                                    SegmentedButton(
+                                        selected = catalogTab == key,
+                                        onClick = { catalogTab = key },
+                                        enabled = !saving,
+                                        shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
+                                        icon = {},
+                                    ) { Text(lbl, maxLines = 1) }
+                                }
                             }
                         }
-                        PortalCard {
-                            Text("登记新餐厅", style = MaterialTheme.typography.titleMedium)
-                            OutlinedTextField(value = noteInput, onValueChange = { noteInput = it }, label = { Text("餐厅名称") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                            OutlinedTextField(value = extraInput, onValueChange = { extraInput = it }, label = { Text("餐厅地址") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                            Button(
-                                onClick = {
-                                    submit(
-                                        "/admin/catalog/restaurants",
-                                        JSONObject().put("name", noteInput).put("address", extraInput),
-                                        "新餐厅已登记。",
-                                        updateList = true,
-                                    )
+
+                        when (catalogTab) {
+                            "RESTAURANTS" -> {
+                                PortalCard {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("登记新餐厅", style = MaterialTheme.typography.titleMedium)
+                                        TextButton(onClick = { showAddRestaurant = !showAddRestaurant }, enabled = !saving) {
+                                            Text(if (showAddRestaurant) "收起" else "＋ 新增")
+                                        }
+                                    }
+                                    if (showAddRestaurant) {
+                                        OutlinedTextField(value = noteInput, onValueChange = { noteInput = it }, label = { Text("餐厅名称") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                        OutlinedTextField(value = extraInput, onValueChange = { extraInput = it }, label = { Text("餐厅地址") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                        Button(
+                                            onClick = {
+                                                submit(
+                                                    "/admin/catalog/restaurants",
+                                                    JSONObject().put("name", noteInput).put("address", extraInput),
+                                                    "新餐厅已登记。",
+                                                    updateList = true,
+                                                ) { showAddRestaurant = false }
+                                            },
+                                            enabled = !saving && noteInput.isNotBlank(),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("登记餐厅") }
+                                    }
+                                }
+                                if (rests.isEmpty()) PortalEmptyCard("本社区暂无登记餐厅。")
+                                rests.forEach { restaurant ->
+                                    val rId = restaurant.getLong("id")
+                                    val enabled = restaurant.optBoolean("enabled")
+                                    val rev = restaurant.optInt("revision")
+                                    val staffList = restaurant.optJSONArray("staffNames")
+                                    val staffText = if (staffList == null || staffList.length() == 0) ""
+                                    else (0 until staffList.length()).joinToString("、") { staffList.getString(it) }
+                                    PortalCard {
+                                        CatalogEntry(
+                                            restaurant.field("name"),
+                                            restaurant.field("address"),
+                                            enabled,
+                                            metadata = if (staffText.isBlank()) "未分配餐厅人员" else "餐厅人员：$staffText",
+                                        )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    enableStaffId = staffOpts.firstOrNull()?.first.orEmpty()
+                                                    pendingCatalogAction = JSONObject()
+                                                        .put("kind", "RESTAURANT_STATE")
+                                                        .put("id", rId)
+                                                        .put("name", restaurant.field("name"))
+                                                        .put("revision", rev)
+                                                        .put("targetEnabled", !enabled)
+                                                        .put("needsStaff", !enabled && staffText.isBlank())
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text(if (enabled) "停用餐厅" else "恢复启用") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingCatalogAction = JSONObject()
+                                                        .put("kind", "RESTAURANT_DELETE")
+                                                        .put("id", rId)
+                                                        .put("name", restaurant.field("name"))
+                                                        .put("revision", rev)
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                            ) { Text("删除餐厅") }
+                                        }
+                                    }
+                                }
+                            }
+
+                            "FACILITIES" -> {
+                                PortalCard {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text("登记新公共设施", style = MaterialTheme.typography.titleMedium)
+                                        TextButton(onClick = { showAddFacility = !showAddFacility }, enabled = !saving) {
+                                            Text(if (showAddFacility) "收起" else "＋ 新增")
+                                        }
+                                    }
+                                    if (showAddFacility) {
+                                        ChoiceMenu("设施类别", facCat, listOf("LIGHTING" to "公共照明", "DRAINAGE" to "公共排水"), !saving) { facCat = it }
+                                        OutlinedTextField(value = facCode, onValueChange = { facCode = it }, label = { Text("设施编号（如 LAMP-09）") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                        OutlinedTextField(value = facName, onValueChange = { facName = it }, label = { Text("设施名称") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                        OutlinedTextField(value = facLoc, onValueChange = { facLoc = it }, label = { Text("所在位置") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                        Button(
+                                            onClick = {
+                                                submit(
+                                                    "/admin/catalog/facilities",
+                                                    JSONObject().put("code", facCode).put("name", facName).put("location", facLoc).put("category", facCat),
+                                                    "公共设施已登记。",
+                                                    updateList = true,
+                                                ) {
+                                                    facCode = ""
+                                                    facName = ""
+                                                    facLoc = ""
+                                                    showAddFacility = false
+                                                }
+                                            },
+                                            enabled = !saving && facCode.isNotBlank() && facLoc.isNotBlank(),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("登记设施") }
+                                    }
+                                }
+                                if (facs.isEmpty()) PortalEmptyCard("本社区暂无登记公共设施。")
+                                facs.forEach { facility ->
+                                    val fId = facility.getLong("id")
+                                    val enabled = facility.optBoolean("enabled")
+                                    val rev = facility.optInt("revision")
+                                    val title = facility.field("name").ifBlank { facility.field("code") }
+                                    PortalCard {
+                                        CatalogEntry(
+                                            title,
+                                            facility.field("location"),
+                                            enabled,
+                                            metadata = listOfNotNull(
+                                                facility.field("code").takeIf { facility.field("name").isNotBlank() && it.isNotBlank() },
+                                                facility.field("category").takeIf(String::isNotBlank),
+                                            ).joinToString(" · "),
+                                        )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingCatalogAction = JSONObject()
+                                                        .put("kind", "FACILITY_STATE")
+                                                        .put("id", fId)
+                                                        .put("name", title)
+                                                        .put("revision", rev)
+                                                        .put("targetEnabled", !enabled)
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                            ) { Text(if (enabled) "停用设施" else "恢复启用") }
+                                            OutlinedButton(
+                                                onClick = {
+                                                    pendingCatalogAction = JSONObject()
+                                                        .put("kind", "FACILITY_DELETE")
+                                                        .put("id", fId)
+                                                        .put("name", title)
+                                                        .put("revision", rev)
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.weight(1f),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                            ) { Text("删除设施") }
+                                        }
+                                    }
+                                }
+                            }
+
+                            else -> {
+                                PortalCard {
+                                    Text("便民服务基础配置", style = MaterialTheme.typography.titleMedium)
+                                    PortalInfoRow("当前住户疏通上门检查费", "¥${data.opt("checkFee")}")
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        OutlinedTextField(
+                                            value = feeInput,
+                                            onValueChange = { feeInput = it },
+                                            label = { Text("新检查费（元）") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f),
+                                            enabled = !saving,
+                                        )
+                                        Button(
+                                            onClick = {
+                                                val num = feeInput.trim().toDoubleOrNull()
+                                                if (num == null) error = "请输入有效金额。"
+                                                else submit("/admin/catalog/check-fee", JSONObject().put("amount", num), "上门检查费已保存。", updateList = true)
+                                            },
+                                            enabled = !saving && feeInput.isNotBlank(),
+                                        ) { Text("保存") }
+                                    }
+                                }
+                            }
+                        }
+
+                        pendingCatalogAction?.let { act ->
+                            val kind = act.field("kind")
+                            val id = act.getLong("id")
+                            val name = act.field("name")
+                            val rev = act.getInt("revision")
+                            val targetEnabled = act.optBoolean("targetEnabled", false)
+                            val needsStaff = act.optBoolean("needsStaff", false)
+                            val title = when (kind) {
+                                "RESTAURANT_DELETE" -> "删除餐厅「$name」"
+                                "RESTAURANT_STATE" -> if (targetEnabled) "恢复启用餐厅「$name」" else "停用餐厅「$name」"
+                                "FACILITY_DELETE" -> "删除设施「$name」"
+                                else -> if (targetEnabled) "恢复启用设施「$name」" else "停用设施「$name」"
+                            }
+                            AlertDialog(
+                                onDismissRequest = { if (!saving) pendingCatalogAction = null },
+                                title = { Text(title) },
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            when (kind) {
+                                                "RESTAURANT_DELETE" -> "仅无人员、菜品、时段、订单、周期计划或交接引用的餐厅可永久删除；如已有历史记录请改为停用。"
+                                                "RESTAURANT_STATE" -> if (targetEnabled) "恢复后居民可重新在该餐厅下单。" else "停用后居民无法新增预约，既有未完成订单仍可继续办理。"
+                                                "FACILITY_DELETE" -> "仅无工单引用的公共设施可删除；如已有报修历史请改为停用。"
+                                                else -> if (targetEnabled) "恢复后居民报修时可重新选择该公共设施。" else "停用后报修下拉列表中不再显示该设施，历史工单保留。"
+                                            },
+                                        )
+                                        if (needsStaff) {
+                                            if (staffOpts.isEmpty()) {
+                                                Text("当前社区暂无已启用的餐厅人员账号，请先审核启用餐厅人员后再恢复。", color = MaterialTheme.colorScheme.error)
+                                            } else {
+                                                ChoiceMenu("恢复并分配餐厅人员", enableStaffId, staffOpts, !saving) { enableStaffId = it }
+                                            }
+                                        }
+                                    }
                                 },
-                                enabled = !saving && noteInput.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("登记餐厅") }
-                        }
-                        PortalCard {
-                            Text("登记新公共设施", style = MaterialTheme.typography.titleMedium)
-                            OutlinedTextField(value = facCode, onValueChange = { facCode = it }, label = { Text("设施编号（如 LAMP-09）") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                            OutlinedTextField(value = facName, onValueChange = { facName = it }, label = { Text("设施名称") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                            OutlinedTextField(value = facLoc, onValueChange = { facLoc = it }, label = { Text("所在位置") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                            Button(
-                                onClick = {
-                                    submit(
-                                        "/admin/catalog/facilities",
-                                        JSONObject().put("code", facCode).put("name", facName).put("location", facLoc).put("category", "LIGHTING"),
-                                        "公共设施已登记。",
-                                        updateList = true,
-                                    )
-                                    facCode = ""
-                                    facName = ""
-                                    facLoc = ""
+                                confirmButton = {
+                                    Button(
+                                        enabled = !saving && (!needsStaff || enableStaffId.isNotBlank()),
+                                        onClick = {
+                                            val (path, body, msg) = when (kind) {
+                                                "RESTAURANT_DELETE" -> Triple(
+                                                    "/admin/catalog/restaurants/$id/delete",
+                                                    JSONObject().put("revision", rev),
+                                                    "餐厅已删除。",
+                                                )
+                                                "RESTAURANT_STATE" -> Triple(
+                                                    "/admin/catalog/restaurants/$id/state",
+                                                    JSONObject()
+                                                        .put("revision", rev)
+                                                        .put("enabled", targetEnabled)
+                                                        .put("staffId", if (needsStaff) enableStaffId.toLongOrNull() ?: JSONObject.NULL else JSONObject.NULL),
+                                                    if (targetEnabled) "餐厅已恢复启用。" else "餐厅已停用。",
+                                                )
+                                                "FACILITY_DELETE" -> Triple(
+                                                    "/admin/catalog/facilities/$id/delete",
+                                                    JSONObject().put("revision", rev),
+                                                    "公共设施已删除。",
+                                                )
+                                                else -> Triple(
+                                                    "/admin/catalog/facilities/$id/state",
+                                                    JSONObject().put("revision", rev).put("enabled", targetEnabled),
+                                                    if (targetEnabled) "设施已恢复启用。" else "设施已停用。",
+                                                )
+                                            }
+                                            submit(path, body, msg, updateList = true) { pendingCatalogAction = null }
+                                        },
+                                    ) { Text("确认") }
                                 },
-                                enabled = !saving && facCode.isNotBlank() && facLoc.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("登记设施") }
-                        }
-                        PortalCard {
-                            Text("社区餐厅（${rests.size}）", style = MaterialTheme.typography.titleMedium)
-                            rests.forEachIndexed { index, restaurant ->
-                                if (index > 0) HorizontalDivider()
-                                CatalogEntry(
-                                    restaurant.field("name"),
-                                    restaurant.field("address"),
-                                    restaurant.optBoolean("enabled"),
-                                )
-                            }
-                        }
-                        PortalCard {
-                            Text("公共设施台账（${facs.size}）", style = MaterialTheme.typography.titleMedium)
-                            facs.forEachIndexed { index, facility ->
-                                if (index > 0) HorizontalDivider()
-                                CatalogEntry(
-                                    facility.field("name").ifBlank { facility.field("code") },
-                                    facility.field("location"),
-                                    facility.optBoolean("enabled"),
-                                    metadata = listOfNotNull(
-                                        facility.field("code").takeIf { facility.field("name").isNotBlank() && it.isNotBlank() },
-                                        facility.field("category").takeIf(String::isNotBlank),
-                                    ).joinToString(" · "),
-                                )
-                            }
+                                dismissButton = {
+                                    TextButton(enabled = !saving, onClick = { pendingCatalogAction = null }) { Text("取消") }
+                                },
+                            )
                         }
                     }
 

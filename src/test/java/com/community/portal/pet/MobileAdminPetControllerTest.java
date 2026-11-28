@@ -40,8 +40,19 @@ class MobileAdminPetControllerTest {
   @Test
   void adminListsQualificationsAndRefusals() {
     when(dossier.managed(ADMIN)).thenReturn(List.of());
+    when(dossier.managedResidentVerifications(ADMIN)).thenReturn(List.of());
     when(refusals.managed(ADMIN)).thenReturn(List.of());
-    assertEquals(0, controller.qualifications(ADMIN).entries().size());
+    var list = controller.qualifications(ADMIN);
+    assertEquals(0, list.entries().size());
+    assertEquals(0, list.residentRequests().size());
     assertEquals(0, controller.refusals(ADMIN).entries().size());
+
+    controller.reviewResidentVerification(
+        7L,
+        new MobileAdminPetController.QualificationDecisionInput(
+            PetTypes.QualificationDecision.APPROVED, "核对家庭档案通过"),
+        ADMIN);
+    org.mockito.Mockito.verify(dossier)
+        .reviewResidentVerification(7L, PetTypes.QualificationDecision.APPROVED, "核对家庭档案通过", ADMIN);
   }
 }
