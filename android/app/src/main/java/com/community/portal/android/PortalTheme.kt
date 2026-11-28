@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -14,10 +13,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -28,45 +25,56 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+internal enum class PortalFontStyle(val label: String, val family: FontFamily) {
+    Sans("默认现代", FontFamily.SansSerif),
+    Serif("优雅衬线", FontFamily.Serif),
+    Mono("科技等宽", FontFamily.Monospace),
+}
+
+internal val LocalPortalDark = compositionLocalOf { false }
+internal val LocalHasBackground = compositionLocalOf { false }
 
 private val PortalColors = lightColorScheme(
-    primary = Color(0xFF1F546D),
+    primary = Color(0xFF165B75),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCEEF5),
-    onPrimaryContainer = Color(0xFF103445),
+    primaryContainer = Color(0xFFE2F1F7),
+    onPrimaryContainer = Color(0xFF0E3B4D),
     secondary = Color(0xFF3E6C7A),
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFE7F0F3),
     onSecondaryContainer = Color(0xFF1A3A44),
-    background = Color(0xFFF3F6F9),
-    onBackground = Color(0xFF14212B),
+    background = Color(0xFFF5F7FA),
+    onBackground = Color(0xFF0F172A),
     surface = Color.White,
-    onSurface = Color(0xFF14212B),
-    surfaceVariant = Color(0xFFEDF2F6),
-    onSurfaceVariant = Color(0xFF536574),
-    outline = Color(0xFFB5C4D0),
-    outlineVariant = Color(0xFFE1E8EE),
+    onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFEDF2F7),
+    onSurfaceVariant = Color(0xFF5A6B7C),
+    outline = Color(0xFFCBD5E1),
+    outlineVariant = Color(0xFFE2E8F0),
     error = Color(0xFFC23B3B),
     onError = Color.White,
     errorContainer = Color(0xFFFDECEC),
@@ -74,49 +82,73 @@ private val PortalColors = lightColorScheme(
 )
 
 private val PortalDarkColors = darkColorScheme(
-    primary = Color(0xFF9DD1E8), onPrimary = Color(0xFF103445),
-    primaryContainer = Color(0xFF214E64), onPrimaryContainer = Color(0xFFDAF1FF),
-    secondary = Color(0xFFAACDD8), secondaryContainer = Color(0xFF2F4852),
-    background = Color(0xFF141A20), onBackground = Color(0xFFE6EDF2),
-    surface = Color(0xFF1D252D), onSurface = Color(0xFFE6EDF2),
-    surfaceVariant = Color(0xFF2A3540), onSurfaceVariant = Color(0xFFBBCAD5),
-    outline = Color(0xFF718393), outlineVariant = Color(0xFF41515F),
-    error = Color(0xFFFFB4AE), errorContainer = Color(0xFF76241D),
+    primary = Color(0xFF8AD0EA),
+    onPrimary = Color(0xFF0D2C3A),
+    primaryContainer = Color(0xFF1C4456),
+    onPrimaryContainer = Color(0xFFDBF3FF),
+    secondary = Color(0xFFAACDD8),
+    secondaryContainer = Color(0xFF2B414D),
+    background = Color(0xFF0E141B),
+    onBackground = Color(0xFFEDF2F7),
+    surface = Color(0xFF161F29),
+    onSurface = Color(0xFFEDF2F7),
+    surfaceVariant = Color(0xFF212C39),
+    onSurfaceVariant = Color(0xFF9FB0C2),
+    outline = Color(0xFF64748B),
+    outlineVariant = Color(0xFF2B3847),
+    error = Color(0xFFFFB4AE),
+    errorContainer = Color(0xFF66221D),
 )
 
 private val PortalShapes = Shapes(
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
 )
 
-private val PortalTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    headlineSmall = TextStyle(fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.1).sp),
-    titleLarge = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal),
-    bodyMedium = TextStyle(fontSize = 13.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
+private fun portalTypography(family: FontFamily) = Typography(
+    headlineMedium = TextStyle(fontFamily = family, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    headlineSmall = TextStyle(fontFamily = family, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.1).sp),
+    titleLarge = TextStyle(fontFamily = family, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = family, fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
+    titleSmall = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontFamily = family, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontFamily = family, fontSize = 13.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontFamily = family, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+    labelMedium = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontFamily = family, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
 )
 
 @Composable
-internal fun PortalTheme(dark: Boolean, hue: Int?, content: @Composable () -> Unit) {
+internal fun PortalTheme(
+    dark: Boolean,
+    hue: Int?,
+    fontStyle: PortalFontStyle = PortalFontStyle.Sans,
+    hasBackground: Boolean = false,
+    content: @Composable () -> Unit,
+) {
     val base = if (dark) PortalDarkColors else PortalColors
     val colors = if (hue == null) base else {
         val angle = hue.toFloat()
         base.copy(
             primary = if (dark) Color.hsl(angle, 0.67f, 0.76f) else Color.hsl(angle, 0.53f, 0.28f),
-            onPrimary = if (dark) Color(0xFF14212B) else Color.White,
-            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.27f) else Color.hsl(angle, 0.51f, 0.92f),
+            onPrimary = if (dark) Color(0xFF0D2C3A) else Color.White,
+            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.25f) else Color.hsl(angle, 0.51f, 0.92f),
             onPrimaryContainer = if (dark) Color.hsl(angle, 0.57f, 0.94f) else Color.hsl(angle, 0.54f, 0.22f),
         )
     }
-    MaterialTheme(colorScheme = colors, typography = PortalTypography, shapes = PortalShapes, content = content)
+    CompositionLocalProvider(
+        LocalPortalDark provides dark,
+        LocalHasBackground provides hasBackground,
+    ) {
+        MaterialTheme(
+            colorScheme = colors,
+            typography = portalTypography(fontStyle.family),
+            shapes = PortalShapes,
+            content = content,
+        )
+    }
 }
 
 @Composable
@@ -124,29 +156,63 @@ internal fun UnreadDot(modifier: Modifier = Modifier) {
     Box(modifier.size(7.dp).background(Color(0xFFED444C), CircleShape))
 }
 
-internal enum class PortalTone(val background: Color, val content: Color) {
-    Primary(Color(0xFFDCEEF5), Color(0xFF15455B)),
-    Success(Color(0xFFE1F3EA), Color(0xFF1C6B43)),
-    Warning(Color(0xFFFFF2DB), Color(0xFF9A5B00)),
-    Danger(Color(0xFFFDECEC), Color(0xFFB3261E)),
-    Neutral(Color(0xFFECF1F5), Color(0xFF4C5E6D)),
+@Composable
+internal fun UnreadBadge(count: Long, modifier: Modifier = Modifier) {
+    if (count <= 0) return
+    val text = if (count > 99) "99+" else count.toString()
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = Color(0xFFE53935),
+    ) {
+        Text(
+            text = text,
+            color = Color.White,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+    }
+}
+
+internal enum class PortalTone(
+    val background: Color,
+    val content: Color,
+    private val darkBackground: Color,
+    private val darkContent: Color,
+) {
+    Primary(Color(0xFFE2F1F7), Color(0xFF0E475D), Color(0xFF1A3A4A), Color(0xFF93D5EE)),
+    Success(Color(0xFFE3F5EC), Color(0xFF16653C), Color(0xFF153B28), Color(0xFF7AD9A6)),
+    Warning(Color(0xFFFFF3DD), Color(0xFF925300), Color(0xFF3F2B0D), Color(0xFFF6C26B)),
+    Danger(Color(0xFFFDECEC), Color(0xFFB3261E), Color(0xFF471D1D), Color(0xFFF79C96)),
+    Neutral(Color(0xFFEEF2F6), Color(0xFF475569), Color(0xFF25303D), Color(0xFFB3C0CE));
+
+    @Composable
+    fun backgroundColor(): Color = if (LocalPortalDark.current) darkBackground else background
+
+    @Composable
+    fun contentColor(): Color = if (LocalPortalDark.current) darkContent else content
 }
 
 @Composable
 internal fun StatusPill(text: String, tone: PortalTone, modifier: Modifier = Modifier) {
+    val bg = tone.backgroundColor()
+    val fg = tone.contentColor()
     Surface(
         modifier = modifier,
-        shape = CircleShape,
-        color = tone.background,
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.22f)),
     ) {
         Text(
             text = text,
-            color = tone.content,
+            color = fg,
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.5.dp),
         )
     }
 }
@@ -162,7 +228,7 @@ internal fun PortalTopBar(
     onAction: (() -> Unit)? = null,
 ) {
     val primary = MaterialTheme.colorScheme.primary
-    val primaryContainer = MaterialTheme.colorScheme.primaryContainer
+    val hasBg = LocalHasBackground.current
     var showProgress by remember { mutableStateOf(false) }
     LaunchedEffect(busy) {
         if (busy) {
@@ -172,9 +238,16 @@ internal fun PortalTopBar(
             showProgress = false
         }
     }
+    val backInteraction = remember { MutableInteractionSource() }
+    val backPressed by backInteraction.collectIsPressedAsState()
+    val backScale by animateFloatAsState(
+        targetValue = if (backPressed) 0.94f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "back-press",
+    )
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 2.dp,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.90f else 1f),
+        tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
@@ -183,8 +256,10 @@ internal fun PortalTopBar(
             ) {
                 Surface(
                     onClick = onBack,
+                    interactionSource = backInteraction,
+                    modifier = Modifier.graphicsLayer { scaleX = backScale; scaleY = backScale },
                     shape = CircleShape,
-                    color = primaryContainer,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                     border = BorderStroke(1.dp, primary.copy(alpha = 0.22f)),
                 ) {
                     Row(
@@ -230,17 +305,25 @@ internal fun PortalTopBar(
                     }
                 }
                 if (actionLabel != null && onAction != null) {
-                    TextButton(
+                    Surface(
                         onClick = { if (!busy) onAction() },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     ) {
-                        Text(actionLabel, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = actionLabel,
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
                     }
                 } else {
                     Spacer(Modifier.width(64.dp))
                 }
             }
-            Box(Modifier.fillMaxWidth().height(3.dp)) {
+            Box(Modifier.fillMaxWidth().height(2.5.dp)) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.align(Alignment.BottomCenter),
@@ -255,27 +338,31 @@ internal fun PortalTopBar(
 
 @Composable
 internal fun PortalBanner(text: String, isError: Boolean, modifier: Modifier = Modifier) {
-    val bg = if (isError) PortalTone.Danger.background else PortalTone.Success.background
-    val fg = if (isError) PortalTone.Danger.content else PortalTone.Success.content
+    val tone = if (isError) PortalTone.Danger else PortalTone.Success
+    val bg = tone.backgroundColor()
+    val fg = tone.contentColor()
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = bg,
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.2f)),
+        border = BorderStroke(1.dp, fg.copy(alpha = 0.25f)),
     ) {
-        Text(
-            text = text,
-            color = fg,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(Modifier.width(4.dp).fillMaxHeight().background(fg.copy(alpha = 0.85f)))
+            Text(
+                text = text,
+                color = fg,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).padding(horizontal = 13.dp, vertical = 10.dp),
+            )
+        }
     }
 }
 
 internal fun portalPageTransition(forward: Boolean = true): ContentTransform {
     val dir = if (forward) 1 else -1
-    val fadeInSpec = tween<Float>(durationMillis = 210, easing = FastOutSlowInEasing)
-    val fadeOutSpec = tween<Float>(durationMillis = 150, easing = FastOutSlowInEasing)
+    val fadeInSpec = tween<Float>(durationMillis = 220, easing = FastOutSlowInEasing)
+    val fadeOutSpec = tween<Float>(durationMillis = 160, easing = FastOutSlowInEasing)
     return ContentTransform(
         targetContentEnter = slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { full -> dir * (full / 6) } +
             fadeIn(animationSpec = fadeInSpec),
@@ -311,7 +398,7 @@ internal fun <T> PortalFadeContent(
     Crossfade(
         targetState = targetState,
         modifier = modifier,
-        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
         label = "portal-fade",
         content = content,
     )
@@ -340,14 +427,16 @@ internal fun PortalCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val hasBg = LocalHasBackground.current
+    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
     val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    val colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-    val elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    val colors = CardDefaults.cardColors(containerColor = surfaceColor)
+    val elevation = CardDefaults.cardElevation(defaultElevation = if (hasBg) 0.dp else 0.5.dp)
     if (onClick != null) {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
         val scale by animateFloatAsState(
-            targetValue = if (pressed) 0.98f else 1f,
+            targetValue = if (pressed) 0.985f else 1f,
             animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
             label = "card-press",
         )
@@ -378,11 +467,30 @@ internal fun PortalCard(
 @Composable
 internal fun PortalEmptyCard(text: String) {
     PortalCard {
-        Box(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-            contentAlignment = Alignment.Center,
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    PortalVectorIcon(
+                        PortalIconKind.Default,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 18.dp,
+                    )
+                }
+            }
+            Text(
+                text,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

@@ -119,17 +119,37 @@ private fun WorkbenchRows(title: String, empty: String, data: JSONObject, key: S
 @Composable
 private fun WorkbenchRow(title: String, context: String = "", count: String? = null, risk: Boolean = false,
     open: () -> Unit) {
-    Surface(onClick = open, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary)
-                if (count != null) StatusPill(count, if (risk) PortalTone.Danger else PortalTone.Primary)
+    Surface(
+        onClick = open,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalHasBackground.current) 0.92f else 1f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (context.isNotBlank()) {
+                    Text(
+                        context,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            if (context.isNotBlank()) Text(context, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (risk) Text("已过截止日期", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error)
+            if (risk) StatusPill("已逾期", PortalTone.Danger)
+            if (count != null) StatusPill(count, if (risk) PortalTone.Danger else PortalTone.Primary)
+            PortalVectorIcon(
+                PortalIconKind.ChevronRight,
+                MaterialTheme.colorScheme.onSurfaceVariant,
+                size = 16.dp,
+            )
         }
     }
 }

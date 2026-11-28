@@ -2,24 +2,28 @@ package com.community.portal.android
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.Locale
 
 private enum class MealPage { Menu, Review, Orders, Order }
 
@@ -314,11 +318,28 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             if (mode == "DELIVERY") OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(),
                                 enabled = !loadingDiner && !saving, label = { Text("本次送餐地址") })
                             else PortalInfoRow("到店地址", menu?.optJSONObject("restaurant")?.field("address").orEmpty())
+                            val dishesForTotal = menu?.entries("dishes").orEmpty()
+                            val selectedCount = dishesForTotal.flatMap { it.entries("options") }
+                                .sumOf { amounts[it.getLong("id")]?.toIntOrNull() ?: 0 }
+                            val selectedTotal = dishesForTotal.flatMap { it.entries("options") }
+                                .sumOf { opt ->
+                                    val q = amounts[opt.getLong("id")]?.toIntOrNull() ?: 0
+                                    q * (opt.field("price").toDoubleOrNull() ?: 0.0)
+                                }
                             Button(
                                 onClick = ::review,
-                                enabled = !saving && !loadingDiner && !loadingMenu && dinerInfo != null,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("核对订单") }
+                                enabled = !saving && !loadingDiner && !loadingMenu && dinerInfo != null && selectedCount > 0,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                            ) {
+                                Text(
+                                    if (selectedCount > 0) {
+                                        "核对订单（已选 $selectedCount 份 · ¥" + String.format(Locale.ROOT, "%.2f", selectedTotal) + "）"
+                                    } else {
+                                        "请先选择菜品份数"
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -512,20 +533,77 @@ private fun MealDish(api: AccountApi, restaurant: Long?, dish: JSONObject, amoun
                 TextButton(onClick = { showProof = true }) { Text("食材快照与证明") }
             }
             textIfPresent("余量", dish.field("remaining"))
+            val maxQty = if (dish.isNull("remaining")) 99 else dish.optInt("remaining", 99).coerceIn(1, 99)
             dish.entries("options").forEach { option ->
                 val id = option.getLong("id")
                 val label = option.field("portion") + "／" + option.field("texture")
                 val supply = option.field("supply")
-                Text("$label · ¥" + option.field("price") + if (soldOut) "" else " · $supply")
                 val available = option.optBoolean("available")
-                if (dish.field("unavailable").isBlank() && available || amounts.containsKey(id)) {
-                    OutlinedTextField(amounts[id].orEmpty(), { value ->
-                        if (value.length <= 2 && value.all { it in '0'..'9' }) {
-                            if (value.isEmpty()) amounts.remove(id) else amounts[id] = value
+                val canStep = dish.field("unavailable").isBlank() && available || amounts.containsKey(id)
+                val qty = amounts[id]?.toIntOrNull() ?: 0
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "$label · ¥" + option.field("price"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        if (!soldOut && supply.isNotBlank()) {
+                            Text(
+                                supply,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                    }, Modifier.fillMaxWidth(), enabled = enabled && (available || amounts.containsKey(id)),
-                        label = { Text("$label 份数") }, singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    }
+                    if (canStep) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconButton(
+                                    onClick = {
+                                        if (qty <= 1) amounts.remove(id) else amounts[id] = (qty - 1).toString()
+                                    },
+                                    enabled = enabled && qty > 0,
+                                    modifier = Modifier.size(34.dp).semantics { contentDescription = "减少 $label 份数" },
+                                ) {
+                                    PortalVectorIcon(
+                                        PortalIconKind.Minus,
+                                        if (enabled && qty > 0) MaterialTheme.colorScheme.onSurface
+                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                        size = 15.dp,
+                                    )
+                                }
+                                Text(
+                                    qty.toString(),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 8.dp),
+                                )
+                                IconButton(
+                                    onClick = {
+                                        if (qty < maxQty) amounts[id] = (qty + 1).toString()
+                                    },
+                                    enabled = enabled && available && qty < maxQty,
+                                    modifier = Modifier.size(34.dp).semantics { contentDescription = "增加 $label 份数" },
+                                ) {
+                                    PortalVectorIcon(
+                                        PortalIconKind.Plus,
+                                        if (enabled && available && qty < maxQty) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                        size = 15.dp,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

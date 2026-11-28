@@ -93,9 +93,9 @@ internal fun PortalSelectTrigger(label: String, value: String?, enabled: Boolean
     )
     val labelColor = if (active) colors.primary else colors.onSurfaceVariant
     Surface(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(),
-        interactionSource = interaction, color = fill, shape = MaterialTheme.shapes.medium,
+        interactionSource = interaction, color = fill, shape = RoundedCornerShape(12.dp),
         border = BorderStroke(if (active) 1.5.dp else 1.dp, border)) {
-        Row(Modifier.heightIn(min = 60.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+        Row(Modifier.heightIn(min = 54.dp).padding(horizontal = 14.dp, vertical = 7.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = labelColor,

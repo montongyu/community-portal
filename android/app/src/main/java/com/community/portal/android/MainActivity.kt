@@ -1,14 +1,22 @@
 package com.community.portal.android
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -16,13 +24,21 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
@@ -51,45 +67,140 @@ class MainActivity : ComponentActivity() {
         }
         val initial = debugOverride ?: serverAddress(settings.getString("endpoint", "").orEmpty())
             ?: bundledEndpoint.orEmpty()
+        val savedFont = PortalFontStyle.entries.firstOrNull { it.name == settings.getString("fontStyle", "") }
+            ?: PortalFontStyle.Sans
+        val savedBgPath = settings.getString("bgPath", "").orEmpty().takeIf { File(it).isFile }.orEmpty()
+        val savedBgOpacity = settings.getInt("bgOpacity", 32).coerceIn(15, 75)
         val initialAppearance = PortalAppearance(
             mode = PortalDisplayMode.entries.firstOrNull { it.name == settings.getString("displayMode", "") }
                 ?: PortalDisplayMode.System,
             hue = settings.getInt("themeHue", -1).takeIf { it in 0..360 },
+            fontStyle = savedFont,
+            backgroundPath = savedBgPath,
+            backgroundOpacity = savedBgOpacity,
         )
         setContent {
+            val scope = rememberCoroutineScope()
             var appearance by remember { mutableStateOf(initialAppearance) }
+            var wallpaperBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+            fun persistAppearance(next: PortalAppearance) {
+                if (appearance == next) return
+                appearance = next
+                settings.edit()
+                    .putString("displayMode", next.mode.name)
+                    .putInt("themeHue", next.hue ?: -1)
+                    .putString("fontStyle", next.fontStyle.name)
+                    .putString("bgPath", next.backgroundPath)
+                    .putInt("bgOpacity", next.backgroundOpacity)
+                    .apply()
+            }
+
+            LaunchedEffect(appearance.backgroundPath) {
+                val path = appearance.backgroundPath
+                wallpaperBitmap = if (path.isBlank()) {
+                    null
+                } else {
+                    withContext(Dispatchers.IO) {
+                        runCatching { BitmapFactory.decodeFile(path) }.getOrNull()
+                    }
+                }
+            }
+
+            val wallpaperPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+                if (uri != null) {
+                    scope.launch {
+                        val saved = saveCompressedWallpaper(this@MainActivity, uri)
+                        if (saved != null) {
+                            persistAppearance(appearance.copy(backgroundPath = saved))
+                        }
+                    }
+                }
+            }
+
             val systemDark = isSystemInDarkTheme()
-            PortalTheme(dark = appearance.mode == PortalDisplayMode.Dark ||
-                appearance.mode == PortalDisplayMode.System && systemDark, hue = appearance.hue) {
+            val isDark = appearance.mode == PortalDisplayMode.Dark ||
+                (appearance.mode == PortalDisplayMode.System && systemDark)
+            PortalTheme(
+                dark = isDark,
+                hue = appearance.hue,
+                fontStyle = appearance.fontStyle,
+                hasBackground = wallpaperBitmap != null,
+            ) {
                 var endpoint by rememberSaveable { mutableStateOf(initial) }
                 var editing by rememberSaveable { mutableStateOf(initial.isEmpty()) }
-                if (editing) {
-                    val close = { editing = false }
-                    BackHandler(endpoint.isNotEmpty(), onBack = close)
-                    ConnectionScreen(
-                        endpoint = endpoint,
-                        onCancel = if (endpoint.isEmpty()) null else close,
-                        onSave = { address ->
-                            settings.edit().putString("endpoint", address).apply()
-                            endpoint = address
-                            editing = false
-                        },
-                    )
-                } else {
-                    key(endpoint) {
-                        val api = remember { AccountApi(applicationContext, endpoint) }
-                        AccountScreen(api, resume, appearance, onAppearanceChange = { next ->
-                            if (appearance != next) {
-                                appearance = next
-                                settings.edit().putString("displayMode", next.mode.name)
-                                    .putInt("themeHue", next.hue ?: -1).apply()
-                            }
-                        }) { editing = true }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    wallpaperBitmap?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            alpha = appearance.backgroundOpacity / 100f,
+                            contentScale = ContentScale.Crop,
+                        )
+                    }
+                    if (editing) {
+                        val close = { editing = false }
+                        BackHandler(endpoint.isNotEmpty(), onBack = close)
+                        ConnectionScreen(
+                            endpoint = endpoint,
+                            onCancel = if (endpoint.isEmpty()) null else close,
+                            onSave = { address ->
+                                settings.edit().putString("endpoint", address).apply()
+                                endpoint = address
+                                editing = false
+                            },
+                        )
+                    } else {
+                        key(endpoint) {
+                            val api = remember { AccountApi(applicationContext, endpoint) }
+                            AccountScreen(
+                                api = api,
+                                resume = resume,
+                                appearance = appearance,
+                                onAppearanceChange = ::persistAppearance,
+                                onPickBackground = { wallpaperPicker.launch("image/*") },
+                                onClearBackground = {
+                                    val oldPath = appearance.backgroundPath
+                                    persistAppearance(appearance.copy(backgroundPath = ""))
+                                    if (oldPath.isNotBlank()) {
+                                        scope.launch(Dispatchers.IO) { runCatching { File(oldPath).delete() } }
+                                    }
+                                },
+                            ) { editing = true }
+                        }
                     }
                 }
             }
         }
     }
+}
+
+private suspend fun saveCompressedWallpaper(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+    runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+        val maxEdge = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+        var sample = 1
+        while (maxEdge / sample > 1600) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: return@withContext null
+        val target = File(context.filesDir, "portal_wallpaper.jpg")
+        try {
+            FileOutputStream(target).use { out ->
+                decoded.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            }
+        } finally {
+            decoded.recycle()
+        }
+        target.absolutePath
+    }.getOrNull()
 }
 
 private fun serverAddress(input: String): String? {
@@ -115,49 +226,91 @@ private fun ConnectionScreen(endpoint: String, onCancel: (() -> Unit)?, onSave: 
         else error = "无法连接社区平台。请检查地址、端口和网络。"
         checking = null
     }
-    Surface(modifier = Modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier.fillMaxSize().safeDrawingPadding().imePadding()
-                .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 36.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (onCancel != null) PortalTopBar("后端设置", "返回", onCancel, checking != null)
-                else Text("后端设置", style = MaterialTheme.typography.headlineMedium)
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(if (BuildConfig.DEBUG) "手机与电脑在同一网络时，请填写电脑的局域网地址和端口。"
-                            else "请输入服务管理员提供的 HTTPS 地址。")
-                        OutlinedTextField(
-                            value = draft,
-                            onValueChange = { draft = it; error = "" },
-                            label = { Text("后端地址") },
-                            placeholder = { Text(if (BuildConfig.DEBUG) "http://192.168.1.10:18090" else "https://example.com") },
-                            enabled = checking == null,
-                            singleLine = true,
-                            isError = error.isNotEmpty(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                        Button(
-                            onClick = {
-                                val address = serverAddress(draft)
-                                if (address == null) error = if (BuildConfig.DEBUG)
-                                    "请填写带 http:// 或 https:// 的服务器地址，可带端口。"
-                                else "请填写有效的 HTTPS 服务器地址。"
-                                else {
-                                    error = ""
-                                    checking = address
-                                }
-                            },
-                            enabled = checking == null && draft.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (checking == null) "检测并保存" else "正在检测")
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .imePadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (onCancel != null) {
+                PortalTopBar("后端设置", "返回", onCancel, checking != null)
+            } else {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+                                ),
+                            )
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                "配置服务端地址",
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "验证健康检查与移动端接口后自动进入登录页",
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.86f),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                     }
+                }
+            }
+            PortalCard {
+                Text(
+                    if (BuildConfig.DEBUG) "手机与电脑在同一网络时，请填写电脑的局域网地址和端口。"
+                    else "请输入服务管理员提供的 HTTPS 地址。",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it; error = "" },
+                    label = { Text("后端地址") },
+                    placeholder = { Text(if (BuildConfig.DEBUG) "http://192.168.1.10:18090" else "https://example.com") },
+                    enabled = checking == null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    isError = error.isNotEmpty(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (error.isNotEmpty()) {
+                    PortalBanner(
+                        error,
+                        isError = true,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                Button(
+                    onClick = {
+                        val address = serverAddress(draft)
+                        if (address == null) error = if (BuildConfig.DEBUG)
+                            "请填写带 http:// 或 https:// 的服务器地址，可带端口。"
+                        else "请填写有效的 HTTPS 服务器地址。"
+                        else {
+                            error = ""
+                            checking = address
+                        }
+                    },
+                    enabled = checking == null && draft.isNotBlank(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                ) {
+                    Text(if (checking == null) "检测并保存" else "正在检测...")
                 }
             }
         }

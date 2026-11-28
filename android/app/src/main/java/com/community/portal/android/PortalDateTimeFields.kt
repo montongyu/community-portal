@@ -1,10 +1,14 @@
 package com.community.portal.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -18,13 +22,11 @@ private val dateLabel = DateTimeFormatter.ofPattern("uuuu年M月d日", Locale.SI
 private val monthLabel = DateTimeFormatter.ofPattern("uuuu年M月", Locale.SIMPLIFIED_CHINESE)
 private val portalZone = ZoneId.of("Asia/Singapore")
 private const val millisPerDay = 86_400_000L
-private const val yearsPerPage = 20
 
 internal fun portalToday(): LocalDate = LocalDate.now(portalZone)
 
 private val hours = clockChoices(24)
 private val minutes = clockChoices(60)
-private val months = (1..12).map { it.toString() to "$it 月" }
 
 private fun clockChoices(count: Int) = List(count) { index ->
     val value = index.toString().padStart(2, '0')
@@ -119,36 +121,77 @@ internal fun PortalMonthChoice(label: String, value: String, enabled: Boolean, c
 
     if (showing) {
         var year by rememberSaveable(current) { mutableIntStateOf(current.year) }
-        var monthOfYear by rememberSaveable(current) { mutableIntStateOf(current.monthValue) }
-        var firstYear by rememberSaveable(current) { mutableIntStateOf(((current.year - 1) / yearsPerPage) * yearsPerPage + 1) }
-        val lastYear = (firstYear + yearsPerPage - 1).coerceAtMost(9999)
+        val colors = MaterialTheme.colorScheme
+        val todayMonth = YearMonth.from(portalToday())
         AlertDialog(
             onDismissRequest = { showing = false },
+            shape = RoundedCornerShape(18.dp),
             title = { Text("选择$label") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChoiceMenu("年份", year.toString(), (firstYear..lastYear).map { it.toString() to "$it 年" }, true) {
-                        year = it.toInt()
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = { if (year > 1) year-- },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) { Text("‹ 上一年") }
+                        Text("$year 年", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        OutlinedButton(
+                            onClick = { if (year < 9999) year++ },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        ) { Text("下一年 ›") }
+                    }
+                    for (row in 0..3) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (col in 1..3) {
+                                val m = row * 3 + col
+                                val selected = month?.year == year && month.monthValue == m
+                                val isCurrent = todayMonth.year == year && todayMonth.monthValue == m
+                                Surface(
+                                    onClick = {
+                                        choose(YearMonth.of(year, m).toString())
+                                        showing = false
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) colors.primaryContainer else colors.surface,
+                                    border = BorderStroke(
+                                        if (selected) 1.5.dp else 1.dp,
+                                        if (selected || isCurrent) colors.primary else colors.outlineVariant,
+                                    ),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "$m 月",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(enabled = firstYear > 1, onClick = {
-                            firstYear -= yearsPerPage
-                            year = firstYear + yearsPerPage - 1
-                        }) { Text("更早年份") }
-                        TextButton(enabled = lastYear < 9999, onClick = {
-                            firstYear += yearsPerPage
-                            year = firstYear
-                        }) { Text("更晚年份") }
-                    }
-                    ChoiceMenu("月份", monthOfYear.toString(), months, true) { monthOfYear = it.toInt() }
-                    if (clearable && month != null) TextButton(onClick = { choose(""); showing = false }) {
-                        Text("清除月份")
+                        TextButton(onClick = {
+                            choose(todayMonth.toString())
+                            showing = false
+                        }) { Text("本月") }
+                        if (clearable && month != null) {
+                            TextButton(onClick = { choose(""); showing = false }) { Text("清除月份") }
+                        }
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { choose(YearMonth.of(year, monthOfYear).toString()); showing = false }) { Text("确定") }
-            },
+            confirmButton = {},
             dismissButton = { TextButton(onClick = { showing = false }) { Text("取消") } },
         )
     }

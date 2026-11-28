@@ -8,11 +8,14 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -21,29 +24,43 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private enum class Screen { Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets, Bills, Households, Calendar, Plans, Incidents, Staff, WorkbenchLink }
+private enum class Screen {
+    Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets,
+    Bills, Households, Calendar, Plans, Incidents, Staff, WorkbenchLink,
+}
 
 @Composable
-internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppearance, onAppearanceChange: (PortalAppearance) -> Unit, connectionScreen: () -> Unit) {
+internal fun AccountScreen(
+    api: AccountApi,
+    resume: Int,
+    appearance: PortalAppearance,
+    onAppearanceChange: (PortalAppearance) -> Unit,
+    onPickBackground: (() -> Unit)? = null,
+    onClearBackground: (() -> Unit)? = null,
+    connectionScreen: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
     val workspaceState = rememberSaveableStateHolder()
+    val drawerState = rememberDrawerState(DrawerValue.Closed)
     var screen by remember { mutableStateOf(Screen.Loading) }
     var workspacePage by remember { mutableStateOf(WorkspacePage.Home) }
     var unreadCount by remember { mutableLongStateOf(0) }
@@ -113,15 +130,21 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
         else if (profile != null) call { profile = api.session() }
     }
 
-    BackHandler(screen in listOf(Screen.Register, Screen.Profile, Screen.Password)) {
-        if (!busy) navigate(when (screen) {
-            Screen.Register -> Screen.Login
-            Screen.Password -> Screen.Profile
-            else -> Screen.Workspace
-        })
+    BackHandler(drawerState.isOpen) {
+        scope.launch { drawerState.close() }
     }
 
-    BackHandler(screen == Screen.Workspace && workspacePage !in setOf(WorkspacePage.Home, WorkspacePage.Square)) {
+    BackHandler(screen in listOf(Screen.Register, Screen.Profile, Screen.Password) && !drawerState.isOpen) {
+        if (!busy) navigate(
+            when (screen) {
+                Screen.Register -> Screen.Login
+                Screen.Password -> Screen.Profile
+                else -> Screen.Workspace
+            },
+        )
+    }
+
+    BackHandler(screen == Screen.Workspace && workspacePage !in setOf(WorkspacePage.Home, WorkspacePage.Square) && !drawerState.isOpen) {
         workspacePage = WorkspacePage.Home
     }
 
@@ -170,205 +193,591 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
     val openMessages = { navigate(Screen.RepairMessages) }
     val workspaceBackLabel = if (workspacePage == WorkspacePage.Square) "返回广场" else "工作台"
     val activeStaff = staffModule
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        PortalPageTransition(
-            targetState = screen,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            forward = screen != Screen.Workspace && screen != Screen.Login && screen != Screen.Profile,
-        ) { activeScreen ->
-            when (activeScreen) {
-                Screen.Workspace -> if (current != null) {
-                    val expired = { unbind("会话已失效，请重新登录。") }
-                    val workbench = key(current.optLong("accountId")) {
-                        rememberWorkbenchFeed(api, resume, expired)
-                    }
-                    PortalFadeContent(workspacePage, Modifier.fillMaxSize()) { activePage ->
-                        workspaceState.SaveableStateProvider(activePage.name) {
-                            if (activePage == WorkspacePage.Square) {
-                                SquareScreen(api, feed = squareFeed, onExpired = expired) { refreshing, refresh ->
-                                    WorkspaceHeading(
-                                        current, bitmap, busy, appearance, onAppearanceChange, unreadCount > 0,
-                                        openProfile, openMessages, refresh = refresh, refreshEnabled = !refreshing,
-                                    )
+    val rootBg = if (LocalHasBackground.current) Color.Transparent else MaterialTheme.colorScheme.background
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = screen == Screen.Workspace && current != null,
+        drawerContent = {
+            if (current != null) {
+                PortalDrawerSheet(
+                    profile = current,
+                    bitmap = bitmap,
+                    role = role,
+                    unreadCount = unreadCount,
+                    onSelectDestination = { action ->
+                        scope.launch {
+                            drawerState.close()
+                            action()
+                        }
+                    },
+                    onOpenSquare = {
+                        scope.launch {
+                            drawerState.close()
+                            workspacePage = if (role == "ADMIN") WorkspacePage.Community else WorkspacePage.Square
+                            navigate(Screen.Workspace)
+                        }
+                    },
+                    onOpenMessages = {
+                        scope.launch {
+                            drawerState.close()
+                            openMessages()
+                        }
+                    },
+                    onOpenProfile = {
+                        scope.launch {
+                            drawerState.close()
+                            openProfile()
+                        }
+                    },
+                    onOpenHouseholds = {
+                        scope.launch {
+                            drawerState.close()
+                            navigate(Screen.Households)
+                        }
+                    },
+                    onOpenConnection = {
+                        scope.launch {
+                            drawerState.close()
+                            connectionScreen()
+                        }
+                    },
+                    onOpenService = { name ->
+                        scope.launch {
+                            drawerState.close()
+                            when (role) {
+                                "RESIDENT" -> when (name) {
+                                    "报修与便民" -> navigate(Screen.Repairs)
+                                    "社区助餐" -> navigate(Screen.Meals)
+                                    "宠物照护" -> navigate(Screen.Pets)
+                                    "水电账单" -> navigate(Screen.Bills)
+                                    "家庭日历" -> navigate(Screen.Calendar)
+                                    "周期计划" -> navigate(Screen.Plans)
+                                    "异常中心" -> navigate(Screen.Incidents)
                                 }
-                            } else {
-                                Column(Modifier.fillMaxSize().imePadding()) {
-                                    WorkspaceHeading(current, bitmap, busy, appearance, onAppearanceChange, unreadCount > 0,
-                                        openProfile, openMessages)
-                                    Column(
-                                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                            .padding(horizontal = 18.dp, vertical = 18.dp)
-                                            .then(if (workspacePages.size <= 1) Modifier.navigationBarsPadding() else Modifier),
-                                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                                    ) {
-                                        if (message.isNotBlank()) PortalBanner(message, isError = error)
-                                        val section = when (activePage) {
-                                            WorkspacePage.Home -> WorkbenchSection.Tasks
-                                            WorkspacePage.Schedule -> WorkbenchSection.Upcoming
-                                            WorkspacePage.Operations -> WorkbenchSection.Operations
-                                            else -> null
+                                "PARTNER" -> if (name == "我的派单") {
+                                    staffModule = StaffModule.RepairDispatches
+                                    navigate(Screen.Staff)
+                                }
+                                "RESTAURANT" -> {
+                                    staffModule = when (name) {
+                                        "助餐订单" -> StaffModule.MealOrders
+                                        "周期订单变更" -> StaffModule.PlanChanges
+                                        else -> StaffModule.RestaurantMenu
+                                    }
+                                    navigate(Screen.Staff)
+                                }
+                                "COURIER" -> if (name == "我的配送") {
+                                    staffModule = StaffModule.CourierDeliveries
+                                    navigate(Screen.Staff)
+                                }
+                                "CARER" -> {
+                                    staffModule = if (name == "照护需求与任务") StaffModule.CarerTasks else StaffModule.PlanChanges
+                                    navigate(Screen.Staff)
+                                }
+                                "ADMIN" -> {
+                                    if (name == "运营概览") {
+                                        openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
+                                    } else {
+                                        val mod = adminModuleForName(name)
+                                        if (mod != null) {
+                                            staffModule = mod
+                                            navigate(Screen.Staff)
                                         }
-                                        if (section != null) WorkbenchContent(workbench, section, ::openWorkbenchLink)
-                                        Workspace(role, activePage, busy,
-                                            openRepairs = { navigate(Screen.Repairs) },
-                                            openMeals = { navigate(Screen.Meals) },
-                                            openPets = { navigate(Screen.Pets) },
-                                            openBills = { navigate(Screen.Bills) },
-                                            openCalendar = { navigate(Screen.Calendar) },
-                                            openPlans = { navigate(Screen.Plans) },
-                                            openIncidents = { navigate(Screen.Incidents) },
-                                            openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
-                                            openOperations = {
-                                                openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
-                                            },
+                                    }
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        },
+    ) {
+        Column(Modifier.fillMaxSize().background(rootBg)) {
+            PortalPageTransition(
+                targetState = screen,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                forward = screen != Screen.Workspace && screen != Screen.Login && screen != Screen.Profile,
+            ) { activeScreen ->
+                when (activeScreen) {
+                    Screen.Workspace -> if (current != null) {
+                        val expired = { unbind("会话已失效，请重新登录。") }
+                        val workbench = key(current.optLong("accountId")) {
+                            rememberWorkbenchFeed(api, resume, expired)
+                        }
+                        val openDrawer: () -> Unit = { scope.launch { drawerState.open() } }
+                        PortalFadeContent(workspacePage, Modifier.fillMaxSize()) { activePage ->
+                            workspaceState.SaveableStateProvider(activePage.name) {
+                                if (activePage == WorkspacePage.Square) {
+                                    SquareScreen(api, feed = squareFeed, onExpired = expired) { refreshing, refresh ->
+                                        WorkspaceHeading(
+                                            current, bitmap, busy, appearance, onAppearanceChange,
+                                            unreadCount, openDrawer, openProfile, openMessages,
+                                            onPickBackground = onPickBackground,
+                                            onClearBackground = onClearBackground,
+                                            refresh = refresh,
+                                            refreshEnabled = !refreshing,
                                         )
                                     }
+                                } else {
+                                    Column(Modifier.fillMaxSize().imePadding()) {
+                                        WorkspaceHeading(
+                                            current, bitmap, busy, appearance, onAppearanceChange,
+                                            unreadCount, openDrawer, openProfile, openMessages,
+                                            onPickBackground = onPickBackground,
+                                            onClearBackground = onClearBackground,
+                                        )
+                                        Column(
+                                            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                                                .padding(horizontal = 16.dp, vertical = 16.dp)
+                                                .then(if (workspacePages.size <= 1) Modifier.navigationBarsPadding() else Modifier),
+                                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                                        ) {
+                                            if (message.isNotBlank()) PortalBanner(message, isError = error)
+                                            if (activePage == WorkspacePage.Home) {
+                                                QuickOverviewStrip(
+                                                    feedData = workbench.data,
+                                                    unreadCount = unreadCount,
+                                                    canOpenSchedule = WorkspacePage.Schedule in workspacePages,
+                                                    onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
+                                                    onOpenMessages = openMessages,
+                                                )
+                                            }
+                                            val section = when (activePage) {
+                                                WorkspacePage.Home -> WorkbenchSection.Tasks
+                                                WorkspacePage.Schedule -> WorkbenchSection.Upcoming
+                                                WorkspacePage.Operations -> WorkbenchSection.Operations
+                                                else -> null
+                                            }
+                                            if (section != null) WorkbenchContent(workbench, section, ::openWorkbenchLink)
+                                            Workspace(
+                                                role, activePage, busy,
+                                                openRepairs = { navigate(Screen.Repairs) },
+                                                openMeals = { navigate(Screen.Meals) },
+                                                openPets = { navigate(Screen.Pets) },
+                                                openBills = { navigate(Screen.Bills) },
+                                                openCalendar = { navigate(Screen.Calendar) },
+                                                openPlans = { navigate(Screen.Plans) },
+                                                openIncidents = { navigate(Screen.Incidents) },
+                                                openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
+                                                openOperations = {
+                                                    openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                Screen.WorkbenchLink -> workbenchLink?.let { link ->
-                    WorkbenchLinkScreen(api, link, { navigate(Screen.Workspace) },
-                        { unbind("会话已失效，请重新登录。") })
-                }
-                Screen.Staff -> if (activeStaff != null) {
-                    StaffWorkScreen(
+                    Screen.WorkbenchLink -> workbenchLink?.let { link ->
+                        WorkbenchLinkScreen(api, link, { navigate(Screen.Workspace) },
+                            { unbind("会话已失效，请重新登录。") })
+                    }
+                    Screen.Staff -> if (activeStaff != null) {
+                        StaffWorkScreen(
+                            api,
+                            activeStaff,
+                            onBack = { staffModule = null; navigate(Screen.Workspace) },
+                            onExpired = { staffModule = null; unbind("会话已失效，请重新登录。") },
+                        )
+                    }
+                    Screen.Incidents -> IncidentScreen(
                         api,
-                        activeStaff,
-                        onBack = { staffModule = null; navigate(Screen.Workspace) },
-                        onExpired = { staffModule = null; unbind("会话已失效，请重新登录。") },
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
                     )
-                }
-                Screen.Incidents -> IncidentScreen(
-                    api,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                Screen.RepairMessages -> InboxScreen(
-                    api,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                    onUnreadCount = { unreadCount = it },
-                    onMessageRead = { unreadCount = (unreadCount - 1).coerceAtLeast(0) },
-                    rootBackLabel = workspaceBackLabel,
-                )
-                Screen.Plans -> RecurringPlanScreen(
-                    api,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                Screen.Calendar -> FamilyCalendarScreen(
-                    api,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                Screen.Households -> HouseholdScreen(
-                    api,
-                    onBack = { navigate(Screen.Profile) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                Screen.Bills -> BillScreen(
-                    api,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                Screen.Pets -> PetScreen(
-                    api,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                Screen.Meals -> MealScreen(
-                    api,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                Screen.Repairs -> RepairScreen(
-                    api = api,
-                    startMessages = false,
-                    onBack = { navigate(Screen.Workspace) },
-                    onExpired = { unbind("会话已失效，请重新登录。") },
-                )
-                else -> {
-                    Column(Modifier.fillMaxSize().imePadding()) {
-                        when (activeScreen) {
-                            Screen.Profile -> PortalTopBar("个人信息", workspaceBackLabel, { navigate(Screen.Workspace) }, busy)
-                            Screen.Password -> PortalTopBar("修改密码", "返回", { navigate(Screen.Profile) }, busy)
-                            Screen.Register -> PortalTopBar("注册社区账号", "登录", { navigate(Screen.Login) }, busy)
-                            else -> {
-                                Spacer(Modifier.statusBarsPadding())
-                                Box(Modifier.fillMaxWidth().height(3.dp)) {
-                                    if (busy) LinearProgressIndicator(Modifier.fillMaxSize())
-                                }
-                            }
-                        }
-                        Column(
-                            Modifier.weight(1f)
-                                .fillMaxWidth()
-                                .verticalScroll(rememberScrollState())
-                                .padding(horizontal = 18.dp, vertical = 18.dp)
-                                .navigationBarsPadding(),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            if (message.isNotBlank()) PortalBanner(message, isError = error)
+                    Screen.RepairMessages -> InboxScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                        onUnreadCount = { unreadCount = it },
+                        onMessageRead = { unreadCount = (unreadCount - 1).coerceAtLeast(0) },
+                        rootBackLabel = workspaceBackLabel,
+                    )
+                    Screen.Plans -> RecurringPlanScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Calendar -> FamilyCalendarScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Households -> HouseholdScreen(
+                        api,
+                        onBack = { navigate(Screen.Profile) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Bills -> BillScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Pets -> PetScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Meals -> MealScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Repairs -> RepairScreen(
+                        api = api,
+                        startMessages = false,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    else -> {
+                        Column(Modifier.fillMaxSize().imePadding()) {
                             when (activeScreen) {
-                                Screen.Loading -> {
-                                    Heading("检查登录状态")
-                                    Button(onClick = { call { enter(api.session()) } }, enabled = !busy) { Text("重试") }
-                                    if (!busy) TextButton(onClick = { navigate(Screen.Login) }) { Text("返回登录") }
-                                }
-                                Screen.Login -> LoginForm(busy, onLogin = { username, password ->
-                                    if (username.isBlank() || password.isEmpty()) {
-                                        error = true
-                                        message = "请填写账号和密码。"
-                                    } else call { enter(api.login(username, password)) }
-                                }, onRegister = {
-                                    navigate(Screen.Register)
-                                    call { options = api.options() }
-                                }, onConnection = connectionScreen)
-                                Screen.Register -> RegisterForm(options, busy,
-                                    retry = { call { options = api.options() } },
-                                    cancel = { navigate(Screen.Login) },
-                                    submit = { form -> call {
-                                        val result = api.send("/register", "POST", form)
-                                        navigate(Screen.Login)
-                                        message = result.getString("message")
-                                    } })
-                                Screen.Profile -> if (current != null) ProfileForm(current, busy,
-                                    save = { fields -> call {
-                                        profile = api.send("/profile", "PUT", fields)
-                                        message = "个人资料已保存。"
-                                    } },
-                                    chooseAvatar = { avatar -> call {
-                                        profile = api.send("/profile/avatar", "PUT", obj("avatarId" to avatar))
-                                        message = "头像已保存。"
-                                    } },
-                                    upload = { upload.launch("image/*") },
-                                    password = { navigate(Screen.Password) },
-                                    households = { navigate(Screen.Households) },
-                                    serverSettings = connectionScreen,
-                                    signOut = { call {
-                                        api.send("/logout", "POST")
-                                        unbind("已退出登录。")
-                                    } })
-                                Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
-                                    call {
-                                        api.send("/profile/password", "POST", fields)
-                                        unbind("密码已修改，请使用新密码登录。")
+                                Screen.Profile -> PortalTopBar("个人信息", workspaceBackLabel, { navigate(Screen.Workspace) }, busy)
+                                Screen.Password -> PortalTopBar("修改密码", "返回", { navigate(Screen.Profile) }, busy)
+                                Screen.Register -> PortalTopBar("注册社区账号", "登录", { navigate(Screen.Login) }, busy)
+                                else -> {
+                                    Spacer(Modifier.statusBarsPadding())
+                                    Box(Modifier.fillMaxWidth().height(3.dp)) {
+                                        if (busy) LinearProgressIndicator(Modifier.fillMaxSize())
                                     }
                                 }
-                                else -> Unit
+                            }
+                            Column(
+                                Modifier.weight(1f)
+                                    .fillMaxWidth()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                                    .navigationBarsPadding(),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                if (message.isNotBlank()) PortalBanner(message, isError = error)
+                                when (activeScreen) {
+                                    Screen.Loading -> {
+                                        Heading("检查登录状态")
+                                        Button(onClick = { call { enter(api.session()) } }, enabled = !busy) { Text("重试") }
+                                        if (!busy) TextButton(onClick = { navigate(Screen.Login) }) { Text("返回登录") }
+                                    }
+                                    Screen.Login -> LoginForm(busy, onLogin = { username, password ->
+                                        if (username.isBlank() || password.isEmpty()) {
+                                            error = true
+                                            message = "请填写账号和密码。"
+                                        } else call { enter(api.login(username, password)) }
+                                    }, onRegister = {
+                                        navigate(Screen.Register)
+                                        call { options = api.options() }
+                                    }, onConnection = connectionScreen)
+                                    Screen.Register -> RegisterForm(options, busy,
+                                        retry = { call { options = api.options() } },
+                                        cancel = { navigate(Screen.Login) },
+                                        submit = { form -> call {
+                                            val result = api.send("/register", "POST", form)
+                                            navigate(Screen.Login)
+                                            message = result.getString("message")
+                                        } })
+                                    Screen.Profile -> if (current != null) ProfileForm(current, bitmap, busy,
+                                        save = { fields -> call {
+                                            profile = api.send("/profile", "PUT", fields)
+                                            message = "个人资料已保存。"
+                                        } },
+                                        chooseAvatar = { avatar -> call {
+                                            profile = api.send("/profile/avatar", "PUT", obj("avatarId" to avatar))
+                                            message = "头像已保存。"
+                                        } },
+                                        upload = { upload.launch("image/*") },
+                                        password = { navigate(Screen.Password) },
+                                        households = { navigate(Screen.Households) },
+                                        serverSettings = connectionScreen,
+                                        signOut = { call {
+                                            api.send("/logout", "POST")
+                                            unbind("已退出登录。")
+                                        } })
+                                    Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
+                                        call {
+                                            api.send("/profile/password", "POST", fields)
+                                            unbind("密码已修改，请使用新密码登录。")
+                                        }
+                                    }
+                                    else -> Unit
+                                }
                             }
                         }
                     }
                 }
             }
+            if (showNavigation) {
+                WorkspaceNavigation(workspacePages, workspacePage, !busy) { page ->
+                    workspacePage = page
+                    message = ""
+                    error = false
+                }
+            }
         }
-        if (showNavigation) {
-            WorkspaceNavigation(workspacePages, workspacePage, !busy) { page ->
-                workspacePage = page
-                message = ""
-                error = false
+    }
+}
+
+private fun adminModuleForName(name: String): StaffModule? = when (name) {
+    "水电管理" -> StaffModule.AdminBills
+    "户号关联" -> StaffModule.AdminUtilityLinks
+    "报修与便民" -> StaffModule.AdminRepairs
+    "异常中心" -> StaffModule.AdminIncidents
+    "账号审核" -> StaffModule.AdminRegistrations
+    "宠物照护审核" -> StaffModule.AdminPetQualifications
+    "拒绝派单申请" -> StaffModule.AdminPetRefusals
+    "社区基础资料" -> StaffModule.AdminCatalog
+    "合作人员" -> StaffModule.AdminPartners
+    "家庭业务交接" -> StaffModule.AdminHandoffs
+    "家庭归属核对" -> StaffModule.AdminHouseholdAudit
+    "帖子审核" -> StaffModule.AdminPostReviews
+    "处理举报" -> StaffModule.AdminReports
+    "活动管理" -> StaffModule.AdminEvents
+    "愿望清单" -> StaffModule.AdminWishes
+    else -> null
+}
+
+@Composable
+private fun PortalDrawerSheet(
+    profile: JSONObject,
+    bitmap: Bitmap?,
+    role: String,
+    unreadCount: Long,
+    onSelectDestination: (() -> Unit) -> Unit,
+    onOpenSquare: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenHouseholds: () -> Unit,
+    onOpenConnection: () -> Unit,
+    onOpenService: (String) -> Unit,
+) {
+    val modules: List<String> = when (role) {
+        "RESIDENT" -> listOf("报修与便民", "社区助餐", "宠物照护", "水电账单", "家庭日历", "周期计划", "异常中心")
+        "ADMIN" -> listOf(
+            "运营概览", "水电管理", "户号关联", "报修与便民", "异常中心", "账号审核",
+            "宠物照护审核", "拒绝派单申请", "社区基础资料", "合作人员", "家庭业务交接",
+            "家庭归属核对", "帖子审核", "处理举报", "活动管理", "愿望清单",
+        )
+        "PARTNER" -> listOf("我的派单")
+        "RESTAURANT" -> listOf("助餐订单", "周期订单变更", "菜单和供餐")
+        "COURIER" -> listOf("我的配送")
+        "CARER" -> listOf("照护需求与任务", "周期到访变更")
+        else -> emptyList()
+    }
+    ModalDrawerSheet(
+        modifier = Modifier.width(292.dp),
+        drawerContainerColor = MaterialTheme.colorScheme.surface,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(
+                onClick = { onSelectDestination(onOpenProfile) },
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PortalAvatar(
+                        profile.field("avatarId"),
+                        profile.field("initial"),
+                        bitmap,
+                        profile.field("displayName"),
+                        Modifier.size(46.dp),
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            profile.field("displayName"),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            profile.field("communityName") + " · " + profile.field("roleName"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    PortalVectorIcon(PortalIconKind.ChevronRight, MaterialTheme.colorScheme.onSurfaceVariant, size = 16.dp)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "快捷服务导航",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+            DrawerItemRow(
+                label = "站内消息",
+                style = serviceStyle("站内消息"),
+                badgeCount = unreadCount,
+                onClick = onOpenMessages,
+            )
+            if (role == "RESIDENT") {
+                DrawerItemRow(
+                    label = "邻里广场",
+                    style = serviceStyle("邻里广场"),
+                    onClick = onOpenSquare,
+                )
+            }
+            modules.forEach { name ->
+                DrawerItemRow(
+                    label = name,
+                    style = serviceStyle(name),
+                    onClick = { onOpenService(name) },
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 6.dp))
+            Text(
+                "账号与配置",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+            if (role == "RESIDENT") {
+                DrawerItemRow(
+                    label = "家庭档案与授权",
+                    style = serviceStyle("家庭业务交接"),
+                    onClick = onOpenHouseholds,
+                )
+            }
+            DrawerItemRow(
+                label = "个人信息与安全",
+                style = serviceStyle("账号审核"),
+                onClick = onOpenProfile,
+            )
+            DrawerItemRow(
+                label = "设置后端地址",
+                style = serviceStyle("默认"),
+                onClick = onOpenConnection,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerItemRow(
+    label: String,
+    style: ServiceStyle,
+    badgeCount: Long = 0,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Transparent,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 32, cornerDp = 9)
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (badgeCount > 0) UnreadBadge(badgeCount)
+        }
+    }
+}
+
+@Composable
+private fun QuickOverviewStrip(
+    feedData: JSONObject?,
+    unreadCount: Long,
+    canOpenSchedule: Boolean,
+    onOpenSchedule: () -> Unit,
+    onOpenMessages: () -> Unit,
+) {
+    val taskCount = remember(feedData) {
+        feedData?.optJSONArray("groups")?.entries().orEmpty().sumOf { group ->
+            group.optJSONArray("items")?.entries().orEmpty().sumOf { it.optLong("count").toInt() }
+        }
+    }
+    val upcomingCount = remember(feedData) {
+        feedData?.optJSONArray("upcoming")?.length() ?: 0
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OverviewMetricTile(
+            label = "待办事务",
+            value = if (feedData == null) "—" else taskCount.toString(),
+            tone = if (taskCount > 0) PortalTone.Warning else PortalTone.Success,
+            modifier = Modifier.weight(1f),
+        )
+        OverviewMetricTile(
+            label = "近期日程",
+            value = if (feedData == null) "—" else upcomingCount.toString(),
+            tone = PortalTone.Primary,
+            modifier = Modifier.weight(1f),
+            onClick = if (canOpenSchedule) onOpenSchedule else null,
+        )
+        OverviewMetricTile(
+            label = "未读消息",
+            value = unreadCount.toString(),
+            tone = if (unreadCount > 0) PortalTone.Danger else PortalTone.Neutral,
+            modifier = Modifier.weight(1f),
+            onClick = onOpenMessages,
+        )
+    }
+}
+
+@Composable
+private fun OverviewMetricTile(
+    label: String,
+    value: String,
+    tone: PortalTone,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val hasBg = LocalHasBackground.current
+    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
+    Surface(
+        onClick = onClick ?: {},
+        enabled = onClick != null,
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = surfaceColor,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(tone.contentColor()))
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }
@@ -378,24 +787,60 @@ internal fun AccountScreen(api: AccountApi, resume: Int, appearance: PortalAppea
 private fun Heading(title: String) = Text(title, style = MaterialTheme.typography.headlineSmall)
 
 @Composable
-private fun Entry(label: String, value: String, update: (String) -> Unit,
-    enabled: Boolean, secret: Boolean = false) {
+private fun Entry(
+    label: String,
+    value: String,
+    update: (String) -> Unit,
+    enabled: Boolean,
+    secret: Boolean = false,
+) {
     var visible by remember { mutableStateOf(false) }
-    OutlinedTextField(value, update, Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+    OutlinedTextField(
+        value = value,
+        onValueChange = update,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
         label = { Text(label) },
-        keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text),
-        visualTransformation = if (secret && !visible) PasswordVisualTransformation() else VisualTransformation.None,
-        trailingIcon = if (secret) { { TextButton(onClick = { visible = !visible }, enabled = enabled) {
-            Text(if (visible) "隐藏" else "显示")
-        } } } else null)
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text,
+        ),
+        visualTransformation = if (secret && !visible) PasswordVisualTransformation()
+        else VisualTransformation.None,
+        trailingIcon = if (secret) {
+            {
+                IconButton(
+                    onClick = { visible = !visible },
+                    enabled = enabled,
+                    modifier = Modifier.semantics {
+                        contentDescription = if (visible) "隐藏密码" else "显示密码"
+                    },
+                ) {
+                    PortalVectorIcon(
+                        if (visible) PortalIconKind.EyeOff else PortalIconKind.Eye,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 19.dp,
+                    )
+                }
+            }
+        } else null,
+    )
 }
 
 @Composable
-private fun LoginForm(busy: Boolean, onLogin: (String, String) -> Unit,
-    onRegister: () -> Unit, onConnection: () -> Unit) {
+private fun LoginForm(
+    busy: Boolean,
+    onLogin: (String, String) -> Unit,
+    onRegister: () -> Unit,
+    onConnection: () -> Unit,
+) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    Spacer(Modifier.height(8.dp))
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    Spacer(Modifier.height(6.dp))
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -405,32 +850,42 @@ private fun LoginForm(busy: Boolean, onLogin: (String, String) -> Unit,
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(Color(0xFF1F546D), Color(0xFF2F728F)),
-                    ),
-                )
-                .padding(horizontal = 22.dp, vertical = 26.dp),
+                .background(Brush.linearGradient(listOf(primary, secondary))),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Canvas(Modifier.matchParentSize()) {
+                drawCircle(
+                    color = onPrimary.copy(alpha = 0.08f),
+                    radius = size.height * 0.65f,
+                    center = Offset(size.width * 0.92f, size.height * 0.15f),
+                )
+                drawCircle(
+                    color = onPrimary.copy(alpha = 0.06f),
+                    radius = size.height * 0.42f,
+                    center = Offset(size.width * 0.78f, size.height * 0.92f),
+                )
+            }
+            Column(
+                modifier = Modifier.padding(horizontal = 22.dp, vertical = 26.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = Color.White.copy(alpha = 0.16f),
+                    color = onPrimary.copy(alpha = 0.18f),
                     modifier = Modifier.size(48.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        PortalVectorIcon(PortalIconKind.Community, tint = Color.White, size = 26.dp)
+                        PortalVectorIcon(PortalIconKind.Community, tint = onPrimary, size = 26.dp)
                     }
                 }
                 Text(
                     "社区一站式服务平台",
-                    color = Color.White,
+                    color = onPrimary,
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     "便民报修 · 社区助餐 · 宠物照护 · 家庭协同",
-                    color = Color.White.copy(alpha = 0.85f),
+                    color = onPrimary.copy(alpha = 0.86f),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -447,7 +902,11 @@ private fun LoginForm(busy: Boolean, onLogin: (String, String) -> Unit,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp),
         ) {
-            Text("登录", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (busy) "正在登录..." else "登录",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -462,8 +921,13 @@ private fun obj(vararg fields: Pair<String, Any?>) =
 internal fun JSONArray.entries(): List<JSONObject> = List(length()) { getJSONObject(it) }
 
 @Composable
-private fun RegisterForm(options: JSONObject?, busy: Boolean, retry: () -> Unit,
-    cancel: () -> Unit, submit: (JSONObject) -> Unit) {
+private fun RegisterForm(
+    options: JSONObject?,
+    busy: Boolean,
+    retry: () -> Unit,
+    cancel: () -> Unit,
+    submit: (JSONObject) -> Unit,
+) {
     var role by remember { mutableStateOf("") }
     var community by remember { mutableStateOf("") }
     var username by remember { mutableStateOf("") }
@@ -471,32 +935,63 @@ private fun RegisterForm(options: JSONObject?, busy: Boolean, retry: () -> Unit,
     var password by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf("") }
     var invitation by remember { mutableStateOf("") }
-    Heading("注册社区账号")
     if (options == null) {
-        Button(onClick = retry, enabled = !busy) { Text("重新加载注册选项") }
+        PortalCard {
+            Text("注册选项加载中或未获取", style = MaterialTheme.typography.titleMedium)
+            Button(
+                onClick = retry,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+            ) { Text("重新加载注册选项") }
+        }
     } else {
         val roles = options.getJSONArray("identities").entries().map { it.getString("id") to it.getString("label") }
         val communities = options.getJSONArray("communities").entries().map { it.getLong("id").toString() to it.getString("name") }
-        ChoiceMenu("身份", role, roles, !busy) { role = it; if (it != "ADMIN") invitation = "" }
-        ChoiceMenu("所属社区", community, communities, !busy) { community = it }
-        Text(when (role) {
-            "ADMIN" -> "请填写所属社区发放的一次性管理员邀请。"
-            "RESIDENT" -> "注册后可直接登录。"
-            "" -> "居民可自助注册，工作人员须由所属社区审核。"
-            else -> "请等待所属社区审核。可联系社区查询结果。"
-        })
-        Entry("账号", username, { username = it }, !busy)
-        Entry("显示名称", name, { name = it }, !busy)
-        if (role == "ADMIN") Entry("管理员邀请", invitation, { invitation = it }, !busy)
-        Entry("密码", password, { password = it }, !busy, true)
-        Entry("确认密码", confirm, { confirm = it }, !busy, true)
-        Button(enabled = !busy, onClick = {
-            submit(obj("identity" to role.takeIf { it.isNotBlank() }, "communityId" to community.toLongOrNull(),
-                "username" to username, "displayName" to name, "password" to password,
-                "confirmPassword" to confirm, "invitation" to invitation))
-        }) { Text("提交注册") }
+        PortalCard {
+            Text("身份与社区", style = MaterialTheme.typography.titleMedium)
+            ChoiceMenu("身份", role, roles, !busy) { role = it; if (it != "ADMIN") invitation = "" }
+            ChoiceMenu("所属社区", community, communities, !busy) { community = it }
+            Text(
+                when (role) {
+                    "ADMIN" -> "请填写所属社区发放的一次性管理员邀请。"
+                    "RESIDENT" -> "注册后可直接登录。"
+                    "" -> "居民可自助注册，工作人员须由所属社区审核。"
+                    else -> "请等待所属社区审核。可联系社区查询结果。"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (role == "ADMIN") Entry("管理员邀请", invitation, { invitation = it }, !busy)
+        }
+        PortalCard {
+            Text("账号与密码", style = MaterialTheme.typography.titleMedium)
+            Entry("账号", username, { username = it }, !busy)
+            Entry("显示名称", name, { name = it }, !busy)
+            Entry("密码", password, { password = it }, !busy, true)
+            Entry("确认密码", confirm, { confirm = it }, !busy, true)
+            Spacer(Modifier.height(2.dp))
+            Button(
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                onClick = {
+                    submit(
+                        obj(
+                            "identity" to role.takeIf { it.isNotBlank() },
+                            "communityId" to community.toLongOrNull(),
+                            "username" to username,
+                            "displayName" to name,
+                            "password" to password,
+                            "confirmPassword" to confirm,
+                            "invitation" to invitation,
+                        ),
+                    )
+                },
+            ) { Text("提交注册") }
+        }
     }
-    TextButton(onClick = cancel, enabled = !busy) { Text("返回登录") }
+    TextButton(onClick = cancel, enabled = !busy) { Text("‹ 返回登录") }
 }
 
 private enum class WorkspacePage(val label: String, val icon: PortalIconKind) {
@@ -536,31 +1031,107 @@ private fun workspaceItems(role: String, page: WorkspacePage): List<String> = wh
 }
 
 @Composable
-private fun WorkspaceHeading(profile: JSONObject, bitmap: Bitmap?, busy: Boolean, appearance: PortalAppearance,
-    onAppearanceChange: (PortalAppearance) -> Unit, hasUnread: Boolean, openProfile: () -> Unit,
-    openMessages: () -> Unit, refresh: (() -> Unit)? = null, refreshEnabled: Boolean = true) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
+private fun WorkspaceHeading(
+    profile: JSONObject,
+    bitmap: Bitmap?,
+    busy: Boolean,
+    appearance: PortalAppearance,
+    onAppearanceChange: (PortalAppearance) -> Unit,
+    unreadCount: Long,
+    openDrawer: () -> Unit,
+    openProfile: () -> Unit,
+    openMessages: () -> Unit,
+    onPickBackground: (() -> Unit)? = null,
+    onClearBackground: (() -> Unit)? = null,
+    refresh: (() -> Unit)? = null,
+    refreshEnabled: Boolean = true,
+) {
+    val hasBg = LocalHasBackground.current
+    val hasUnread = unreadCount > 0
+    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.90f else 1f)) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = openProfile, enabled = !busy,
-                    modifier = Modifier.semantics { contentDescription = "个人信息" }) {
-                    PortalAvatar(profile.field("avatarId"), profile.field("initial"), bitmap, "当前头像", Modifier.size(38.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = openDrawer,
+                    enabled = !busy,
+                    modifier = Modifier.semantics { contentDescription = "打开侧边栏" },
+                ) {
+                    PortalVectorIcon(PortalIconKind.Menu, MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Spacer(Modifier.weight(1f))
-                PortalAppearanceButtons(appearance, onAppearanceChange)
+                Surface(
+                    onClick = openProfile,
+                    enabled = !busy,
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { contentDescription = "个人信息" },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PortalAvatar(
+                            profile.field("avatarId"),
+                            profile.field("initial"),
+                            bitmap,
+                            "当前头像",
+                            Modifier
+                                .size(36.dp)
+                                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                profile.field("displayName").ifBlank { "社区账号" },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                profile.field("communityName") + " · " + profile.field("roleName"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                PortalAppearanceButtons(
+                    appearance = appearance,
+                    apply = onAppearanceChange,
+                    onPickBackground = onPickBackground,
+                    onClearBackground = onClearBackground,
+                )
                 if (refresh != null) {
-                    IconButton(onClick = refresh, enabled = refreshEnabled,
-                        modifier = Modifier.semantics { contentDescription = "刷新广场" }) {
+                    IconButton(
+                        onClick = refresh,
+                        enabled = refreshEnabled,
+                        modifier = Modifier.semantics { contentDescription = "刷新广场" },
+                    ) {
                         PortalVectorIcon(PortalIconKind.Refresh, MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                IconButton(onClick = openMessages, enabled = !busy, modifier = Modifier.semantics {
-                    contentDescription = if (hasUnread) "消息，有未读消息" else "消息"
-                }) {
+                IconButton(
+                    onClick = openMessages,
+                    enabled = !busy,
+                    modifier = Modifier.semantics {
+                        contentDescription = if (hasUnread) "消息，有未读消息" else "消息"
+                    },
+                ) {
                     Box {
                         PortalVectorIcon(PortalIconKind.Envelope, MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (hasUnread) UnreadDot(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-1).dp))
+                        if (hasUnread) {
+                            UnreadBadge(
+                                unreadCount,
+                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp),
+                            )
+                        }
                     }
                 }
             }
@@ -570,21 +1141,51 @@ private fun WorkspaceHeading(profile: JSONObject, bitmap: Bitmap?, busy: Boolean
 }
 
 @Composable
-private fun WorkspaceNavigation(pages: List<WorkspacePage>, activePage: WorkspacePage,
-    enabled: Boolean, select: (WorkspacePage) -> Unit) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-        pages.forEach { page ->
-            NavigationBarItem(
-                selected = activePage == page,
-                onClick = { if (page != activePage) select(page) },
-                enabled = enabled,
-                icon = {
-                    PortalVectorIcon(page.icon, if (activePage == page) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant)
-                },
-                label = { Text(page.label, maxLines = 1) },
-                colors = NavigationBarItemDefaults.colors(indicatorColor = MaterialTheme.colorScheme.primaryContainer),
-            )
+private fun WorkspaceNavigation(
+    pages: List<WorkspacePage>,
+    activePage: WorkspacePage,
+    enabled: Boolean,
+    select: (WorkspacePage) -> Unit,
+) {
+    val hasBg = LocalHasBackground.current
+    Column {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        NavigationBar(
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f),
+            tonalElevation = 0.dp,
+        ) {
+            pages.forEach { page ->
+                val selected = activePage == page
+                val scale by animateFloatAsState(
+                    targetValue = if (selected) 1.08f else 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                    label = "nav-scale",
+                )
+                NavigationBarItem(
+                    selected = selected,
+                    onClick = { if (page != activePage) select(page) },
+                    enabled = enabled,
+                    icon = {
+                        Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
+                            PortalVectorIcon(
+                                page.icon,
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                    label = {
+                        Text(
+                            page.label,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    ),
+                )
+            }
         }
     }
 }
@@ -625,10 +1226,20 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
 }
 
 @Composable
-private fun Workspace(role: String, page: WorkspacePage, busy: Boolean, openRepairs: () -> Unit,
-    openMeals: () -> Unit, openPets: () -> Unit, openBills: () -> Unit, openCalendar: () -> Unit,
-    openPlans: () -> Unit, openIncidents: () -> Unit, openStaff: (StaffModule) -> Unit,
-    openOperations: () -> Unit) {
+private fun Workspace(
+    role: String,
+    page: WorkspacePage,
+    busy: Boolean,
+    openRepairs: () -> Unit,
+    openMeals: () -> Unit,
+    openPets: () -> Unit,
+    openBills: () -> Unit,
+    openCalendar: () -> Unit,
+    openPlans: () -> Unit,
+    openIncidents: () -> Unit,
+    openStaff: (StaffModule) -> Unit,
+    openOperations: () -> Unit,
+) {
     val items = workspaceItems(role, page).mapNotNull { item ->
         val target: (() -> Unit)? = when (role) {
             "RESIDENT" -> when (item) {
@@ -683,9 +1294,11 @@ private fun Workspace(role: String, page: WorkspacePage, busy: Boolean, openRepa
         }
         target?.let { item to it }
     }
-    if (page == WorkspacePage.Home) {
+    if (page == WorkspacePage.Home && items.isNotEmpty()) {
         Text("常用入口", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
+    val hasBg = LocalHasBackground.current
+    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         items.chunked(2).forEach { rowItems ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -704,15 +1317,26 @@ private fun Workspace(role: String, page: WorkspacePage, busy: Boolean, openRepa
                         interactionSource = interaction,
                         modifier = Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale },
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        colors = CardDefaults.cardColors(containerColor = surfaceColor),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                        elevation = CardDefaults.cardElevation(defaultElevation = if (hasBg) 0.dp else 0.5.dp),
                     ) {
                         Column(
                             Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 40)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top,
+                            ) {
+                                PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 40)
+                                PortalVectorIcon(
+                                    PortalIconKind.ChevronRight,
+                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                                    size = 15.dp,
+                                )
+                            }
                             Text(
                                 item,
                                 style = MaterialTheme.typography.titleSmall,
@@ -739,21 +1363,70 @@ private fun Workspace(role: String, page: WorkspacePage, busy: Boolean, openRepa
 internal fun JSONObject.field(name: String): String = if (isNull(name)) "" else optString(name)
 
 @Composable
-private fun ProfileForm(profile: JSONObject, busy: Boolean, save: (JSONObject) -> Unit,
-    chooseAvatar: (String) -> Unit, upload: () -> Unit, password: () -> Unit, households: () -> Unit,
-    serverSettings: () -> Unit, signOut: () -> Unit) {
+private fun ProfileForm(
+    profile: JSONObject,
+    bitmap: Bitmap?,
+    busy: Boolean,
+    save: (JSONObject) -> Unit,
+    chooseAvatar: (String) -> Unit,
+    upload: () -> Unit,
+    password: () -> Unit,
+    households: () -> Unit,
+    serverSettings: () -> Unit,
+    signOut: () -> Unit,
+) {
     var name by remember(profile.field("displayName")) { mutableStateOf(profile.field("displayName")) }
     var phone by remember(profile.field("phone")) { mutableStateOf(profile.field("phone")) }
     var email by remember(profile.field("email")) { mutableStateOf(profile.field("email")) }
     val choices = profile.getJSONArray("avatars").entries().map { it.getString("id") to it.getString("label") }
+    val currentAvatarId = profile.field("avatarId")
+    val currentInitial = profile.field("initial")
+
     PortalCard {
-        Text(profile.getString("displayName"), style = MaterialTheme.typography.titleLarge)
-        Text(profile.getString("communityName") + " · " + profile.getString("roleName"),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        PortalInfoRow("账号", profile.getString("username"))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PortalAvatar(
+                currentAvatarId,
+                currentInitial,
+                bitmap,
+                profile.getString("displayName"),
+                Modifier
+                    .size(58.dp)
+                    .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), CircleShape),
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        profile.getString("displayName"),
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    StatusPill(profile.getString("roleName"), PortalTone.Primary)
+                }
+                Text(
+                    profile.getString("communityName") + " · 账号 " + profile.getString("username"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
         if (profile.field("role") == "RESIDENT") {
-            OutlinedButton(onClick = households, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("家庭档案与授权") }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            OutlinedButton(
+                onClick = households,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("家庭档案与授权") }
         }
     }
     PortalCard {
@@ -764,19 +1437,70 @@ private fun ProfileForm(profile: JSONObject, busy: Boolean, save: (JSONObject) -
         Button(
             onClick = { save(obj("displayName" to name, "phone" to phone, "email" to email)) },
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
         ) { Text("保存个人资料") }
     }
     PortalCard {
-        Text("头像与安全", style = MaterialTheme.typography.titleMedium)
-        ChoiceMenu("预设头像", profile.field("avatarId"), choices, !busy, change = chooseAvatar)
+        Text("预设头像与安全", style = MaterialTheme.typography.titleMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.chunked(3).forEach { rowChoices ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rowChoices.forEach { (id, label) ->
+                        val selected = id == currentAvatarId
+                        Surface(
+                            onClick = { chooseAvatar(id) },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                if (selected) 1.5.dp else 1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                            ),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                PortalAvatar(id, currentInitial, null, label, Modifier.size(40.dp))
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    repeat(3 - rowChoices.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+        Spacer(Modifier.height(2.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = upload, enabled = !busy, modifier = Modifier.weight(1f)) { Text("上传头像") }
-            OutlinedButton(onClick = password, enabled = !busy, modifier = Modifier.weight(1f)) { Text("修改密码") }
+            OutlinedButton(
+                onClick = upload,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text("上传自定义头像") }
+            OutlinedButton(
+                onClick = password,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.weight(1f),
+            ) { Text("修改密码") }
         }
     }
-    TextButton(onClick = serverSettings, enabled = !busy) { Text("设置后端地址") }
-    OutlinedButton(onClick = signOut, enabled = !busy) { Text("退出登录") }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        TextButton(onClick = serverSettings, enabled = !busy) { Text("设置后端地址") }
+        OutlinedButton(onClick = signOut, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text("退出登录") }
+    }
 }
 
 @Composable
@@ -792,7 +1516,8 @@ private fun PasswordForm(busy: Boolean, back: () -> Unit, save: (JSONObject) -> 
         Button(
             onClick = { save(obj("currentPassword" to current, "newPassword" to replacement, "confirmPassword" to confirmation)) },
             enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
         ) { Text("保存新密码") }
     }
     TextButton(onClick = back, enabled = !busy) { Text("‹ 取消") }

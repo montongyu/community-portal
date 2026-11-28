@@ -1,7 +1,9 @@
 package com.community.portal.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,11 +19,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class PortalIconKind {
-    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Default
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Eye, EyeOff, ChevronRight, Menu, Image, Plus, Minus, Typeface, Default
 }
 
 @Composable
@@ -29,17 +32,23 @@ internal fun PortalIconBadge(
     icon: PortalIconKind,
     background: Color,
     foreground: Color,
+    modifier: Modifier = Modifier,
     sizeDp: Int = 40,
     cornerDp: Int = 12,
 ) {
+    val dark = LocalPortalDark.current
+    val resolvedBg = if (dark) foreground.copy(alpha = 0.22f) else background
+    val resolvedFg = if (dark) lerp(foreground, Color.White, 0.36f) else foreground
+    val borderStroke = if (dark) BorderStroke(1.dp, foreground.copy(alpha = 0.35f)) else null
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(sizeDp.dp)
             .clip(RoundedCornerShape(cornerDp.dp))
-            .background(background),
+            .background(resolvedBg)
+            .then(if (borderStroke != null) Modifier.border(borderStroke, RoundedCornerShape(cornerDp.dp)) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        PortalVectorIcon(icon = icon, tint = foreground, size = (sizeDp * 0.56f).dp)
+        PortalVectorIcon(icon = icon, tint = resolvedFg, size = (sizeDp * 0.56f).dp)
     }
 }
 
@@ -301,6 +310,65 @@ internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.d
                 val end = Offset(w * 0.71f, h * 0.25f)
                 drawLine(tint, end, Offset(w * 0.85f, h * 0.25f), strokeWidth = stroke.width, cap = StrokeCap.Round)
                 drawLine(tint, end, Offset(w * 0.71f, h * 0.10f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.Eye, PortalIconKind.EyeOff -> {
+                val archTop = Path().apply {
+                    moveTo(w * 0.12f, h * 0.50f)
+                    cubicTo(w * 0.30f, h * 0.22f, w * 0.70f, h * 0.22f, w * 0.88f, h * 0.50f)
+                    cubicTo(w * 0.70f, h * 0.78f, w * 0.30f, h * 0.78f, w * 0.12f, h * 0.50f)
+                    close()
+                }
+                drawPath(archTop, tint, style = stroke)
+                drawCircle(tint, radius = w * 0.12f, center = Offset(w * 0.50f, h * 0.50f), style = stroke)
+                if (icon == PortalIconKind.EyeOff) {
+                    drawLine(tint, Offset(w * 0.18f, h * 0.82f), Offset(w * 0.82f, h * 0.18f),
+                        strokeWidth = stroke.width, cap = StrokeCap.Round)
+                }
+            }
+            PortalIconKind.ChevronRight -> {
+                drawLine(tint, Offset(w * 0.38f, h * 0.22f), Offset(w * 0.68f, h * 0.50f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.68f, h * 0.50f), Offset(w * 0.38f, h * 0.78f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.Menu -> {
+                drawLine(tint, Offset(w * 0.16f, h * 0.28f), Offset(w * 0.84f, h * 0.28f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.84f, h * 0.50f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.16f, h * 0.72f), Offset(w * 0.84f, h * 0.72f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.Image -> {
+                drawRoundRect(tint, topLeft = Offset(w * 0.14f, h * 0.18f), size = Size(w * 0.72f, h * 0.64f),
+                    cornerRadius = CornerRadius(w * 0.10f), style = stroke)
+                drawCircle(tint, radius = w * 0.07f, center = Offset(w * 0.34f, h * 0.36f))
+                val mountain = Path().apply {
+                    moveTo(w * 0.22f, h * 0.74f)
+                    lineTo(w * 0.44f, h * 0.50f)
+                    lineTo(w * 0.58f, h * 0.64f)
+                    lineTo(w * 0.68f, h * 0.54f)
+                    lineTo(w * 0.80f, h * 0.74f)
+                }
+                drawPath(mountain, tint, style = stroke)
+            }
+            PortalIconKind.Plus -> {
+                drawLine(tint, Offset(w * 0.22f, h * 0.50f), Offset(w * 0.78f, h * 0.50f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.50f, h * 0.22f), Offset(w * 0.50f, h * 0.78f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.Minus -> {
+                drawLine(tint, Offset(w * 0.22f, h * 0.50f), Offset(w * 0.78f, h * 0.50f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.Typeface -> {
+                drawLine(tint, Offset(w * 0.20f, h * 0.24f), Offset(w * 0.80f, h * 0.24f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.50f, h * 0.24f), Offset(w * 0.50f, h * 0.80f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.36f, h * 0.80f), Offset(w * 0.64f, h * 0.80f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
             }
             PortalIconKind.Default -> {
                 val r = w * 0.11f
