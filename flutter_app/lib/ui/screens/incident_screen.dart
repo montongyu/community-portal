@@ -8,6 +8,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 
 /// Resident incident center supporting case detail, attachment inspection, and revision-safe feedback.
 class IncidentScreen extends StatefulWidget {
@@ -98,6 +99,17 @@ class _IncidentScreenState extends State<IncidentScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool inDetail = _selectedId > 0 && _detail != null;
+    return PortalPageSwitcher(
+      forward: inDetail,
+      child: KeyedSubtree(
+        key: ValueKey<String>(inDetail ? 'inc-$_selectedId' : 'inc-list'),
+        child: _buildBody(context),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
 

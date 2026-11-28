@@ -9,7 +9,8 @@ import '../../services/portal_api_client.dart';
 import '../../state/app_controller.dart';
 import '../theme/portal_theme.dart';
 import 'appearance_sheet.dart';
-import 'auth_photo_view.dart';
+import 'portal_avatar.dart';
+import 'portal_motion.dart';
 import 'portal_tabs.dart';
 
 /// Unified responsive Shadcn Sidebar (`sidebar-07` / `sidebar-08`) + Inset application shell.
@@ -135,7 +136,14 @@ class _PortalShellState extends State<PortalShell> {
                                   unawaited(showAppearanceSheet(context, widget.controller)),
                             ),
                             PortalProgressSlot(busy: widget.busy),
-                            Expanded(child: widget.child),
+                            Expanded(
+                              child: PortalPageSwitcher(
+                                child: KeyedSubtree(
+                                  key: ValueKey<PortalSection>(widget.controller.section),
+                                  child: widget.child,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -439,23 +447,11 @@ class _SidebarContent extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
                   children: <Widget>[
-                    Container(
-                      width: 34,
-                      height: 34,
-                      color: palette.surfaceSoft,
-                      alignment: Alignment.center,
-                      child: profile.avatarId != 'initial'
-                          ? SizedBox(
-                              width: 34,
-                              height: 34,
-                              child: AuthPhotoView(
-                                api: api,
-                                path: '/profile/avatar',
-                                height: 34,
-                                placeholderText: profile.initialLetter,
-                              ),
-                            )
-                          : Text(profile.initialLetter, style: theme.textTheme.titleSmall),
+                    PortalAvatar(
+                      api: api,
+                      avatarId: profile.avatarId,
+                      displayName: profile.displayName,
+                      isSelf: true,
                     ),
                     if (!collapsed) ...<Widget>[
                       const SizedBox(width: 10),

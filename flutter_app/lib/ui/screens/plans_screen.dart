@@ -7,6 +7,7 @@ import '../../state/app_controller.dart';
 import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 
 /// Recurring MEAL/PET plan management, weekly rule builder, generation, and per-day adjustments.
 class RecurringPlanScreen extends StatefulWidget {
@@ -233,6 +234,17 @@ class _RecurringPlanScreenState extends State<RecurringPlanScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool inSubPage = _creating || (_selectedPlanId > 0 && _detail != null);
+    final String keyId = _creating
+        ? 'create-$_business'
+        : (_selectedPlanId > 0 ? 'detail-$_selectedPlanId' : 'list');
+    return PortalPageSwitcher(
+      forward: inSubPage,
+      child: KeyedSubtree(key: ValueKey<String>(keyId), child: _buildBody(context)),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
 

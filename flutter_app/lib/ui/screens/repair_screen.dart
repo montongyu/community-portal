@@ -12,6 +12,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 import '../widgets/portal_tabs.dart';
 
 enum _RepairMode { orders, publicRepair, waterDelivery, privateDrainage }
@@ -318,6 +319,15 @@ class _RepairScreenState extends State<RepairScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isSubPage = _mode != _RepairMode.orders || (_selectedOrderId > 0 && _detail != null);
+    final String keyId = _selectedOrderId > 0 ? 'detail-$_selectedOrderId' : 'mode-${_mode.name}';
+    return PortalPageSwitcher(
+      forward: isSubPage,
+      child: KeyedSubtree(key: ValueKey<String>(keyId), child: _buildBody(context)),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
 

@@ -11,6 +11,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 import '../widgets/portal_tabs.dart';
 
 enum _BillTab { bills, links }
@@ -253,6 +254,17 @@ class _BillScreenState extends State<BillScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool inDetail = _selectedBillId > 0 && _detail != null;
+    return PortalPageSwitcher(
+      forward: inDetail,
+      child: KeyedSubtree(
+        key: ValueKey<String>(inDetail ? 'bill-$_selectedBillId' : 'list-${_tab.name}'),
+        child: _buildBody(context),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
 

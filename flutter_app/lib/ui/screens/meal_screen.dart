@@ -9,6 +9,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 import '../widgets/portal_tabs.dart';
 
 enum _MealTab { menu, orders }
@@ -254,6 +255,20 @@ class _MealScreenState extends State<MealScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool inDetail =
+        _quote != null || (_tab == _MealTab.orders && _selectedOrderId > 0 && _orderDetail != null);
+    final String keyId = _quote != null
+        ? 'quote'
+        : (_tab == _MealTab.orders && _selectedOrderId > 0
+              ? 'order-$_selectedOrderId'
+              : 'tab-${_tab.name}');
+    return PortalPageSwitcher(
+      forward: inDetail,
+      child: KeyedSubtree(key: ValueKey<String>(keyId), child: _buildBody(context)),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
     final int totalCount = _quantities.values.fold<int>(0, (int sum, int item) => sum + item);

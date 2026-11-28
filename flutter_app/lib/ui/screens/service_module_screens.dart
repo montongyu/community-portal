@@ -9,8 +9,9 @@ import '../../state/app_controller.dart';
 import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/appearance_sheet.dart';
-import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_avatar.dart';
+import '../widgets/portal_motion.dart';
 
 /// Profile, preset/custom avatar upload, password change, and visual appearance screen.
 class ProfileScreen extends StatefulWidget {
@@ -28,16 +29,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const List<(String, String)> _presetAvatars = <(String, String)>[
-    ('initial', '默认首字'),
-    ('av-01', '晨曦绿'),
-    ('av-02', '晴空蓝'),
-    ('av-03', '暖阳橙'),
-    ('av-04', '暮紫'),
-    ('av-05', '松烟灰'),
-    ('av-06', '珊瑚红'),
-  ];
-
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
@@ -140,7 +131,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final UserProfile? profile = widget.app.profile;
     final PortalPalette palette = portalPaletteOf(context);
     final ThemeData theme = Theme.of(context);
-    final bool hasCustomAvatar = (profile?.avatarId ?? 'initial') != 'initial';
 
     return ListView(
       padding: const EdgeInsets.all(20),
@@ -158,22 +148,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: <Widget>[
               Row(
                 children: <Widget>[
-                  Container(
-                    width: 72,
-                    height: 72,
-                    decoration: BoxDecoration(
-                      color: palette.surfaceSoft,
-                      border: Border.all(color: palette.border),
-                    ),
-                    alignment: Alignment.center,
-                    child: hasCustomAvatar
-                        ? AuthPhotoView(
-                            api: widget.app.api,
-                            path: '/profile/avatar?v=${profile?.avatarId ?? ''}',
-                            height: 72,
-                            placeholderText: profile?.initialLetter ?? '邻',
-                          )
-                        : Text(profile?.initialLetter ?? '邻', style: theme.textTheme.headlineSmall),
+                  PortalAvatar(
+                    api: widget.app.api,
+                    avatarId: profile?.avatarId ?? 'initial',
+                    displayName: profile?.displayName ?? '邻',
+                    isSelf: true,
+                    size: 72,
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -202,7 +182,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: _presetAvatars.map(((String, String) entry) {
+                children: kPortalPresetAvatars.map(((String, String) entry) {
                   final bool selected = profile?.avatarId == entry.$1;
                   return OutlinedButton(
                     onPressed: widget.module.saving
@@ -237,9 +217,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 spacing: 10,
                 runSpacing: 10,
                 children: <Widget>[
-                  FilledButton(
-                    onPressed: widget.module.saving ? null : () => unawaited(_saveProfile()),
-                    child: const Text('保存资料'),
+                  PortalActionButton(
+                    label: '保存资料',
+                    loading: widget.module.saving,
+                    onPressed: () => unawaited(_saveProfile()),
                   ),
                   OutlinedButton(
                     onPressed: () => unawaited(showAppearanceSheet(context, widget.app)),

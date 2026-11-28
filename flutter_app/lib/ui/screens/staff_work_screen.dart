@@ -9,6 +9,7 @@ import '../../state/app_controller.dart';
 import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 
 /// Unified operational workbench for restaurant staff, couriers, service partners, and pet carers.
 class StaffWorkScreen extends StatefulWidget {
@@ -200,6 +201,19 @@ class _StaffWorkScreenState extends State<StaffWorkScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool inDetail = _selectedId > 0 && _detailData != null;
+    return PortalPageSwitcher(
+      forward: inDetail,
+      child: KeyedSubtree(
+        key: ValueKey<String>(
+          inDetail ? 'staff-${widget.section.name}-$_selectedId' : 'staff-${widget.section.name}',
+        ),
+        child: _buildBody(context),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
 

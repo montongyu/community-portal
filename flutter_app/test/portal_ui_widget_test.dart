@@ -104,6 +104,49 @@ void main() {
       expect(find.text('交电费'), findsOneWidget);
     });
 
+    testWidgets(
+      'workbench, square avatars, and calendar month switching render and transition cleanly',
+      (WidgetTester tester) async {
+        useTestViewport(tester, const Size(1280, 820));
+        final PortalApiClient api = PortalApiClient(
+          baseUrl: 'https://example.test',
+          httpClient: createPortalMockClient(),
+        );
+        final AppController app = AppController(api: api, store: SettingsStore());
+        addTearDown(() {
+          app.dispose();
+          api.dispose();
+        });
+
+        await app.updateEndpoint('https://example.test');
+        await app.login(username: 'campus_resident', password: 'pw');
+
+        await tester.pumpWidget(CommunityPortalApp(app: app));
+        await tester.pumpAndSettle();
+
+        expect(find.text('公共报修处理'), findsOneWidget);
+        expect(find.text('本周助餐配送'), findsOneWidget);
+        expect(find.text('#9 · 水费读数复核'), findsOneWidget);
+        expect(find.text('已提交路灯报修'), findsOneWidget);
+
+        app.selectSection(PortalSection.square);
+        await tester.pumpAndSettle();
+        expect(find.text('周末广场跳蚤市场公告'), findsOneWidget);
+        expect(find.text('张阿姨'), findsOneWidget);
+        expect(find.byIcon(Icons.terrain_outlined), findsOneWidget);
+
+        app.selectSection(PortalSection.calendar);
+        await tester.pumpAndSettle();
+        expect(find.text('2026 年 11 月'), findsOneWidget);
+        expect(find.text('交电费'), findsOneWidget);
+
+        await tester.tap(find.text('下月 ›'));
+        await tester.pumpAndSettle();
+        expect(find.text('2026 年 12 月'), findsOneWidget);
+        expect(find.text('十二月物业缴费'), findsOneWidget);
+      },
+    );
+
     testWidgets('admin shell displays governance sidebar and loads AdminConsoleScreen sections', (
       WidgetTester tester,
     ) async {

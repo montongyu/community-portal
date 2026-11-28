@@ -54,20 +54,28 @@ class PortalSegmentedTabs<T> extends StatelessWidget {
               final bool isSelected = option.value == selected;
               return Padding(
                 padding: const EdgeInsets.only(right: 2),
-                child: Material(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutCubic,
                   color: isSelected ? palette.surface : Colors.transparent,
-                  child: InkWell(
-                    onTap: () => onSelected(option.value),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 36),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                        child: Center(
-                          child: Text(
-                            option.label,
-                            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: isSelected ? palette.ink : palette.muted,
-                              fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: () => onSelected(option.value),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 36),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                          child: Center(
+                            child: AnimatedDefaultTextStyle(
+                              duration: const Duration(milliseconds: 160),
+                              curve: Curves.easeOutCubic,
+                              style: (Theme.of(context).textTheme.labelLarge ?? const TextStyle())
+                                  .copyWith(
+                                    color: isSelected ? palette.ink : palette.muted,
+                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                                  ),
+                              child: Text(option.label),
                             ),
                           ),
                         ),

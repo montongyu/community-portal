@@ -8,6 +8,7 @@ import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/auth_photo_view.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 
 /// Unified community administrator console covering all 16 governance & operations sections.
 class AdminConsoleScreen extends StatefulWidget {
@@ -168,6 +169,19 @@ class _AdminConsoleScreenState extends State<AdminConsoleScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool inSubPage = _creatingBill || (_selectedId > 0 && _detail != null);
+    final String keyId = _creatingBill
+        ? 'admin-create-bill'
+        : (_selectedId > 0
+              ? 'admin-${widget.section.name}-$_selectedId'
+              : 'admin-${widget.section.name}');
+    return PortalPageSwitcher(
+      forward: inSubPage,
+      child: KeyedSubtree(key: ValueKey<String>(keyId), child: _buildBody(context)),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
 

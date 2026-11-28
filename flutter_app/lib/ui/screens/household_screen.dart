@@ -7,6 +7,7 @@ import '../../state/app_controller.dart';
 import '../../state/module_controller.dart';
 import '../theme/portal_theme.dart';
 import '../widgets/plan_card.dart';
+import '../widgets/portal_motion.dart';
 
 enum _HomeView { list, detail, handoffs, archive }
 
@@ -255,6 +256,16 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return PortalPageSwitcher(
+      forward: _view != _HomeView.list,
+      child: KeyedSubtree(
+        key: ValueKey<String>('${_view.name}-$_homeId'),
+        child: _buildBody(context),
+      ),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final PortalPalette palette = portalPaletteOf(context);
 

@@ -377,12 +377,14 @@ class WorkbenchItem {
     required this.count,
     required this.contextText,
     required this.isRisk,
+    this.href = '',
   });
 
   /// Parses an entry from backend JSON.
   factory WorkbenchItem.fromJson(Map<String, Object?> map) => WorkbenchItem(
     label: jsonString(map, 'label'),
-    target: jsonString(map, 'target'),
+    target: jsonString(map, 'target', jsonString(map, 'href')),
+    href: jsonString(map, 'href', jsonString(map, 'target')),
     count: jsonInt(map, 'count'),
     contextText: jsonString(map, 'context'),
     isRisk: jsonBool(map, 'risk'),
@@ -393,6 +395,9 @@ class WorkbenchItem {
 
   /// Target route path.
   final String target;
+
+  /// Concrete link href returned by `/workbench`.
+  final String href;
 
   /// Numeric badge count.
   final int count;

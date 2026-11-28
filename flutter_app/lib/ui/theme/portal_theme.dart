@@ -224,6 +224,8 @@ ThemeData buildPortalTheme({required Brightness brightness, required AppearanceS
       style: FilledButton.styleFrom(
         backgroundColor: palette.accent,
         foregroundColor: palette.onAccent,
+        overlayColor: palette.onAccent.withValues(alpha: 0.14),
+        animationDuration: const Duration(milliseconds: 160),
         minimumSize: const Size(48, 44),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         shape: const RoundedRectangleBorder(),
@@ -234,6 +236,8 @@ ThemeData buildPortalTheme({required Brightness brightness, required AppearanceS
       style: OutlinedButton.styleFrom(
         foregroundColor: palette.ink,
         backgroundColor: palette.surface,
+        overlayColor: palette.ink.withValues(alpha: 0.08),
+        animationDuration: const Duration(milliseconds: 160),
         side: BorderSide(color: palette.border),
         minimumSize: const Size(48, 44),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -244,6 +248,8 @@ ThemeData buildPortalTheme({required Brightness brightness, required AppearanceS
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: palette.ink,
+        overlayColor: palette.ink.withValues(alpha: 0.08),
+        animationDuration: const Duration(milliseconds: 160),
         minimumSize: const Size(44, 40),
         shape: const RoundedRectangleBorder(),
         textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w500),

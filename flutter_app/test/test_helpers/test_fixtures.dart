@@ -154,15 +154,16 @@ MockClient createPortalMockClient({
     if (path == '/api/mobile/v1/messages/unread') {
       return jsonResponse(<String, Object?>{'unreadCount': 2});
     }
-    if (path.startsWith('/api/mobile/v1/workspaces/')) {
+    if (path == '/api/mobile/v1/workbench' || path.startsWith('/api/mobile/v1/workspaces/')) {
       return jsonResponse(<String, Object?>{
         'groups': <Map<String, Object?>>[
           <String, Object?>{
             'label': '待办事务',
-            'active': <Map<String, Object?>>[
+            'items': <Map<String, Object?>>[
               <String, Object?>{
                 'label': '公共报修处理',
                 'target': '/resident/repairs',
+                'href': '/resident/repairs',
                 'count': 1,
                 'context': '今日',
                 'risk': false,
@@ -170,7 +171,63 @@ MockClient createPortalMockClient({
             ],
           },
         ],
+        'upcoming': <Map<String, Object?>>[
+          <String, Object?>{
+            'title': '本周助餐配送',
+            'context': '明天 11:30',
+            'href': '/resident/meals/orders',
+          },
+        ],
+        'incidents': <Map<String, Object?>>[
+          <String, Object?>{'id': 9, 'title': '水费读数复核', 'context': '跟进中', 'href': '/incidents/9'},
+        ],
+        'history': <Map<String, Object?>>[
+          <String, Object?>{
+            'title': '已提交路灯报修',
+            'context': '已完成',
+            'href': '/resident/repairs',
+            'at': '2026-11-27',
+          },
+        ],
       });
+    }
+    if (path == '/api/mobile/v1/square/posts') {
+      return jsonResponse(<String, Object?>{
+        'categories': <String>['邻里交流', '社区互助'],
+        'posts': <Map<String, Object?>>[
+          <String, Object?>{
+            'id': 31,
+            'title': '周末广场跳蚤市场公告',
+            'category': '邻里交流',
+            'excerpt': '本周六上午 9 点在中心广场举办。',
+            'author': '张阿姨',
+            'authorId': 11,
+            'authorAvatarId': 'mountain',
+            'createdAt': '2026-11-27 10:00',
+            'votes': 5,
+            'replyCount': 2,
+          },
+          <String, Object?>{
+            'id': 32,
+            'title': '寻找丢失的小猫',
+            'category': '社区互助',
+            'excerpt': '橘白相间，昨晚走失。',
+            'author': '陈同学',
+            'authorId': 12,
+            'authorAvatarId': 'upload-11111111-1111-1111-1111-111111111111',
+            'createdAt': '2026-11-27 12:30',
+            'votes': 3,
+            'replyCount': 1,
+          },
+        ],
+      });
+    }
+    if (path.startsWith('/api/mobile/v1/square/avatars/')) {
+      return http.Response.bytes(
+        kTinyPngBytes,
+        200,
+        headers: const <String, String>{'content-type': 'image/png'},
+      );
     }
     if (path == '/api/mobile/v1/meals') {
       return jsonResponse(<String, Object?>{
@@ -242,20 +299,54 @@ MockClient createPortalMockClient({
       });
     }
     if (path == '/api/mobile/v1/calendar') {
+      final String requestedMonth = request.url.queryParameters['month'] ?? '2026-11';
+      if (requestedMonth == '2026-12') {
+        return jsonResponse(<String, Object?>{
+          'month': '2026-12',
+          'today': '2026-11-28',
+          'date': '2026-12-01',
+          'previous': '2026-11',
+          'next': '2027-01',
+          'count': 1,
+          'days': <Map<String, Object?>>[
+            <String, Object?>{
+              'date': '2026-12-01',
+              'inMonth': true,
+              'entries': <Map<String, Object?>>[
+                <String, Object?>{
+                  'id': 18,
+                  'category': 'MEMO',
+                  'categoryLabel': '家庭备忘',
+                  'title': '十二月物业缴费',
+                  'timeLabel': '09:00',
+                  'statusLabel': '备忘',
+                },
+              ],
+            },
+          ],
+        });
+      }
       return jsonResponse(<String, Object?>{
         'month': '2026-11',
+        'today': '2026-11-28',
         'date': '2026-11-28',
+        'previous': '2026-10',
+        'next': '2026-12',
+        'count': 1,
         'days': <Map<String, Object?>>[
-          <String, Object?>{'date': '2026-11-28', 'count': 1},
-        ],
-        'entries': <Map<String, Object?>>[
           <String, Object?>{
-            'id': 7,
-            'category': 'MEMO',
-            'categoryLabel': '家庭备忘',
-            'title': '交电费',
-            'time': '10:00',
-            'statusLabel': '备忘',
+            'date': '2026-11-28',
+            'inMonth': true,
+            'entries': <Map<String, Object?>>[
+              <String, Object?>{
+                'id': 7,
+                'category': 'MEMO',
+                'categoryLabel': '家庭备忘',
+                'title': '交电费',
+                'timeLabel': '10:00',
+                'statusLabel': '备忘',
+              },
+            ],
           },
         ],
       });
