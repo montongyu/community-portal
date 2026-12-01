@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Strict Android Lint configuration for Community Portal (com.community.portal.android).
+  To enable in android/app/build.gradle.kts:
+
+  android {
+      lint {
+          lintConfig = file("lint.xml")
+          abortOnError = true
+          warningsAsErrors = false
+      }
+  }
+-->
+<lint>
+    <!-- API compatibility & runtime permissions -->
+    <issue id="NewApi" severity="error" />
+    <issue id="InlinedApi" severity="error" />
+    <issue id="MissingPermission" severity="error" />
+    <issue id="ProtectedPermissions" severity="error" />
+
+    <!-- Resource lifecycle & storage safety -->
+    <issue id="CheckResult" severity="error" />
+    <issue id="Recycle" severity="error" />
+    <issue id="CommitPrefEdits" severity="error" />
+    <issue id="ApplySharedPref" severity="error" />
+
+    <!-- Jetpack Compose & Coroutine correctness -->
+    <issue id="CoroutineCreationDuringComposition" severity="error" />
+    <issue id="RememberReturnType" severity="error" />
+    <issue id="MutableCollectionMutableState" severity="error" />
+    <issue id="UnrememberedMutableState" severity="error" />
+    <issue id="StateFlowValueCalledInComposition" severity="error" />
+    <issue id="FlowOperatorInvokedInComposition" severity="error" />
+    <issue id="ModifierParameter" severity="error" />
+
+    <!-- Transport & release security -->
+    <issue id="HardcodedDebugMode" severity="error" />
+    <issue id="UsesCleartextTraffic" severity="error">
+        <ignore path="src/debug/AndroidManifest.xml" />
+    </issue>
+    <issue id="TrustAllX509TrustManager" severity="error" />
+    <issue id="BadHostnameVerifier" severity="error" />
+    <issue id="AllowAllHostnameVerifier" severity="error" />
+
+    <!-- Style & accessibility checks -->
+    <issue id="ContentDescription" severity="warning" />
+    <issue id="UnusedResources" severity="warning" />
+</lint>
