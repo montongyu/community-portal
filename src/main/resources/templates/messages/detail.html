@@ -10,7 +10,7 @@
     <th:block th:if="${message.manual()}">
       <dl th:replace="~{manual-reminder/facts :: facts(${manualReminder})}"></dl>
       <p th:if="${incidentId != null}"><a class="button quiet"
-         th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 #${incidentId}|"></a></p>
+         th:href="@{/resident/incidents/{id}(id=${incidentId})}" th:text="|查看关联异常 ${incidentId}|"></a></p>
     </th:block>
     <th:block th:if="${!message.business() && !message.service() && !message.repair() && !message.meal() && !message.manual() && !message.expired()}">
       <p th:if="${message.overdue(today)}">已过截止日期，缴费情况待确认</p>

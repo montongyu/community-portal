@@ -45,7 +45,7 @@ final class MealProgress {
         parallel.add(
             new Step(
                 "有确认权限的居民",
-                "核对替换提案 #" + proposal.id() + " 并答复。",
+                "核对替换提案 " + proposal.id() + " 并答复。",
                 link(true, "查看替换提案", "#meal-substitution-" + proposal.id())));
       }
     }

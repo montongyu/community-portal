@@ -7,8 +7,8 @@
     <h2 th:text="|本次可处理 ${batch.rows.size()} 条|"></h2>
     <p th:if="${!batch.note.empty}" th:text="|受理说明 · ${batch.note}|"></p>
     <ul class="record-list">
-      <li th:each="row : ${batch.rows}" th:text="|工单 #${row.id} · ${row.label}|"></li>
-      <li th:each="row : ${batch.skipped}" th:text="|#${row.id} · ${row.outcome} · ${row.reason}|"></li>
+      <li th:each="row : ${batch.rows}" th:text="|工单 ${row.id} · ${row.label}|"></li>
+      <li th:each="row : ${batch.skipped}" th:text="|${row.id} · ${row.outcome} · ${row.reason}|"></li>
     </ul>
     <p class="notice" th:if="${batch.operation.name() == 'ASSIGN' && batch.partners.empty}">
       没有同时满足这批工单条件的接手人。请按类别或时段分批选择。

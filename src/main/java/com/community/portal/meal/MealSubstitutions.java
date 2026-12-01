@@ -171,7 +171,7 @@ public class MealSubstitutions {
         .param("proposal", proposal)
         .param("order", id)
         .update();
-    orders.event(id, order.status(), actor, "原菜无法供应，提出替换 #" + proposal + "，待用户确认。");
+    orders.event(id, order.status(), actor, "原菜无法供应，提出替换 " + proposal + "，待用户确认。");
     return proposal;
   }
 
@@ -220,7 +220,7 @@ public class MealSubstitutions {
         id,
         order.status(),
         actor,
-        accepted ? "用户同意替换 #" + proposal : "用户拒绝替换 #" + proposal + "，原明细保留，待餐厅跟进。");
+        accepted ? "用户同意替换 " + proposal : "用户拒绝替换 " + proposal + "，原明细保留，待餐厅跟进。");
   }
 
   String acceptanceBlock(MealOrders.Order order, Detail detail) {
@@ -270,7 +270,7 @@ public class MealSubstitutions {
         == 0) {
       throw MealCheckout.conflict("该提案已处理，请刷新订单。");
     }
-    orders.event(id, order.status(), actor, "餐厅撤回替换 #" + proposal + "，原明细保留：" + reason.strip());
+    orders.event(id, order.status(), actor, "餐厅撤回替换 " + proposal + "，原明细保留：" + reason.strip());
   }
 
   private Booking booking(long order) {

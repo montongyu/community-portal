@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('信誉预警详情', ~{::main})}">
 <main th:with="item=${detail.warning}, base=${'/admin/repair-partners/' + partner.id + '/quality'}">
   <p><a class="button quiet back-link" th:href="@{${base}}">返回服务信誉</a></p>
-  <h1 th:text="|预警 #${item.id} · ${item.indicator.label}|"></h1>
+  <h1 th:text="|预警 ${item.id} · ${item.indicator.label}|"></h1>
   <section class="panel stack">
     <dl class="details">
       <dt>合作人员</dt><dd th:text="${partner.displayName}"></dd>
@@ -15,7 +15,7 @@
     <h2>关联工单</h2>
     <ul class="record-list">
       <li th:each="id : ${detail.orderIds}">
-        <a th:href="@{/admin/repairs/{id}(id=${id})}" th:text="|工单 #${id}|"></a>
+        <a th:href="@{/admin/repairs/{id}(id=${id})}" th:text="|工单 ${id}|"></a>
         <a class="button quiet" th:href="@{/admin/incidents/origins/REPAIR/{id}(id=${id})}">查看或登记工单异常</a>
       </li>
     </ul>

@@ -77,9 +77,14 @@
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
   </section>
-  <section class="panel" id="convenience-settings">
-    <h2>便民服务设置</h2>
-    <p class="secondary" th:text="${checkFee == null ? '上门检查费未配置。' : '当前上门检查费 ¥' + checkFee}"></p>
+  <details class="panel convenience-panel" id="convenience-settings">
+    <summary class="convenience-summary">
+      <span class="convenience-summary-text">
+        <strong>便民服务设置</strong>
+        <small class="secondary" th:text="${checkFee == null ? '上门检查费未配置' : '上门检查费 ¥' + checkFee}"></small>
+      </span>
+      <span class="status convenience-badge">设置</span>
+    </summary>
     <form class="stack" method="post" th:action="@{/admin/community-catalog/repair-check-fee}">
       <label>住户下水疏通上门检查费（元）
         <input name="amount" type="number" min="0" max="99999999.99" step="0.01" th:value="${checkFee}" required>
@@ -87,6 +92,6 @@
       <p class="secondary">保存后仅影响新预约，已提交订单的金额继续沿用预约时公示的金额。</p>
       <div><button type="submit">保存检查费</button></div>
     </form>
-  </section>
+  </details>
 </main>
 </html>

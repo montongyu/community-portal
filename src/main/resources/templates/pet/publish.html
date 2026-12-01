@@ -38,7 +38,7 @@
         <label class="check" th:each="item : ${items}"><input type="checkbox" name="items" th:value="${item.name()}"><span th:text="${item.label}"></span></label>
       </fieldset>
       <div class="form-grid">
-        <label>模拟报酬（元）<input type="number" name="fee" min="0" max="99999999.99" step="0.01" required></label>
+        <label>服务报酬（元）<input type="number" name="fee" min="0" max="99999999.99" step="0.01" required></label>
         <label>计费方式<select name="feeBasis" required><option th:each="fee : ${fees}" th:value="${fee.name()}" th:text="${fee.label}"></option></select></label>
       </div>
       <label>照护卡<textarea name="careCard" maxlength="1200" required placeholder="喂养用量、宠物习惯、出入注意事项与异常联系顺序。地址和联系方式填写在下方。"></textarea></label>

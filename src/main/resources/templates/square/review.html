@@ -3,7 +3,7 @@
 <main data-workflow-actions>
   <p><a class="button quiet back-link" data-list-back
      th:href="@{${listContext == null || (listContext.back == listContext.root && post.deleted()) ? '/admin/square/reviews?archived=' + post.deleted() : listContext.back}}">返回审核列表</a></p>
-  <h1 th:text="|#${post.id} · ${post.title}|"></h1>
+  <h1 th:text="|${post.id} · ${post.title}|"></h1>
   <p class="notice error" role="alert" th:if="${reviewError != null && (post.deleted() || post.status.name() != 'PENDING' || post.version != post.latestVersion)}" th:text="${reviewError}"></p>
   <section class="panel">
     <p class="secondary" th:text="|${post.author} · ${post.category} · ${#temporals.format(post.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
@@ -45,8 +45,8 @@
     <h3 th:text="|回复 ${audit.replies.size()}|"></h3>
     <ul class="record-list" th:unless="${audit.replies.empty}">
       <li th:each="reply : ${audit.replies}">
-        <strong th:text="|回复 #${reply.id} · ${reply.author}|"></strong>
-        <span th:if="${reply.parentId != null}" th:text="|回复给 #${reply.parentId}|"></span>
+        <strong th:text="|回复 ${reply.id} · ${reply.author}|"></strong>
+        <span th:if="${reply.parentId != null}" th:text="|回复给 ${reply.parentId}|"></span>
         <span class="secondary" th:text="|点赞 ${reply.likes}|"></span>
         <span class="status" th:if="${reply.formerBest}">历史最佳答案</span>
         <p class="square-body" th:text="${reply.body}"></p>
@@ -55,7 +55,7 @@
     <h3 th:text="|举报 ${audit.reports.size()}|"></h3>
     <ul class="record-list" th:unless="${audit.reports.empty}">
       <li th:each="report : ${audit.reports}">
-        <a th:href="@{/admin/square/reports/{id}(id=${report.id})}" th:text="|举报 #${report.id} · ${report.reporter}|"></a>
+        <a th:href="@{/admin/square/reports/{id}(id=${report.id})}" th:text="|举报 ${report.id} · ${report.reporter}|"></a>
       </li>
     </ul>
   </section>

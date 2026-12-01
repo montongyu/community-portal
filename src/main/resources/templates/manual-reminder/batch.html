@@ -9,7 +9,7 @@
     <p>草稿负责人为当前管理员。生成后可逐条查看接收范围并单独确认发送。</p>
     <ul class="record-list">
       <li th:each="row : ${batch.accounts}" th:text="|${row.kind.label} · ${row.accountNumber}|"></li>
-      <li th:each="row : ${batch.skipped}" th:text="|#${row.id} · ${row.outcome} · ${row.reason}|"></li>
+      <li th:each="row : ${batch.skipped}" th:text="|${row.id} · ${row.outcome} · ${row.reason}|"></li>
     </ul>
     <form class="stack" method="post" th:action="@{/admin/utility-reminders/batch}" th:unless="${batch.accounts.empty}">
       <input type="hidden" name="key" th:value="${batch.key}">

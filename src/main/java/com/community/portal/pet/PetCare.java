@@ -524,7 +524,7 @@ public class PetCare implements CalendarSource {
         || form.fee().signum() < 0
         || form.fee().stripTrailingZeros().scale() > 2
         || form.fee().compareTo(new BigDecimal("99999999.99")) > 0) {
-      throw bad("请输入有效的模拟报酬，最多两位小数。");
+      throw bad("请输入有效的报酬，最多两位小数。");
     }
     FormText.required(form.careCard(), "照护卡", 1200);
     FormText.required(form.address(), "照护地址", 250);
@@ -889,7 +889,7 @@ public class PetCare implements CalendarSource {
       throw conflict("双方确认实体钥匙归还后可验收。");
     }
     state(id, State.VERIFIED);
-    event(id, actor, "主人验收（模拟结算）：" + FormText.required(note, "验收说明", 300));
+    event(id, actor, "主人验收（服务结算）：" + FormText.required(note, "验收说明", 300));
   }
 
   @Transactional

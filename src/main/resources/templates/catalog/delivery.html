@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('助餐订单与配送交接', ~{::main})}">
 <main data-workflow-actions th:with="route=${'/admin/community-catalog/delivery/' + entry.id}">
   <th:block th:replace="~{catalog/parts :: header}"></th:block>
-  <h1 th:text="|助餐 #${entry.id} · ${entry.restaurant}|"></h1>
+  <h1 th:text="|助餐 ${entry.id} · ${entry.restaurant}|"></h1>
   <section class="panel">
     <h2>配送交接</h2>
     <p><span class="status" th:text="${entry.status.label}"></span>

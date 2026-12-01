@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('人工提醒详情', ~{::main})}">
 <main th:with="entry=${detail.reminder}">
-  <th:block th:replace="~{household/utility-tabs :: heading('reminders', |人工提醒 #${entry.id} · ${entry.category.label}|, '', @{/admin/utility-reminders}, '返回人工提醒')}"></th:block>
+  <th:block th:replace="~{household/utility-tabs :: heading('reminders', |人工提醒 ${entry.id} · ${entry.category.label}|, '', @{/admin/utility-reminders}, '返回人工提醒')}"></th:block>
   <p data-operation-result="success" class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
   <section class="panel">
     <dl th:replace="~{manual-reminder/facts :: facts(${entry})}"></dl>
     <p class="secondary" th:text="|${entry.creator} 登记于 ${#temporals.format(entry.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
     <a th:if="${incidentId != null}" class="button quiet" th:href="@{/admin/incidents/{id}(id=${incidentId})}"
-       th:text="|查看关联异常 #${incidentId}|"></a>
+       th:text="|查看关联异常 ${incidentId}|"></a>
     <a th:if="${incidentId == null && (entry.status.name() == 'CHECK' || entry.status.name() == 'FOLLOW_UP')}"
        class="button quiet" th:href="@{/admin/utility-reminders/{id}/incident(id=${entry.id})}">转入异常中心</a>
   </section>
@@ -29,7 +29,7 @@
       <li th:each="dispatch : ${detail.dispatches}">
         <p th:text="|${dispatch.sender} · ${#temporals.format(dispatch.sentAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')} · 符合条件 ${dispatch.eligibleCount} 位 · 新增 ${dispatch.deliveredCount} 条|"></p>
         <p th:each="item : ${detail.deliveries}" th:if="${item.dispatchId == dispatch.id}"
-           th:text="|${item.recipient}（${item.username}） · 消息 #${item.messageId} · ${#temporals.format(item.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')} · ${item.readAt == null ? '未读' : '已读'}|"></p>
+           th:text="|${item.recipient}（${item.username}） · 消息 ${item.messageId} · ${#temporals.format(item.deliveredAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm:ss')} · ${item.readAt == null ? '未读' : '已读'}|"></p>
       </li>
     </ul>
   </section>

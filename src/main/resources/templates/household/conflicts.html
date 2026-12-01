@@ -9,8 +9,8 @@
       <p class="notice">以下账号已有多条历史归属。请按账号和家庭编号核对原记录，相关账号暂时无法新增家庭归属。</p>
       <ul class="record-list">
         <li th:each="entry : ${conflicts}">
-          <strong th:text="|${entry.displayName}（${entry.username}） · 账号 #${entry.accountId}|"></strong>
-          <p th:text="|${entry.householdName} · 家庭 #${entry.householdId}|"></p>
+          <strong th:text="|${entry.displayName}（${entry.username}） · 账号 ${entry.accountId}|"></strong>
+          <p th:text="|${entry.householdName} · 家庭 ${entry.householdId}|"></p>
         </li>
       </ul>
     </th:block>

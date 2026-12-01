@@ -11,7 +11,7 @@
     <p th:if="${plans.empty}" class="empty-state">暂无可查看的计划。</p>
     <ul class="record-list">
       <li th:each="plan : ${plans}">
-        <a th:href="@{/resident/plans/{id}(id=${plan.id})}" th:text="|计划 #${plan.id} · ${plan.kind.label} · ${plan.name}|"></a>
+        <a th:href="@{/resident/plans/{id}(id=${plan.id})}" th:text="|计划 ${plan.id} · ${plan.kind.label} · ${plan.name}|"></a>
       </li>
     </ul>
   </section>

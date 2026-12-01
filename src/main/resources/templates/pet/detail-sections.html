@@ -7,8 +7,8 @@
         <dt>可到访时段</dt><dd th:text="|${#temporals.format(task.windowStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(task.windowEnd.atZoneSameInstant(@portalZone),'HH:mm')}|"></dd>
         <dt>预计时长</dt><dd th:text="|${task.durationMinutes} 分钟|"></dd>
         <dt>基础清单</dt><dd th:text="${task.services}"></dd>
-        <dt>模拟报酬</dt><dd th:text="|¥${task.fee} · ${task.feeBasis.label}|"></dd>
-        <dt>结算</dt><dd th:text="${state == 'VERIFIED' ? '模拟 · 已验收' : state == 'TERMINATED' ? '模拟 · 已终止' : '模拟 · 待验收'}"></dd>
+        <dt>服务报酬</dt><dd th:text="|¥${task.fee} · ${task.feeBasis.label}|"></dd>
+        <dt>结算</dt><dd th:text="${state == 'VERIFIED' ? '已验收' : state == 'TERMINATED' ? '已终止' : '待验收'}"></dd>
         <th:block th:if="${detail.petName != null}">
           <dt>家庭宠物</dt><dd th:text="${detail.petName}"></dd>
           <dt>档案快照</dt><dd th:text="${detail.petNotes}"></dd>
@@ -87,7 +87,7 @@
   <th:block th:fragment="agreement">
     <section class="panel" th:if="${detail.agreement != null}" th:with="a=${detail.agreement}">
       <h2 th:text="|照护约定第 ${a.version} 版|"></h2>
-      <p th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')} · ¥${a.fee}（模拟 · ${a.feeBasis.label}）|"></p>
+      <p th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')} · ¥${a.fee}（${a.feeBasis.label}）|"></p>
       <p th:text="|清单 · ${a.checklistSnapshot}|"></p>
       <p th:text="${a.careSnapshot}"></p>
       <p th:if="${detail.carerConfirmed}" class="secondary">历史记录：照护者曾确认此约定。</p>

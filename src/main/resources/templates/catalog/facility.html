@@ -23,7 +23,7 @@
     <p>停用后居民可以继续手填报修地点，已关联工单仍可查看和办理。</p>
     <ul class="record-list" th:unless="${inProgress.empty}">
       <li th:each="work : ${inProgress}">
-        <a th:href="@{/admin/repairs/{id}(id=${work.id})}" th:text="|工单 #${work.id}|"></a>
+        <a th:href="@{/admin/repairs/{id}(id=${work.id})}" th:text="|工单 ${work.id}|"></a>
         <span class="status" th:text="${work.status.label}"></span>
       </li>
     </ul>

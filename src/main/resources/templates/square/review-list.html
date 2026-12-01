@@ -13,7 +13,7 @@
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list" th:unless="${posts.empty}">
       <li th:each="post : ${posts}">
-        <a th:href="@{/admin/square/reviews/{id}(id=${post.id},returnTo=${listContext.current})}" th:text="|#${post.id} · ${post.title}|"></a>
+        <a th:href="@{/admin/square/reviews/{id}(id=${post.id},returnTo=${listContext.current})}" th:text="|${post.id} · ${post.title}|"></a>
         <th:block th:replace="~{shared/status :: badge('approval', ${post.status}, ${post.status.label()})}"></th:block>
         <p class="secondary" th:text="|${post.author} · ${post.category} · ${#temporals.format(post.createdAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
       </li>

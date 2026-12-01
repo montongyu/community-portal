@@ -65,7 +65,11 @@ public class MealController {
 
   @GetMapping("/staff/restaurant/meals")
   String restaurants(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("restaurants", access.restaurants(actor));
+    var restaurants = access.restaurants(actor);
+    if (restaurants.size() == 1) {
+      return "redirect:/staff/restaurant/meals/menu/" + restaurants.getFirst().id();
+    }
+    model.addAttribute("restaurants", restaurants);
     model.addAttribute("mealBase", base(actor));
     return "meal/restaurants";
   }
@@ -466,7 +470,7 @@ public class MealController {
     }
     long incident = incidents.reportMealSubstitution(id, description, actor);
     queueContext(filter, actor, redirect);
-    redirect.addFlashAttribute("notice", "已关联异常 #" + incident + "，由社区跟进。");
+    redirect.addFlashAttribute("notice", "已关联异常 " + incident + "，由社区跟进。");
     return redirectOrder(actor, id) + "/substitutions/" + proposal;
   }
 
@@ -520,7 +524,7 @@ public class MealController {
       RedirectAttributes redirect) {
     long incident = incidents.reportMeal(id, category, description, actor);
     queueContext(filter, actor, redirect);
-    redirect.addFlashAttribute("notice", "已关联异常 #" + incident + "，由社区跟进。");
+    redirect.addFlashAttribute("notice", "已关联异常 " + incident + "，由社区跟进。");
     return redirectOrder(actor, id) + "/follow-ups/" + incident;
   }
 

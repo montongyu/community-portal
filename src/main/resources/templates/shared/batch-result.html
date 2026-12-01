@@ -11,8 +11,8 @@
   <section class="panel" aria-label="逐条结果">
     <ul class="record-list">
       <li th:each="row : ${results}">
-        <a th:if="${row.href != null}" th:href="@{${row.href}}" th:text="|#${row.id} · ${row.label}|"></a>
-        <span th:unless="${row.href != null}" th:text="|#${row.id}|"></span>
+        <a th:if="${row.href != null}" th:href="@{${row.href}}" th:text="|${row.id} · ${row.label}|"></a>
+        <span th:unless="${row.href != null}" th:text="|${row.id}|"></span>
         <span th:text="${row.outcome}" class="status"></span>
         <p class="secondary" th:text="${row.reason}"></p>
       </li>

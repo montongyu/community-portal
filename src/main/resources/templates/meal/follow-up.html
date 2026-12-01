@@ -5,8 +5,8 @@
       restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}">返回原订单</a></p>
   <section class="panel stack">
     <p data-operation-result="success" role="status" class="notice" th:if="${notice != null}" th:text="${notice}"></p>
-    <h1 th:text="|异常 #${entry.id} · ${entry.category.label}|"></h1>
-    <p class="secondary" th:text="|关联助餐 #${orderId}，由社区异常中心跟进。|"></p>
+    <h1 th:text="|异常 ${entry.id} · ${entry.category.label}|"></h1>
+    <p class="secondary" th:text="|关联助餐 ${orderId}，由社区异常中心跟进。|"></p>
     <p><span class="status" th:text="${entry.status.label}"></span></p>
   </section>
 </main>

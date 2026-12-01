@@ -141,30 +141,30 @@ public class MobileIncidentController {
         case MEAL -> {
           kind = "MEAL";
           targetId = o.sourceId();
-          label = "查看助餐订单 #" + targetId;
+          label = "查看助餐订单 " + targetId;
         }
         case PET -> {
           kind = "PET";
           targetId = o.sourceId();
-          label = "查看宠物照护 #" + targetId;
+          label = "查看宠物照护 " + targetId;
         }
         case REPAIR -> {
           kind = "REPAIR";
           targetId = o.sourceId();
-          label = "查看报修工单 #" + targetId;
+          label = "查看报修工单 " + targetId;
         }
         case UTILITY_BILL -> {
           if (o.billId() != null) {
             kind = "BILL";
             targetId = o.billId();
-            label = "查看水电账单 #" + targetId;
+            label = "查看水电账单 " + targetId;
           }
         }
         case RECURRING -> {
           if (o.planId() != null) {
             kind = "PLAN";
             targetId = o.planId();
-            label = "查看周期计划 #" + targetId;
+            label = "查看周期计划 " + targetId;
           }
         }
         case UTILITY_MANUAL -> {}

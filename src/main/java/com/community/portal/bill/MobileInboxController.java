@@ -261,12 +261,12 @@ public class MobileInboxController {
           id,
           repair.group(2) != null,
           quoteId,
-          quoteId == null ? "查看工单 #" + id : "查看工单 #" + id + " 报价");
+          quoteId == null ? "查看工单 " + id : "查看工单 " + id + " 报价");
     }
     var meal = MEAL_PATH.matcher(path);
     if (meal.matches()) {
       long id = Long.parseLong(meal.group(1));
-      return new Target("MEAL", id, false, null, "查看助餐订单 #" + id);
+      return new Target("MEAL", id, false, null, "查看助餐订单 " + id);
     }
     if ("/resident/pets/new".equals(path)) {
       return new Target("PET_PUBLISH", 0, false, null, "去发布宠物照护需求");
@@ -274,27 +274,27 @@ public class MobileInboxController {
     var pet = PET_PATH.matcher(path);
     if (pet.matches()) {
       long id = Long.parseLong(pet.group(1));
-      return new Target("PET", id, false, null, "查看宠物照护 #" + id);
+      return new Target("PET", id, false, null, "查看宠物照护 " + id);
     }
     var billLink = BILL_LINK_PATH.matcher(path);
     if (billLink.matches()) {
       long id = Long.parseLong(billLink.group(1));
-      return new Target("BILL_LINK", id, false, null, "查看户号关联申请 #" + id);
+      return new Target("BILL_LINK", id, false, null, "查看户号关联申请 " + id);
     }
     var bill = BILL_PATH.matcher(path);
     if (bill.matches()) {
       long id = Long.parseLong(bill.group(1));
-      return new Target("BILL", id, false, null, "查看水电账单 #" + id);
+      return new Target("BILL", id, false, null, "查看水电账单 " + id);
     }
     var plan = PLAN_PATH.matcher(path);
     if (plan.matches()) {
       long id = Long.parseLong(plan.group(1));
-      return new Target("PLAN", id, false, null, "查看周期计划 #" + id);
+      return new Target("PLAN", id, false, null, "查看周期计划 " + id);
     }
     var incident = INCIDENT_PATH.matcher(path);
     if (incident.matches()) {
       long id = Long.parseLong(incident.group(1));
-      return new Target("INCIDENT", id, false, null, "查看异常记录 #" + id);
+      return new Target("INCIDENT", id, false, null, "查看异常记录 " + id);
     }
     if ("/resident/square/mine".equals(path)) {
       return new Target("SQUARE_MINE", 0, false, null, "查看邻里广场");
@@ -343,7 +343,7 @@ public class MobileInboxController {
           id,
           false,
           null,
-          id == 0 ? route.label() : route.label() + " #" + id);
+          id == 0 ? route.label() : route.label() + " " + id);
     }
     return null;
   }

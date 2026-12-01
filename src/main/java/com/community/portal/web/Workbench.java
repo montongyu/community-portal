@@ -173,7 +173,7 @@ public class Workbench {
               repairs.list(browse, actor, RepairService.Work.valueOf(work)),
               row ->
                   new QueueRow(
-                      "工单 #" + row.id() + " · " + row.location(),
+                      "工单 " + row.id() + " · " + row.location(),
                       row.status().label,
                       path + "/" + row.id()));
       case "/resident/pets", "/staff/carer/pets" ->
@@ -181,7 +181,7 @@ public class Workbench {
               pets.list(browse, actor, work),
               row ->
                   new QueueRow(
-                      "照护 #" + row.id() + " · " + row.services(),
+                      "照护 " + row.id() + " · " + row.services(),
                       row.state().label,
                       path + "/" + row.id()));
       case "/resident/meals/orders", "/staff/courier/meals/orders" ->
@@ -193,7 +193,7 @@ public class Workbench {
                   params.containsKey("substitutionOnly")),
               row ->
                   new QueueRow(
-                      "订单 #" + row.id() + " · " + row.restaurantName(),
+                      "订单 " + row.id() + " · " + row.restaurantName(),
                       row.status().labelFor(row.mode()),
                       path + "/" + row.id()));
       case "/staff/restaurant/meals/orders" -> {
@@ -211,7 +211,7 @@ public class Workbench {
                 actor),
             row ->
                 new QueueRow(
-                    "订单 #" + row.id() + " · " + row.restaurantName(),
+                    "订单 " + row.id() + " · " + row.restaurantName(),
                     row.nextStep(),
                     path + "/" + row.id()));
       }
@@ -220,7 +220,7 @@ public class Workbench {
               bills.workbenchQueue(browse, actor),
               row ->
                   new QueueRow(
-                      "账单 #" + row.id() + " · " + row.label(),
+                      "账单 " + row.id() + " · " + row.label(),
                       row.context(),
                       path + "/" + row.id()));
       default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到该工作队列。");
@@ -355,7 +355,7 @@ public class Workbench {
     return jdbc.sql(
             """
         SELECT label, href, at FROM (
-          SELECT '工单 #'||r.id||' · '||
+          SELECT '工单 '||r.id||' · '||
             CASE e.to_status WHEN 'ACCEPTED' THEN '受理' WHEN 'ASSIGNED' THEN '派单' ELSE '验收' END AS label,
             '/admin/repairs/'||r.id AS href, e.occurred_at AS at
           FROM repair_event e JOIN repair_order r ON r.id=e.order_id
@@ -368,11 +368,11 @@ public class Workbench {
           FROM registration_review v JOIN community_role r ON r.account_id=v.account_id
           WHERE r.community_id=:community
           UNION ALL
-          SELECT '户号关联 #'||q.id||' · '||CASE q.status WHEN 'APPROVED' THEN '已通过' ELSE '已驳回' END,
+          SELECT '户号关联 '||q.id||' · '||CASE q.status WHEN 'APPROVED' THEN '已通过' ELSE '已驳回' END,
             '/admin/utility-links/requests/'||q.id, q.reviewed_at
           FROM utility_link_request q WHERE q.community_id=:community AND q.reviewed_at IS NOT NULL
           UNION ALL
-          SELECT '帖子 #'||p.id||' · '||CASE v.decision WHEN 'APPROVED' THEN '已通过' ELSE '已驳回' END,
+          SELECT '帖子 '||p.id||' · '||CASE v.decision WHEN 'APPROVED' THEN '已通过' ELSE '已驳回' END,
             '/admin/square/reviews/'||p.id, v.reviewed_at
           FROM square_post_review v JOIN square_post p ON p.id=v.post_id
           WHERE p.community_id=:community AND p.deleted_at IS NULL

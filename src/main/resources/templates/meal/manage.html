@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('维护助餐菜单', ~{::main})}">
 <main th:with="menuPath=${mealBase + '/menu/' + restaurant.id}">
-  <p><a class="button quiet back-link" th:href="@{/staff/restaurant/meals}">返回我的餐厅</a></p>
+  <p><a class="button quiet back-link" th:href="@{/staff/restaurant}">返回餐厅工作台</a></p>
   <h1 th:text="|菜单与供餐 · ${restaurant.name}|"></h1>
   <p class="secondary" th:text="|所属社区 · ${currentActor.communityName}|"></p>
   <p class="notice" th:unless="${restaurant.enabled}">餐厅已停用，现有订单仍可从订单列表办理。</p>

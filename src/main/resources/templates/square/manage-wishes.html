@@ -6,7 +6,7 @@
     <p class="empty-state" th:if="${wishes.empty}">本社区暂无建议。</p>
     <ul class="record-list">
       <li th:each="wish : ${wishes}">
-        <a th:href="@{/admin/square/wishlist/{id}(id=${wish.id})}" th:text="|#${wish.id} · ${wish.title}|"></a>
+        <a th:href="@{/admin/square/wishlist/{id}(id=${wish.id})}" th:text="|${wish.id} · ${wish.title}|"></a>
         <span class="status" th:text="${wish.status.label()}"></span>
       </li>
     </ul>

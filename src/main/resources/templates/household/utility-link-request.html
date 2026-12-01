@@ -2,11 +2,11 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('户号关联申请详情', ~{::main})}">
 <main>
   <th:block th:if="${reviewing}">
-    <th:block th:replace="~{household/utility-tabs :: heading('accounts', |户号关联申请 #${request.id}|, '', @{/admin/utility-links}, '返回申请列表')}"></th:block>
+    <th:block th:replace="~{household/utility-tabs :: heading('accounts', |户号关联申请 ${request.id}|, '', @{/admin/utility-links}, '返回申请列表')}"></th:block>
   </th:block>
   <p th:unless="${reviewing}"><a class="button quiet back-link" th:href="@{/resident/bills/link-requests}">返回申请列表</a></p>
   <section class="panel">
-    <h1 th:unless="${reviewing}" th:text="|户号关联申请 #${request.id}|"></h1>
+    <h1 th:unless="${reviewing}" th:text="|户号关联申请 ${request.id}|"></h1>
     <th:block th:replace="~{shared/status :: badge('approval', ${request.status}, ${request.status.label})}"></th:block>
     <dl class="details">
       <dt>申请居民</dt><dd th:text="${request.requesterName}"></dd>
@@ -22,7 +22,7 @@
       </th:block>
       <th:block th:if="${request.previousId != null}">
         <dt>上一份申请</dt><dd><a th:href="@{${(reviewing ? '/admin/utility-links/requests/' : '/resident/bills/link-requests/') + request.previousId}}"
-                                    th:text="|#${request.previousId}|"></a></dd>
+                                    th:text="|${request.previousId}|"></a></dd>
       </th:block>
     </dl>
     <form method="post" class="stack" th:if="${reviewing && request.status.name() == 'PENDING'}"

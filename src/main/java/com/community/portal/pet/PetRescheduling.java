@@ -173,7 +173,7 @@ class PetRescheduling {
         .param("actor", actor.accountId())
         .param("note", reason)
         .update();
-    pets.event(id, actor, "单次改约 #" + changeId + "：" + decision.label + "。");
+    pets.event(id, actor, "单次改约 " + changeId + "：" + decision.label + "。");
   }
 
   private record Slot(OffsetDateTime start, OffsetDateTime end, OffsetDateTime windowEnd) {}

@@ -610,7 +610,7 @@ public class RepairService implements CalendarSource {
         order,
         actor,
         decision == RepairFees.Decision.APPROVED ? "确认费用" : "拒绝报价",
-        "报价 #" + quote + " · " + decision.label + "。");
+        "报价 " + quote + " · " + decision.label + "。");
   }
 
   @Transactional

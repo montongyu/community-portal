@@ -9,7 +9,7 @@
     <ul class="record-list">
       <li th:each="entry : ${requests}">
         <a th:href="@{/resident/bills/link-requests/{id}(id=${entry.id})}"
-           th:text="|${entry.kind.label} · 申请 #${entry.id}|"></a>
+           th:text="|${entry.kind.label} · 申请 ${entry.id}|"></a>
         <span class="status" th:text="${entry.status.label}"></span>
         <p th:text="${#temporals.format(entry.submittedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></p>
         <p th:if="${entry.reviewNote != null}" th:text="${entry.reviewNote}"></p>

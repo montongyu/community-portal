@@ -210,7 +210,7 @@ class PetReplacements {
             .param("actor", actor.accountId())
             .query(Long.class)
             .single();
-    pets.event(id, actor, "提出换人 #" + replacement + "，新约定等待相关人员确认。");
+    pets.event(id, actor, "提出换人 " + replacement + "，新约定等待相关人员确认。");
   }
 
   @Transactional
@@ -280,7 +280,7 @@ class PetReplacements {
     pets.event(
         id,
         actor,
-        "换人 #" + replacement + " 生效，照护约定第 " + (proposal.fromVersion() + 1) + " 版，原照护者临时入户权限已关闭。");
+        "换人 " + replacement + " 生效，照护约定第 " + (proposal.fromVersion() + 1) + " 版，原照护者临时入户权限已关闭。");
   }
 
   @Transactional
@@ -297,7 +297,7 @@ class PetReplacements {
     jdbc.sql("UPDATE pet_application SET trial_allowed = false WHERE id = :app")
         .param("app", proposal.candidateId())
         .update();
-    pets.event(id, actor, "撤回换人 #" + replacement + "，继续按原安排处理。");
+    pets.event(id, actor, "撤回换人 " + replacement + "，继续按原安排处理。");
   }
 
   @Transactional
@@ -317,7 +317,7 @@ class PetReplacements {
         .param("actor", actor.accountId())
         .param("id", replacement)
         .update();
-    pets.event(id, actor, "登记换人 #" + replacement + " 的线下交接结果。");
+    pets.event(id, actor, "登记换人 " + replacement + " 的线下交接结果。");
   }
 
   private Proposal proposal(long task, long id) {

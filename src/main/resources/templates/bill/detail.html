@@ -2,11 +2,11 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('水电账单详情', ~{::main})}">
 <main data-workflow-actions th:with="bill=${detail.bill}, latest=${detail.history[0].version}, admin=${currentActor.role.name() == 'ADMIN'}">
   <th:block th:if="${admin}">
-    <th:block th:replace="~{household/utility-tabs :: heading('bills', |账单 #${bill.id} · ${bill.kind.label}|, '', @{${listContext.back}}, '返回水电账单')}"></th:block>
+    <th:block th:replace="~{household/utility-tabs :: heading('bills', |账单 ${bill.id} · ${bill.kind.label}|, '', @{${listContext.back}}, '返回水电账单')}"></th:block>
   </th:block>
   <th:block th:unless="${admin}">
     <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回水电账单</a></p>
-    <h1 th:text="|账单 #${bill.id} · ${bill.kind.label}|"></h1>
+    <h1 th:text="|账单 ${bill.id} · ${bill.kind.label}|"></h1>
   </th:block>
   <th:block th:replace="~{shared/print :: control}"></th:block>
   <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
@@ -131,7 +131,7 @@
           <h3>账单信息有误反馈</h3>
           <ul class="record-list">
             <li th:each="issue : ${entry.issues}" th:id="|bill-issue-${issue.id}|">
-              <strong th:text="|信息反馈 #${issue.id} · 账单第 ${issue.versionNo} 版|"></strong>
+              <strong th:text="|信息反馈 ${issue.id} · 账单第 ${issue.versionNo} 版|"></strong>
               <p th:text="${issue.note}"></p>
               <p class="secondary" th:text="|${issue.reporter} · ${#temporals.format(issue.reportedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
               <form method="post" th:if="${currentActor.role.name() == 'ADMIN' && issue.incidentId == null}"
@@ -140,7 +140,7 @@
               </form>
               <a th:if="${issue.incidentId != null}" class="button quiet"
                  th:href="@{${(currentActor.role.name() == 'ADMIN' ? '/admin' : '/resident') + '/incidents/' + issue.incidentId}}"
-                 th:text="|查看处理 #${issue.incidentId}|"></a>
+                 th:text="|查看处理 ${issue.incidentId}|"></a>
             </li>
           </ul>
         </th:block>

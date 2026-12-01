@@ -7,7 +7,7 @@
   <p class="empty-state" th:if="${handoffs.empty}">暂无交接事项。</p>
   <section class="panel stack" th:each="item : ${handoffs}" th:id="|handoff-${item.id}|"
            th:with="link=${item.kind.url(item.originalId,admin)}">
-    <h2 th:text="|交接 #${item.id} · ${item.kind.label} #${item.originalId}|"></h2>
+    <h2 th:text="|交接 ${item.id} · ${item.kind.label} ${item.originalId}|"></h2>
     <p th:if="${link != null}"><a class="button quiet" th:href="@{${link}}">打开原记录</a></p>
     <dl class="details">
       <dt>家庭</dt><dd th:text="${item.household}"></dd>

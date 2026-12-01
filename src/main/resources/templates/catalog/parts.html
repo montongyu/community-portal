@@ -17,7 +17,7 @@
     <p th:if="${inProgress.empty}">暂无在办订单。</p>
     <ul class="record-list" th:unless="${inProgress.empty}">
       <li th:each="work : ${inProgress}">
-        <a th:href="@{/admin/community-catalog/delivery/{id}(id=${work.id})}" th:text="|订单 #${work.id}|"></a>
+        <a th:href="@{/admin/community-catalog/delivery/{id}(id=${work.id})}" th:text="|订单 ${work.id}|"></a>
         <span class="status" th:text="${work.status.label}"></span>
       </li>
     </ul>

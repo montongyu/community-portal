@@ -30,9 +30,9 @@
     <ul class="record-list" th:unless="${orders.empty}">
       <li th:each="order : ${orders}" th:with="step=${order.rowProgress(currentActor.role)}, url=${repairBase + '/' + order.id}">
         <label class="check" th:if="${currentActor.role.name() == 'ADMIN' && order.mergedInto == null && (order.status.name() == 'SUBMITTED' || order.status.name() == 'ACCEPTED')}">
-          <input form="repair-batch" type="checkbox" name="ids" th:value="${order.id}"><span class="sr-only" th:text="|选择工单 #${order.id}|"></span>
+          <input form="repair-batch" type="checkbox" name="ids" th:value="${order.id}"><span class="sr-only" th:text="|选择工单 ${order.id}|"></span>
         </label>
-        <a th:href="@{${repairBase + '/' + order.id}(returnTo=${listContext.current})}" th:text="|#${order.id} · ${order.location ?: order.category.label}|"></a>
+        <a th:href="@{${repairBase + '/' + order.id}(returnTo=${listContext.current})}" th:text="|${order.id} · ${order.location ?: order.category.label}|"></a>
         <th:block th:replace="~{shared/status :: badge('repair', ${order.mergedInto == null ? order.status : 'MERGED'}, ${step.state})}"></th:block>
         <p class="secondary" th:text="${order.category.label}"></p>
         <div class="row-detail" th:if="${step.step != null}">
@@ -58,7 +58,7 @@
     <h2>我关注的公共报修</h2>
     <ul class="record-list">
       <li th:each="item : ${followedPublicRepairs}"><a th:href="@{/resident/repairs/{id}/public(id=${item.id})}"
-          th:text="|工单 #${item.id} · ${item.location} · ${item.status.label}|"></a></li>
+          th:text="|工单 ${item.id} · ${item.location} · ${item.status.label}|"></a></li>
     </ul>
   </section>
 </main>

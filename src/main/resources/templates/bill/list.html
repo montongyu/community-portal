@@ -28,7 +28,7 @@
     <ul class="record-list">
       <li th:each="bill : ${bills}" th:with="progress=${bill.rowProgress(currentActor.role)},target=${billBase + '/' + bill.id}">
         <a th:href="@{${billBase + '/' + bill.id}(returnTo=${listContext.current})}"
-           th:text="|账单 #${bill.id} · ${bill.kind.label} · ${bill.accountNumber}|"></a>
+           th:text="|账单 ${bill.id} · ${bill.kind.label} · ${bill.accountNumber}|"></a>
         <th:block th:replace="~{shared/status :: badge('bill', ${bill.status}, ${bill.status.label})}"></th:block>
         <p th:text="|${bill.periodStart} 至 ${bill.periodEnd} · 应缴 ¥${bill.amountDue}|"></p>
         <p class="secondary" th:text="|截止日期 ${bill.dueDate == null ? '未提供' : bill.dueDate}|"></p>

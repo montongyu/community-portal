@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('异常详情', ~{::main})}">
 <main>
   <p><a class="button quiet back-link" th:href="@{${base}}">返回异常列表</a></p>
-  <h1 th:text="|异常 #${incident.id} · ${incident.category.label}|"></h1>
+  <h1 th:text="|异常 ${incident.id} · ${incident.category.label}|"></h1>
   <p data-operation-result="success" class="notice" role="status" th:if="${notice}" th:text="${notice}"></p>
   <p th:if="${currentActor.role.name() == 'ADMIN' && incident.source.name() == 'PET'}">
     <a class="button quiet" th:href="@{/admin/incidents/{id}/pet-records(id=${incident.id})}">照护回执、举报资料与申诉</a>
@@ -13,12 +13,12 @@
       <dt>来源</dt>
       <dd th:if="${origin == null}">
         <a th:if="${admin}" th:href="@{/admin/utility-reminders/{id}(id=${incident.manualReminderId})}"
-           th:text="|人工提醒 #${incident.manualReminderId}|"></a>
+           th:text="|人工提醒 ${incident.manualReminderId}|"></a>
         <a th:unless="${admin}" th:href="@{/resident/messages/{id}(id=${incident.messageId})}"
-           th:text="|人工提醒 #${incident.manualReminderId}|"></a>
+           th:text="|人工提醒 ${incident.manualReminderId}|"></a>
       </dd>
       <dd th:if="${origin != null}">
-        <a th:href="@{${origin.url}}" th:text="|${origin.source.label} #${origin.sourceId}|"></a>
+        <a th:href="@{${origin.url}}" th:text="|${origin.source.label} ${origin.sourceId}|"></a>
       </dd>
       <th:block th:if="${origin == null}">
         <dt>受影响户号</dt><dd th:text="${incident.accountNumber}"></dd>
@@ -26,11 +26,11 @@
       <th:block th:if="${origin != null}">
         <dt>原记录状态</dt><dd th:text="${origin.status}"></dd>
         <th:block th:if="${origin.billId != null}">
-          <dt>相关账单</dt><dd th:text="|账单 #${origin.billId} · 第 ${origin.billVersion} 版|"></dd>
+          <dt>相关账单</dt><dd th:text="|账单 ${origin.billId} · 第 ${origin.billVersion} 版|"></dd>
           <dt>受影响户号</dt><dd th:text="${incident.accountNumber}"></dd>
         </th:block>
         <th:block th:if="${origin.planId != null}">
-          <dt>关联计划</dt><dd th:text="|计划 #${origin.planId}|"></dd>
+          <dt>关联计划</dt><dd th:text="|计划 ${origin.planId}|"></dd>
           <dt>原定日期</dt><dd th:text="${origin.originalDate}"></dd>
           <dt>登记时失败原因</dt><dd th:text="${incident.sourceContext}"></dd>
         </th:block>

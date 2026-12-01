@@ -1051,7 +1051,7 @@ body.portal-app.portal-admin {
   margin: 0;
   padding: 6px 8px;
   border: 0;
-  border-radius: 0;
+  border-radius: 6px;
   box-shadow: none;
   background: transparent;
   color: var(--ink);
@@ -1078,7 +1078,7 @@ body.portal-app.portal-admin {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  border-radius: 0;
+  border-radius: 6px;
   color: var(--ink);
   transition: background-color 140ms ease;
 }
@@ -1246,7 +1246,7 @@ body.portal-app.portal-admin {
 }
 .portal-inset-body {
   flex: 1 1 auto;
-  width: min(1320px, 100%);
+  width: min(1440px, 100%);
   margin-inline: auto;
   padding: 18px 22px 40px;
 }
@@ -1554,72 +1554,435 @@ details:not(.portal-menu):not(.header-account) > summary {
   font-size: 0.83rem;
 }
 
-/* Global Sharp Right-Angle Geometry (0px Border Radius) */
-.portal-inset {
+/* v1.1.0 的全局直角覆盖已移除，恢复各组件的圆角定义 */
+
+/* 标题行右侧操作 / 折叠设置条 / 工作台仪表盘（沿用既有色板与圆角风格） */
+/* 侧栏账号菜单内的退出登录 */
+.sidebar-account-logout {
+  display: grid;
+  margin: 4px 0 0;
+  padding: 4px 0 0;
+  border-top: 1px solid var(--border);
+}
+.sidebar-account-logout button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 40px;
   margin: 0;
-  min-height: 100dvh;
+  padding: 4px 10px;
   border: 0;
-  border-inline-start: 1px solid var(--border);
-  border-radius: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: #b42318;
+  font-size: inherit;
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+.sidebar-account-logout button:hover {
+  background: #fdecec;
+  color: #b42318;
+}
+
+/* 未提供右侧栏时不保留空白栏位，主内容占满可用宽度 */
+.portal-content.with-rail:not(:has(> .square-rail)) {
+  display: block;
+}
+
+.page-heading.heading-split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 18px;
+}
+.page-heading.heading-split > div {
+  min-width: 0;
+}
+.page-heading.heading-split > div h1 {
+  margin-bottom: 0;
+}
+.heading-action {
+  flex: none;
+}
+
+.portal-content details.convenience-panel {
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.portal-content details.convenience-panel > summary.convenience-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 16px 20px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+  list-style: none;
+}
+.portal-content details.convenience-panel > summary.convenience-summary::-webkit-details-marker {
+  display: none;
+}
+.convenience-summary-text {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.convenience-summary-text strong {
+  font-size: 1.02rem;
+  font-weight: 600;
+}
+.convenience-summary-text small {
+  font-size: 0.86rem;
+  font-weight: 400;
+}
+.convenience-badge {
+  flex: none;
+}
+.portal-content details.convenience-panel[open] > summary.convenience-summary {
+  border-bottom: 1px solid var(--border);
+}
+.portal-content details.convenience-panel > form.stack {
+  padding: 16px 20px 18px;
+  margin: 0;
+}
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.stat-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+  font-weight: inherit;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.stat-card:hover {
+  background: var(--surface-soft);
+  border-color: var(--field-border);
+}
+.stat-icon {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--soft-fill);
+  color: var(--subtle-ink);
+}
+.stat-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.stat-body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.stat-body strong {
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.stat-body span {
+  font-size: 0.86rem;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dashboard-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+.dashboard-panel-head h2 {
+  margin-bottom: 0;
+}
+.dashboard-block {
+  margin-bottom: 16px;
+}
+.dashboard-block-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.dashboard-block-head h2 {
+  margin-bottom: 0;
+}
+.dashboard-block-head .secondary {
+  font-size: 0.86rem;
+}
+
+.service-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.service-card {
+  display: grid;
+  gap: 7px;
+  align-content: start;
+  padding: 16px 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--panel-shadow);
+  color: var(--ink);
+  font-weight: inherit;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.service-card:hover {
+  background: var(--surface-soft);
+  border-color: var(--field-border);
+}
+.service-card h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+}
+.service-card p {
+  margin: 0;
+  font-size: 0.87rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.service-enter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--subtle-ink);
+}
+.service-enter svg {
+  width: 14px;
+  height: 14px;
+}
+
+.schedule-panel {
+  margin-bottom: 16px;
+}
+.schedule-list {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+}
+.schedule-list li {
+  display: grid;
+  grid-template-columns: 56px 48px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.schedule-list li:first-child {
+  border-top: 0;
+}
+.schedule-date,
+.schedule-time {
+  font-size: 0.86rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.schedule-title {
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.schedule-title:hover {
+  text-decoration: underline;
+}
+/* 计数标记：零条为灰色，有条目为纯红圆点配白色数字 */
+.count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--soft-fill);
+  color: var(--muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.count-badge.is-active {
+  background: #dc2626;
+  color: #ffffff;
   box-shadow: none;
 }
-.portal-inset-header {
-  border-radius: 0;
+.workbench-links .status.business-status[data-tone="alert"] {
+  background: var(--state-alert-bg);
+  color: var(--state-alert-ink);
 }
-:where(
-  .panel,
-  .portal-content .panel,
-  .portal-content .panel.workflow-progress,
-  .sidebar-brand,
-  .sidebar-brand-mark,
-  .portal-sidebar .portal-nav-link,
-  .sidebar-user,
-  .sidebar-user .account-avatar,
-  .sidebar-trigger,
-  .workbench-links a,
-  .service-icon,
-  button,
-  .button,
-  summary,
-  input,
-  select,
-  textarea,
-  .portal-search,
-  .business-search,
-  .square-tabs,
-  .square-tabs .button,
-  .square-tab-indicator,
-  .status,
-  .preview-badge,
-  .topic-tag,
-  .answer-badge,
-  .identity-badge,
-  .topic-metric,
-  .notice,
-  .empty-state,
-  .portal-dialog,
-  .portal-toast,
-  .portal-choice-panel,
-  .header-account-actions,
-  .appearance-toggle,
-  .appearance-panel,
-  .appearance-modes label > span,
-  .avatar-choice,
-  .appearance-bg-preview,
-  .calendar-grid,
-  .calendar-item,
-  .calendar-day-number time[aria-current="date"],
-  .auth-hero,
-  .auth-main,
-  .meal-photo,
-  .meal-dish-thumb,
-  .meal-card-placeholder,
-  .meal-booking-summary,
-  .photo,
-  .square-stats div,
-  .account-link,
-  .account-avatar,
-  .sample-avatar
-) {
-  border-radius: 0 !important;
+
+/* 仪表盘图标按业务分色，避免统一黑色 */
+.resident-dashboard .stat-grid .stat-card:nth-child(1) .stat-icon,
+.resident-dashboard .service-grid .service-card:nth-child(1) .service-icon {
+  background: #fdf0e2;
+  color: #b45309;
 }
+.resident-dashboard .stat-grid .stat-card:nth-child(2) .stat-icon,
+.resident-dashboard .service-grid .service-card:nth-child(2) .service-icon {
+  background: #e6f4ef;
+  color: #0f766e;
+}
+.resident-dashboard .stat-grid .stat-card:nth-child(3) .stat-icon,
+.resident-dashboard .service-grid .service-card:nth-child(3) .service-icon {
+  background: #fdecec;
+  color: #b42318;
+}
+.resident-dashboard .service-grid .service-card:nth-child(4) .service-icon {
+  background: #f1ecfd;
+  color: #6d28d9;
+}
+.resident-dashboard .service-grid .service-card:nth-child(5) .service-icon {
+  background: #f1f7e3;
+  color: #4d7c0f;
+}
+.resident-dashboard .service-grid .service-card:nth-child(6) .service-icon {
+  background: #fdecf2;
+  color: #be185d;
+}
+.admin-dashboard .stat-grid .stat-card:nth-child(1) .stat-icon {
+  background: #fdecec;
+  color: #b42318;
+}
+.admin-dashboard .stat-grid .stat-card:nth-child(2) .stat-icon {
+  background: #fdf0e2;
+  color: #b45309;
+}
+.admin-dashboard .stat-grid .stat-card:nth-child(3) .stat-icon {
+  background: #e6f4ef;
+  color: #0f766e;
+}
+
+/* 收紧纵向节奏，减少不必要的上下空白 */
+.portal-content > main {
+  padding-top: 6px;
+  padding-bottom: 28px;
+}
+.page-heading {
+  margin-bottom: 14px;
+}
+.page-heading h1 {
+  margin-bottom: 8px;
+}
+.panel {
+  padding: 18px;
+  margin-bottom: 12px;
+}
+.workbench-groups {
+  gap: 12px;
+}
+.stat-grid,
+.service-grid {
+  gap: 12px;
+}
+.stat-grid {
+  margin-bottom: 12px;
+}
+.dashboard-block {
+  margin-bottom: 12px;
+}
+.dashboard-wide .workbench-links a {
+  padding: 8px 10px;
+}
+.dashboard-wide .record-list li {
+  padding: 8px 0;
+}
+
+@media (max-width: 1100px) {
+  .service-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .resident-dashboard .page-heading .dashboard-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .resident-dashboard .page-heading .dashboard-actions > :last-child {
+    grid-column: 1 / -1;
+  }
+  .resident-dashboard .page-heading .dashboard-actions > * {
+    justify-content: center;
+    width: 100%;
+  }
+  .stat-grid {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .stat-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 12px;
+  }
+  .stat-icon {
+    display: none;
+  }
+  .stat-body strong {
+    font-size: 1.2rem;
+  }
+  .stat-body span {
+    font-size: 0.8rem;
+    white-space: normal;
+  }
+  .service-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .service-card {
+    padding: 12px;
+  }
+  .service-card h3 {
+    font-size: 0.95rem;
+  }
+  .service-card p {
+    font-size: 0.82rem;
+  }
+  .schedule-list li {
+    grid-template-columns: 50px minmax(0, 1fr) auto;
+    gap: 4px 10px;
+  }
+  .schedule-time {
+    display: none;
+  }
+}
+

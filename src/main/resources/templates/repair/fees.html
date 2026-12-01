@@ -5,7 +5,7 @@
   <p th:if="${detail.quotes.empty}">暂无报价。</p>
   <ul class="record-list" th:unless="${detail.quotes.empty}">
     <li th:each="quote : ${detail.quotes}" th:id="|quote-${quote.id}|">
-      <strong th:text="|#${quote.id} · ${quote.kind.label} · ¥${quote.amount}|"></strong>
+      <strong th:text="|${quote.id} · ${quote.kind.label} · ¥${quote.amount}|"></strong>
       <span class="status" th:text="${quote.decision == null ? '待确认' : quote.decision.label}"></span>
       <p th:text="${quote.note}"></p>
       <p class="secondary" th:text="|${quote.proposer ?: '平台配置'} · 第 ${quote.roundNo} 轮 · ${#temporals.format(quote.proposedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>

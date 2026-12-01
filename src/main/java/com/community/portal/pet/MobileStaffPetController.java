@@ -448,9 +448,9 @@ public class MobileStaffPetController {
 
     String settlementLabel =
         switch (t.state()) {
-          case VERIFIED -> "模拟 · 已验收";
-          case TERMINATED -> "模拟 · 已终止";
-          default -> "模拟 · 待验收";
+          case VERIFIED -> "已验收";
+          case TERMINATED -> "已终止";
+          default -> "待验收";
         };
 
     var agreement =

@@ -1,29 +1,61 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('工作台', ~{::main})}">
-<main>
+<main class="admin-dashboard">
   <header class="page-heading">
+    <p class="eyebrow" th:text="${currentActor.communityName}"></p>
     <h1 th:text="|${currentActor.role.identityName}工作台|"></h1>
-    <p class="secondary" th:text="${currentActor.communityName}"></p>
+    <p class="secondary">待办事项、异常跟进与近期办理记录集中在此，可逐项跳转处理。</p>
   </header>
+  <th:block th:if="${currentActor.role.name() == 'ADMIN'}"
+            th:with="pending=${#aggregates.sum(board.groups.![active().size()])}">
+    <section class="stat-grid" aria-label="今日概览">
+      <article class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('menu')}"></svg></span>
+        <span class="stat-body">
+          <strong th:text="${pending}">0</strong>
+          <span class="secondary">待处理事项</span>
+        </span>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('repair')}"></svg></span>
+        <span class="stat-body">
+          <strong th:text="${#lists.size(board.incidents)}">0</strong>
+          <span class="secondary">待跟进异常</span>
+        </span>
+      </article>
+      <article class="stat-card">
+        <span class="stat-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('calendar')}"></svg></span>
+        <span class="stat-body">
+          <strong th:text="${#lists.size(board.history)}">0</strong>
+          <span class="secondary">近期办理记录</span>
+        </span>
+      </article>
+    </section>
+  </th:block>
   <div class="workbench-groups">
     <th:block th:each="group : ${board.groups}">
       <section th:replace="~{workbench-parts :: group(${group})}"></section>
     </th:block>
   </div>
   <th:block th:if="${currentActor.role.name() == 'ADMIN'}">
-    <section class="panel workbench-group">
-      <h2>近期异常</h2>
-      <p><a th:href="@{/admin/operations}">查看运营概览</a></p>
+    <section class="panel workbench-group dashboard-wide">
+      <header class="dashboard-panel-head">
+        <h2>近期异常</h2>
+        <a th:href="@{/admin/operations}">查看运营概览</a>
+      </header>
       <p th:if="${board.incidents.empty}" class="secondary">暂无需要跟进的异常。</p>
       <ul th:unless="${board.incidents.empty}" class="record-list">
         <li th:each="entry : ${board.incidents}">
-          <a th:href="@{/admin/incidents/{id}(id=${entry.id})}" th:text="|#${entry.id} · ${entry.title}|"></a>
+          <a th:href="@{/admin/incidents/{id}(id=${entry.id})}" th:text="|${entry.title}|"></a>
           <p class="secondary" th:title="${@portalView.full(entry.at)}" th:text="|${@portalView.compact(entry.at)} · ${entry.progress}|"></p>
         </li>
       </ul>
     </section>
-    <section class="panel workbench-group">
-      <h2>最近办理记录</h2>
+    <section class="panel workbench-group dashboard-wide">
+      <header class="dashboard-panel-head">
+        <h2>最近办理记录</h2>
+        <span class="secondary">按时间倒序</span>
+      </header>
       <p class="secondary" th:if="${board.history.empty}">暂无办理记录。</p>
       <ul class="workbench-links" th:unless="${board.history.empty}">
         <li th:each="entry : ${board.history}">

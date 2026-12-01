@@ -47,7 +47,7 @@ class HouseholdArchives {
   List<Blocker> followUps(long id) {
     return jdbc.sql(
             """
-        SELECT '待社区核对的账单 #' || b.id AS label, '/resident/bills/' || b.id AS path
+        SELECT '待社区核对的账单 ' || b.id AS label, '/resident/bills/' || b.id AS path
         FROM household_utility hu JOIN utility_bill b ON b.utility_account_id=hu.utility_account_id
         JOIN LATERAL (
           SELECT f.decision FROM utility_payment_feedback f WHERE f.bill_id=b.id
@@ -56,7 +56,7 @@ class HouseholdArchives {
         ) latest ON latest.decision IS NULL
         WHERE hu.household_id=:id
         UNION ALL
-        SELECT '周期计划 #' || p.id || '（归档后停止生成）', '/resident/plans/' || p.id
+        SELECT '周期计划 ' || p.id || '（归档后停止生成）', '/resident/plans/' || p.id
         FROM recurring_plan p WHERE p.household_id=:id
         ORDER BY label, path
         """)
@@ -68,22 +68,22 @@ class HouseholdArchives {
   List<Blocker> blockers(long id) {
     return jdbc.sql(
             """
-        SELECT '助餐订单 #' || m.id AS label, '/resident/meals/orders/' || m.id AS path
+        SELECT '助餐订单 ' || m.id AS label, '/resident/meals/orders/' || m.id AS path
         FROM meal_order m WHERE m.household_id=:id AND m.status NOT IN ('ARRIVED','DINED','CONFIRMED','CANCELLED')
         UNION ALL
-        SELECT '宠物照护 #' || t.id, '/resident/pets/' || t.id FROM pet_task t
+        SELECT '宠物照护 ' || t.id, '/resident/pets/' || t.id FROM pet_task t
         WHERE t.household_id=:id AND t.state NOT IN ('VERIFIED','TERMINATED')
         UNION ALL
-        SELECT '便民工单 #' || r.id, '/resident/repairs/' || r.id
+        SELECT '便民工单 ' || r.id, '/resident/repairs/' || r.id
         FROM repair_booking b JOIN repair_order r ON r.id=b.order_id
         WHERE b.household_id=:id AND r.status <> 'COMPLETED'
         UNION ALL
-        SELECT DISTINCT '待确认周期变更 · 计划 #' || p.id, '/resident/plans/' || p.id
+        SELECT DISTINCT '待确认周期变更 · 计划 ' || p.id, '/resident/plans/' || p.id
         FROM recurring_plan p JOIN recurring_occurrence o ON o.plan_id=p.id
         JOIN recurring_change c ON c.occurrence_id=o.id
         WHERE p.household_id=:id AND c.decision='PENDING'
         UNION ALL
-        SELECT '待交接事项 #' || f.id, '/resident/households/' || f.household_id || '/handoffs'
+        SELECT '待交接事项 ' || f.id, '/resident/households/' || f.household_id || '/handoffs'
         FROM family_service_handoff f WHERE f.household_id=:id AND f.completed_at IS NULL
         ORDER BY label, path
         """)

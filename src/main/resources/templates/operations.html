@@ -25,14 +25,14 @@
           <ul class="record-list">
             <li th:each="item : ${group.items}">
               <a th:href="@{${item.href}}" th:text="${item.label}"></a>
-              <span class="status" th:text="${item.count}"></span>
+              <span class="status count-badge" th:classappend="${item.count > 0} ? 'is-active' : ''" th:text="${item.count}"></span>
             </li>
           </ul>
         </section>
       </th:block>
     </div>
     <h2>期间记录</h2>
-    <div class="operations-metrics">
+    <div class="operations-metrics operations-summaries">
       <section class="panel" th:each="item : ${summaries}">
         <h3 th:text="${item.metric.label}"></h3>
         <a class="metric-value" th:text="${item.counts.amount}"
@@ -48,7 +48,7 @@
     <p th:if="${rows.empty}" class="secondary">所选期间暂无记录。</p>
     <ul class="record-list">
       <li th:each="row : ${rows}">
-        <a th:href="@{${metric.path + row.id}}" th:text="|业务 #${row.id}|"></a>
+        <a th:href="@{${metric.path + row.id}}" th:text="|业务 ${row.id}|"></a>
         <span class="secondary" th:text="${@portalView.full(row.happened)}"></span>
         <span class="secondary" th:if="${metric.name() == 'REPAIR_DONE'}"
               th:text="${row.hours == null ? '起点未记录' : #numbers.formatDecimal(row.hours, 1, 1) + ' 小时'}"></span>

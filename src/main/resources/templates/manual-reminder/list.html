@@ -29,7 +29,7 @@
     <ul class="record-list" th:unless="${reminders.empty}">
       <li th:each="entry : ${reminders}">
         <a th:href="@{/admin/utility-reminders/{id}(id=${entry.id})}"
-           th:text="|#${entry.id} · ${entry.category.label} · ${entry.accountNumber}|"></a>
+           th:text="|${entry.id} · ${entry.category.label} · ${entry.accountNumber}|"></a>
         <th:block th:replace="~{shared/status :: badge('reminder', ${entry.status}, ${entry.status.label})}"></th:block>
         <p class="secondary" th:text="|${entry.reason} · 负责人 ${entry.handler}|"></p>
       </li>

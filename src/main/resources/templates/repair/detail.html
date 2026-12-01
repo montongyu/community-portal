@@ -4,7 +4,7 @@
 <main data-workflow-actions th:with="order=${detail.order}, actingRole=${currentActor.role.name()}, status=${detail.order.status.name()}, archived=${primaryRepair != detail.order.id}">
   <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回工单列表</a></p>
   <div class="page-heading">
-    <h1 th:text="|工单 #${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
+    <h1 th:text="|工单 ${order.id} · ${detail.facility == null ? order.category.label : detail.facility.location}|"></h1>
     <div class="action-row" data-print-exclude th:if="${currentActor.role.name() == 'ADMIN'}">
       <a class="button quiet" th:href="@{/admin/incidents/origins/REPAIR/{id}(id=${order.id})}">转入异常中心</a>
     </div>

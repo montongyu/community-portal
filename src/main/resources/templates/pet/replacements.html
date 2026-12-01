@@ -19,11 +19,11 @@
     <article class="stack" th:each="history : ${replacements}" th:id="|pet-replacement-${history.proposal.id}|"
              th:with="entry=${history.proposal}, next=${history.nextAgreement}, old=${history.oldAgreement},
                       target=${route + '/replacements/' + entry.id}, effective=${entry.effectiveAt != null}">
-      <h3 th:text="|换人 #${entry.id} · ${entry.pending() ? '待双方确认' : effective ? '已生效' : '已撤回'}|"></h3>
+      <h3 th:text="|换人 ${entry.id} · ${entry.pending() ? '待双方确认' : effective ? '已生效' : '已撤回'}|"></h3>
       <p th:text="|新候选人 · ${entry.candidate}|"></p>
       <p th:if="${currentActor.role.name() == 'RESIDENT'}" th:text="|原照护者 · ${entry.former} · ${entry.reason}|"></p>
       <p th:text="|新约定第 ${next.version} 版 · ${#temporals.format(next.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(next.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
-      <p th:text="|清单 · ${next.checklistSnapshot} · ¥${next.fee}（模拟 · ${next.feeBasis.label}）|"></p>
+      <p th:text="|清单 · ${next.checklistSnapshot} · ¥${next.fee}（${next.feeBasis.label}）|"></p>
       <th:block th:if="${currentActor.role.name() == 'RESIDENT'}">
         <p th:text="|原约定第 ${old.version} 版 · ${#temporals.format(old.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(old.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
         <p th:text="|线下交接与未完成事项 · ${entry.handover}|"></p>

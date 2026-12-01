@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('配送任务', ~{::main})}">
 <main data-workflow-actions>
   <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回配送订单</a></p>
-  <h1 th:text="|配送 #${order.id}|"></h1>
+  <h1 th:text="|配送 ${order.id}|"></h1>
   <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
   <section class="panel">
     <h2>配送信息</h2>

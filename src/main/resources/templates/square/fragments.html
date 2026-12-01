@@ -21,7 +21,7 @@
   <div th:fragment="tags(topic)" class="topic-tags">
     <a class="button topic-tag" th:href="@{/resident/square(category=${topic.category})}" th:text="${topic.category}"></a>
     <a class="button topic-tag" th:each="item : ${topic.displayTags()}" th:href="@{/resident/square(tag=${item.value})}"
-       th:title="${item.value}" th:aria-label="|标签：${item.value}|" th:text="|#${item.label()}|"></a>
+       th:title="${item.value}" th:aria-label="|标签：${item.value}|" th:text="|${item.label()}|"></a>
   </div>
   <article th:fragment="reply(item)" class="topic-reply" th:id="${item.id}" th:attr="data-pinned=${item.pinned}">
     <th:block th:replace="~{square/fragments :: personAvatar(${item.author})}"></th:block>
@@ -111,7 +111,7 @@
       <p class="secondary" th:if="${recent.empty}">暂无有效回复。</p>
       <ul class="record-list">
         <li th:each="item : ${recent}">
-          <a th:href="@{/resident/square/topics/{slug}(slug=${item.topic.slug})} + |#${item.reply.id}|"
+          <a th:href="@{/resident/square/topics/{slug}(slug=${item.topic.slug})} + |${item.reply.id}|"
              th:text="${item.topic.title}"></a>
           <p class="secondary" th:text="|${item.reply.author.name} · ${item.reply.date}|"></p>
         </li>

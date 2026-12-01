@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('工作台', ~{::main})}">
-<main>
+<main class="resident-dashboard"
+      th:with="pending=${#aggregates.sum(board.groups.![active().size()])}">
   <header class="page-heading">
     <p class="eyebrow" th:text="${currentActor.communityName}"></p>
-    <h1>居民工作台</h1>
-    <div class="action-row">
+    <h1 th:text="|${currentActor.displayName}，欢迎回来|">欢迎回来</h1>
+    <div class="action-row dashboard-actions">
       <a class="button" th:href="@{/resident/calendar}">打开家庭日历</a>
       <a class="button quiet" th:href="@{/resident/messages}">
         站内消息 <span class="status" th:text="|${unreadMessages} 条未读|">0 条未读</span>
@@ -13,32 +14,113 @@
       <a class="button quiet" th:href="@{/resident/incidents}">异常查询</a>
     </div>
   </header>
-  <div class="workbench-groups">
-    <th:block th:each="group : ${board.groups}">
-      <section th:replace="~{workbench-parts :: group(${group})}"></section>
-    </th:block>
-  </div>
-  <section class="panel workbench-group">
-    <h2>近期预约与账单提醒</h2>
-    <p class="secondary" th:if="${board.upcoming.empty}">未来两周暂无预约或到期账单。</p>
-    <ul class="workbench-links" th:unless="${board.upcoming.empty}">
-      <li th:each="entry : ${board.upcoming}">
-        <a th:href="@{${entry.href()}}">
-          <span th:text="|${entry.category.label} · ${entry.title} · ${entry.status}|"></span>
-          <time class="secondary" th:datetime="${entry.startsAt}" th:text="${#temporals.format(entry.startsAt, entry.allDay() ? 'MM-dd' : 'MM-dd HH:mm')}"></time>
-        </a>
-      </li>
-    </ul>
+
+  <section class="stat-grid" aria-label="今日概览">
+    <article class="stat-card">
+      <span class="stat-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('menu')}"></svg></span>
+      <span class="stat-body">
+        <strong th:text="${pending}">0</strong>
+        <span class="secondary">待处理事项</span>
+      </span>
+    </article>
+    <a class="stat-card" th:href="@{/resident/messages}">
+      <span class="stat-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('chat')}"></svg></span>
+      <span class="stat-body">
+        <strong th:text="${unreadMessages}">0</strong>
+        <span class="secondary">未读消息</span>
+      </span>
+    </a>
+    <a class="stat-card" th:href="@{/resident/calendar}">
+      <span class="stat-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('calendar')}"></svg></span>
+      <span class="stat-body">
+        <strong th:text="${#lists.size(board.upcoming)}">0</strong>
+        <span class="secondary">近期安排</span>
+      </span>
+    </a>
   </section>
-  <section class="panel workbench-group">
-    <h2>社区服务</h2>
-    <div class="action-row">
-      <a class="button quiet" th:href="@{/resident/meals}">社区助餐</a>
-      <a class="button quiet" th:href="@{/resident/pets}">宠物照护</a>
-      <a class="button quiet" th:href="@{/resident/repairs}">报修与便民</a>
-      <a class="button quiet" th:href="@{/resident/bills}">水电账单</a>
-      <a class="button quiet" th:href="@{/resident/plans}">周期计划</a>
+
+  <th:block th:each="group : ${board.groups}">
+    <section class="panel dashboard-panel">
+      <header class="dashboard-panel-head">
+        <h2 th:text="${group.label}">待办事项</h2>
+        <span class="secondary" th:text="|${#lists.size(group.active())} 项|">0 项</span>
+      </header>
+      <p class="empty-state" th:if="${group.active().empty}">当前没有需要处理的事项，可从下方服务入口继续办理。</p>
+      <ul class="workbench-links" th:unless="${group.active().empty}">
+        <li th:each="item : ${group.active()}">
+          <a th:href="@{${item.target()}}">
+            <span th:text="${item.label}"></span>
+            <span class="status count-badge" th:classappend="${item.count > 0} ? 'is-active' : ''" th:text="${item.count}"></span>
+          </a>
+          <small class="secondary" th:if="${!#strings.isEmpty(item.context)}">
+            <span th:text="${item.context}"></span>
+            <span th:if="${item.risk}" class="status business-status" data-tone="alert">已过截止日期</span>
+          </small>
+        </li>
+      </ul>
+    </section>
+  </th:block>
+
+  <section class="dashboard-block">
+    <div class="dashboard-block-head">
+      <h2>社区服务</h2>
+      <span class="secondary">6 项常用服务，均可直达</span>
     </div>
+    <div class="service-grid">
+      <a class="service-card" th:href="@{/resident/meals}">
+        <span class="service-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('meal')}"></svg></span>
+        <h3>社区助餐</h3>
+        <p>查看本周菜单，预约到店或送餐到家。</p>
+        <span class="service-enter">进入<svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></span>
+      </a>
+      <a class="service-card" th:href="@{/resident/pets}">
+        <span class="service-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('pet')}"></svg></span>
+        <h3>宠物照护</h3>
+        <p>发布照护需求，跟进申请与到访回执。</p>
+        <span class="service-enter">进入<svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></span>
+      </a>
+      <a class="service-card" th:href="@{/resident/repairs}">
+        <span class="service-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('repair')}"></svg></span>
+        <h3>报修与便民</h3>
+        <p>提交公共报修，预约送水或住户疏通。</p>
+        <span class="service-enter">进入<svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></span>
+      </a>
+      <a class="service-card" th:href="@{/resident/bills}">
+        <span class="service-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('bill')}"></svg></span>
+        <h3>水电账单</h3>
+        <p>按月查看账单与社区核对进度。</p>
+        <span class="service-enter">进入<svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></span>
+      </a>
+      <a class="service-card" th:href="@{/resident/calendar}">
+        <span class="service-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('calendar')}"></svg></span>
+        <h3>家庭日历</h3>
+        <p>按月查看就餐、到访与账单截止日。</p>
+        <span class="service-enter">进入<svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></span>
+      </a>
+      <a class="service-card" th:href="@{/resident/plans}">
+        <span class="service-icon" aria-hidden="true"><svg th:replace="~{portal-nav :: icon('repeat')}"></svg></span>
+        <h3>周期计划</h3>
+        <p>安排每周助餐或照护，调整单次任务。</p>
+        <span class="service-enter">进入<svg th:replace="~{portal-nav :: icon('arrow-right')}"></svg></span>
+      </a>
+    </div>
+  </section>
+
+  <section class="panel schedule-panel" th:unless="${board.upcoming.empty}">
+    <header class="dashboard-panel-head">
+      <h2>近期安排</h2>
+      <a th:href="@{/resident/calendar}">查看日历</a>
+    </header>
+    <ul class="schedule-list">
+      <th:block th:each="entry, iter : ${board.upcoming}">
+        <li th:if="${iter.index < 5}">
+          <time class="schedule-date" th:datetime="${entry.startsAt}" th:text="${#temporals.format(entry.startsAt,'MM-dd')}">11-30</time>
+          <time class="schedule-time" th:datetime="${entry.startsAt}" th:text="${entry.allDay() ? '全天' : #temporals.format(entry.startsAt,'HH:mm')}">11:00</time>
+          <a class="schedule-title" th:href="@{${entry.href()}}" th:text="${entry.title}">安排</a>
+          <span class="status" th:if="${entry.status != null && entry.status != ''}" th:text="${entry.status}">状态</span>
+        </li>
+      </th:block>
+    </ul>
   </section>
 </main>
 </html>

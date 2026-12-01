@@ -91,16 +91,16 @@ class PortalAssistance {
     if (id != null && page == 1) {
       if ((role == Role.RESIDENT || role == Role.RESTAURANT || role == Role.COURIER)
           && meals.visible(id, actor)) {
-        entries.add(new Result("助餐订单", "订单 #" + id, base + "/meals/orders/" + id));
+        entries.add(new Result("助餐订单", "订单 " + id, base + "/meals/orders/" + id));
       }
       if (role == Role.ADMIN || role == Role.RESIDENT || role == Role.PARTNER) {
         if (visible(() -> repairs.requireVisible(id, actor))) {
-          entries.add(new Result("报修与便民", "工单 #" + id, base + "/repairs/" + id));
+          entries.add(new Result("报修与便民", "工单 " + id, base + "/repairs/" + id));
         }
       }
       if ((role == Role.RESIDENT || role == Role.CARER)
           && visible(() -> pets.requireVisible(id, actor))) {
-        entries.add(new Result("宠物照护", "照护 #" + id, base + "/pets/" + id));
+        entries.add(new Result("宠物照护", "照护 " + id, base + "/pets/" + id));
       }
     }
     boolean next = false;
@@ -125,7 +125,7 @@ class PortalAssistance {
                   entries.add(
                       new Result(
                           "水电账单",
-                          "账单 #"
+                          "账单 "
                               + bill.id()
                               + " · "
                               + bill.kind().label

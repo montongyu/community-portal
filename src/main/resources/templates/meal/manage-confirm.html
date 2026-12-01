@@ -10,7 +10,7 @@
       <summary>查看关联订单（最多 20 笔，在办优先）</summary>
       <ul class="record-list">
         <li th:each="order : ${relatedOrders}">
-          <a th:href="@{/staff/restaurant/meals/orders/{id}(id=${order.id})}" th:text="|订单 #${order.id}|"></a>
+          <a th:href="@{/staff/restaurant/meals/orders/{id}(id=${order.id})}" th:text="|订单 ${order.id}|"></a>
           <span th:text="|${order.serviceDate} · ${order.status.labelFor(order.mode)}|"></span>
         </li>
       </ul>

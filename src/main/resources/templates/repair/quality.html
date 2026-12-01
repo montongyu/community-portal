@@ -27,7 +27,7 @@
     <h2>按工单查看居民反馈</h2>
     <ul class="record-list">
       <li th:each="item : ${quality.issueFeedback}">
-        <a th:href="@{/admin/repairs/{id}(id=${item.orderId})}" th:text="|工单 #${item.orderId}|"></a>
+        <a th:href="@{/admin/repairs/{id}(id=${item.orderId})}" th:text="|工单 ${item.orderId}|"></a>
         <span th:text="|${item.feedbackPeople} 位居民 · ${item.feedbackEntries} 条有效反馈 · ${item.pendingComplaints} 条待核查投诉|"></span>
       </li>
     </ul>
@@ -37,7 +37,7 @@
     <p th:if="${quality.warnings.empty}">暂无已登记预警。</p>
     <ul class="record-list">
       <li th:each="item : ${quality.warnings}">
-        <a th:href="@{${base + '/' + item.id}}" th:text="|预警 #${item.id} · ${item.indicator.label}|"></a>
+        <a th:href="@{${base + '/' + item.id}}" th:text="|预警 ${item.id} · ${item.indicator.label}|"></a>
         <span class="status" th:text="${item.status.label}"></span>
         <p th:text="|负责人 · ${item.handler}|"></p>
       </li>
@@ -49,7 +49,7 @@
     <ul class="record-list">
       <li th:each="item : ${quality.activeOrders}">
         <a th:href="@{/admin/repairs/{id}(id=${item.id})}"
-           th:text="|工单 #${item.id} · ${item.category.label} · ${item.status.label}|"></a>
+           th:text="|工单 ${item.id} · ${item.category.label} · ${item.status.label}|"></a>
       </li>
     </ul>
     <p class="secondary">需要暂停派单时先保存合作状态，再逐条确认未完工单的交接。</p>

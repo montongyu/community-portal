@@ -1,8 +1,13 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('核验与照护资格审核', ~{::main})}">
 <main>
-  <a class="button quiet" th:href="@{/admin/pet-refusals}">处理拒绝派单申请</a>
-  <h1>核验与照护资格审核</h1>
+  <header class="page-heading heading-split">
+    <div>
+      <p class="eyebrow" th:text="${currentActor.communityName}"></p>
+      <h1>核验与照护资格审核</h1>
+    </div>
+    <a class="button quiet heading-action" th:href="@{/admin/pet-refusals}">处理拒绝派单申请</a>
+  </header>
   <section class="panel">
     <h2>居民发布核验申请</h2>
     <p class="empty-state" th:if="${residentRequests.empty}">本社区暂无居民自主发起的核验申请。</p>

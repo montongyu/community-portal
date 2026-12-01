@@ -4,14 +4,14 @@
   <p><a class="button quiet back-link" th:href="@{${returnUrl}}">返回</a></p>
   <h1 th:text="${transferable ? '转入异常中心' : '原业务记录'}"></h1>
   <section class="panel">
-    <h2 th:text="|${source.label} #${sourceId}|"></h2>
+    <h2 th:text="|${source.label} ${sourceId}|"></h2>
     <p th:if="${reminder != null}" th:text="|${reminder.category.label} · ${reminder.accountNumber}|"></p>
     <th:block th:if="${origin != null}">
       <p th:text="|原记录状态 · ${origin.status}|"></p>
-      <p th:if="${origin.planId != null}" th:text="|计划 #${origin.planId} · 原定 ${origin.originalDate}|"></p>
+      <p th:if="${origin.planId != null}" th:text="|计划 ${origin.planId} · 原定 ${origin.originalDate}|"></p>
       <p th:if="${origin.failure != null}" th:text="|生成失败原因 · ${origin.failure}|"></p>
       <p th:each="ref : ${references}">
-        <a th:href="@{/admin/incidents/{id}(id=${ref.id})}" th:text="|异常 #${ref.id} · ${ref.category.label}|"></a>
+        <a th:href="@{/admin/incidents/{id}(id=${ref.id})}" th:text="|异常 ${ref.id} · ${ref.category.label}|"></a>
       </p>
     </th:block>
     <p th:unless="${transferable}" class="notice" th:text="${blockedReason}"></p>

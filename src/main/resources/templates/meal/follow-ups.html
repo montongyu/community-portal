@@ -5,7 +5,7 @@
     <li th:each="entry : ${mealFollowUps}">
       <a th:href="@{${path + '/follow-ups/' + entry.id}(stage=${orderFilter.stage},date=${orderFilter.date},
          restaurantId=${orderFilter.restaurantId},mode=${orderFilter.mode})}"
-         th:text="|查看异常 #${entry.id} · ${entry.category.label}|"></a>
+         th:text="|查看异常 ${entry.id} · ${entry.category.label}|"></a>
       <span class="status" th:text="${entry.status.label}"></span>
     </li>
   </ul>

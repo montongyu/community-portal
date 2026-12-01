@@ -189,7 +189,7 @@ class IncidentController {
 
   private String created(IncidentCases.Created created, Actor actor, RedirectAttributes redirect) {
     redirect.addFlashAttribute(
-        "notice", (created.existing() ? "已关联异常 #" : "已登记异常 #") + created.id());
+        "notice", (created.existing() ? "已关联异常 " : "已登记异常 ") + created.id());
     return redirect(created.id(), actor);
   }
 

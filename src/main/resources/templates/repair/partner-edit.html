@@ -12,7 +12,7 @@
     <p>暂停、终止合作或移除服务类别后，相关新派单停止。在办工单仍可处理，可由社区通过详情交接。账号启用状态独立管理。</p>
     <ul class="record-list" th:unless="${inProgress.empty}">
       <li th:each="work : ${inProgress}">
-        <a th:href="@{/admin/repairs/{id}(id=${work.id})}" th:text="|工单 #${work.id} · ${work.category.label}|"></a>
+        <a th:href="@{/admin/repairs/{id}(id=${work.id})}" th:text="|工单 ${work.id} · ${work.category.label}|"></a>
         <span class="status" th:text="${work.status.label}"></span>
       </li>
     </ul>
