@@ -402,7 +402,7 @@ internal fun CarerPetScreen(
                                         PortalInfoRow("可到访时段", "${task.field("start")} 至 ${task.field("end")}")
                                         PortalInfoRow("预计时长", "${task.optInt("duration")} 分钟")
                                         PortalInfoRow("基础清单", task.field("services"))
-                                        PortalInfoRow("模拟报酬", "¥${task.field("fee")} / ${task.field("feeBasis")}")
+                                        PortalInfoRow("服务报酬", "¥${task.field("fee")} / ${task.field("feeBasis")}")
                                         PortalInfoRow("结算状态", d.field("settlementLabel"))
                                         if (d.field("petName").isNotBlank()) PortalInfoRow("家庭宠物", d.field("petName"))
                                         if (d.field("petNotes").isNotBlank()) PortalInfoRow("档案备注", d.field("petNotes"))
@@ -413,7 +413,7 @@ internal fun CarerPetScreen(
                                             PortalInfoRow("约定时间", "${ag.field("start")} 至 ${ag.field("end")}")
                                             PortalInfoRow("清单内容", ag.field("checklistSnapshot"))
                                             PortalInfoRow("照护卡", ag.field("careSnapshot"))
-                                            PortalInfoRow("模拟报酬", "¥${ag.field("fee")} / ${ag.field("feeBasis")}")
+                                            PortalInfoRow("服务报酬", "¥${ag.field("fee")} / ${ag.field("feeBasis")}")
                                             if (ag.optBoolean("carerConfirmed", false)) {
                                                 Text("历史记录：照护者曾确认此约定。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }

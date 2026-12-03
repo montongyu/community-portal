@@ -449,7 +449,7 @@ internal fun PortalCard(
             border = border,
             elevation = elevation,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
         }
     } else {
         Card(
@@ -459,7 +459,7 @@ internal fun PortalCard(
             border = border,
             elevation = elevation,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
         }
     }
 }

@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class PortalIconKind {
-    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Eye, EyeOff, ChevronRight, Menu, Image, Plus, Minus, Typeface, ThumbUp, ThumbUpFilled, Flag, Default
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Eye, EyeOff, ChevronRight, Menu, Image, Plus, Minus, Typeface, ThumbUp, ThumbUpFilled, Flag, Logout, Default
 }
 
 @Composable
@@ -408,6 +408,21 @@ internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.d
                     close()
                 }
                 drawPath(pennant, tint, style = stroke)
+            }
+            PortalIconKind.Logout -> {
+                val frame = Path().apply {
+                    moveTo(w * 0.48f, h * 0.20f)
+                    lineTo(w * 0.24f, h * 0.20f)
+                    lineTo(w * 0.24f, h * 0.80f)
+                    lineTo(w * 0.48f, h * 0.80f)
+                }
+                drawPath(frame, tint, style = stroke)
+                drawLine(tint, Offset(w * 0.42f, h * 0.50f), Offset(w * 0.80f, h * 0.50f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.65f, h * 0.35f), Offset(w * 0.80f, h * 0.50f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
+                drawLine(tint, Offset(w * 0.65f, h * 0.65f), Offset(w * 0.80f, h * 0.50f),
+                    strokeWidth = stroke.width, cap = StrokeCap.Round)
             }
             PortalIconKind.Default -> {
                 val r = w * 0.11f

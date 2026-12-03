@@ -125,6 +125,13 @@ internal fun AccountScreen(
         navigate(Screen.WorkbenchLink)
     }
 
+    val signOutAction: () -> Unit = {
+        call {
+            runCatching { api.send("/logout", "POST") }
+            unbind("已退出登录。")
+        }
+    }
+
     suspend fun enter(account: JSONObject) {
         api.workspace(account)
         profile = account
@@ -220,7 +227,7 @@ internal fun AccountScreen(
                                         )
                                         Column(
                                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                                .padding(horizontal = 16.dp, vertical = 16.dp)
+                                                .padding(horizontal = 16.dp, vertical = 12.dp)
                                                 .then(if (workspacePages.size <= 1) Modifier.navigationBarsPadding() else Modifier),
                                             verticalArrangement = Arrangement.spacedBy(14.dp),
                                         ) {
@@ -386,10 +393,7 @@ internal fun AccountScreen(
                                         password = { navigate(Screen.Password) },
                                         households = { navigate(Screen.Households) },
                                         serverSettings = connectionScreen,
-                                        signOut = { call {
-                                            runCatching { api.send("/logout", "POST") }
-                                            unbind("已退出登录。")
-                                        } })
+                                        signOut = signOutAction)
                                     Screen.Password -> PasswordForm(busy, back = { navigate(Screen.Profile) }) { fields ->
                                         call {
                                             api.send("/profile/password", "POST", fields)
@@ -497,6 +501,12 @@ internal fun AccountScreen(
                                 connectionScreen()
                             }
                         },
+                        onSignOut = {
+                            scope.launch {
+                                drawerState.close()
+                                signOutAction()
+                            }
+                        },
                         onOpenService = { name ->
                             scope.launch {
                                 drawerState.close()
@@ -589,6 +599,7 @@ private fun PortalDrawerSheet(
     onOpenProfile: () -> Unit,
     onOpenHouseholds: () -> Unit,
     onOpenConnection: () -> Unit,
+    onSignOut: () -> Unit,
     onOpenService: (String) -> Unit,
 ) {
     val modules: List<String> = when (role) {
@@ -703,6 +714,12 @@ private fun PortalDrawerSheet(
                 style = serviceStyle("默认"),
                 onClick = onOpenConnection,
             )
+            DrawerItemRow(
+                label = "退出登录",
+                style = ServiceStyle(PortalIconKind.Logout, "退出当前账号", Color(0xFFFDECEC), Color(0xFFC23B3B)),
+                labelColor = MaterialTheme.colorScheme.error,
+                onClick = onSignOut,
+            )
         }
     }
 }
@@ -712,6 +729,7 @@ private fun DrawerItemRow(
     label: String,
     style: ServiceStyle,
     badgeCount: Long = 0,
+    labelColor: Color = Color.Unspecified,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -729,6 +747,7 @@ private fun DrawerItemRow(
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
+                color = labelColor,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
@@ -1540,7 +1559,13 @@ private fun ProfileForm(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = serverSettings, enabled = !busy) { Text("设置后端地址") }
-        OutlinedButton(onClick = signOut, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text("退出登录") }
+        OutlinedButton(
+            onClick = signOut,
+            enabled = !busy,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        ) { Text("退出登录") }
     }
 }
 

@@ -170,7 +170,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
     fun publish() {
         if (draft["petId"].orEmpty().isBlank() || draft["durationMinutes"]?.toIntOrNull() == null ||
             draft["fee"]?.toBigDecimalOrNull() == null || items.isEmpty()) {
-            error = "请选择宠物和照护项目，并填写有效时长和模拟报酬。"
+            error = "请选择宠物和照护项目，并填写有效时长和服务报酬。"
             return
         }
         val body = try {
@@ -466,7 +466,7 @@ private fun PublishForm(
                 Text(label)
             }
         }
-        item { Field("模拟报酬（元）", draft["fee"].orEmpty(), { draft["fee"] = it }, editing, 11, KeyboardType.Decimal) }
+        item { Field("服务报酬（元）", draft["fee"].orEmpty(), { draft["fee"] = it }, editing, 11, KeyboardType.Decimal) }
         item { ChoiceMenu("计费方式", draft["feeBasis"].orEmpty(), options(data, "fees"), editing) { draft["feeBasis"] = it } }
         for ((id, label, max) in listOf(Triple("careCard", "照护卡", 1200), Triple("address", "精确地址", 250),
             Triple("contact", "联系方式", 100), Triple("handover", "交接说明", 500))) {
@@ -519,7 +519,7 @@ private fun Care(data: JSONObject, enabled: Boolean, action: (PetAction) -> Unit
             Text(petTime(agreement.field("start")) + " 至 " + petTime(agreement.field("end")))
             PetText("照护卡", agreement.field("card"))
             PetText("清单", agreement.field("checklist"))
-            Text("模拟报酬 ¥" + agreement.field("fee") + " · " + agreement.field("feeBasis"))
+            Text("服务报酬 ¥" + agreement.field("fee") + " · " + agreement.field("feeBasis"))
             if (agreement.optBoolean("historicalConfirmation")) Text("历史记录：照护者曾确认此约定。")
         }
         data.optJSONObject("access")?.let {
