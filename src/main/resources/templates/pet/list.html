@@ -2,33 +2,48 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('宠物短期照护', ~{::main})}">
 <main>
   <h1>宠物短期照护</h1>
-  <p class="page-actions" th:if="${currentActor.role.name() == 'RESIDENT'}">
-    <a class="button" th:href="@{/resident/pets/new}">发布照护需求</a>
-  </p>
-  <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
-  <div class="panel">
-    <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
-    <ul class="record-list">
-      <li th:each="task : ${entries}" th:with="carerSt=${carerStatuses != null ? carerStatuses.get(task.id) : null}">
-        <a th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})}" th:text="|照护 ${task.id} · ${task.petType.label}|"></a>
-        <span class="status" data-tone="neutral" th:if="${carerSt != null && carerSt.otherSelected}">雇主已同意他人申请</span>
-        <th:block th:unless="${carerSt != null && carerSt.otherSelected}">
-          <th:block th:replace="~{shared/status :: badge('pet', ${task.state}, ${task.state.label})}"></th:block>
-          <span class="status" data-tone="info" th:if="${task.state.name() == 'OPEN' && carerSt != null && carerSt.applied}">已提交申请</span>
-        </th:block>
-        <p th:text="|${task.communityName} · ${task.services} · ¥${task.fee}（${task.feeBasis.label}）|"></p>
-        <p class="secondary" th:text="|${@portalView.compact(task.windowStart)} – ${@portalView.compact(task.windowEnd)}|"
-           th:title="|${@portalView.full(task.windowStart)} 至 ${@portalView.full(task.windowEnd)}|"></p>
-        <div class="row-actions" th:if="${workFilter != null}">
-          <a class="button quiet" th:if="${workFilter == 'review'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})} + '#pet-applications'">查看照护申请</a>
-          <a class="button quiet" th:if="${workFilter == 'evaluate'}" th:href="@{${petBase + '/' + task.id + '/records'}} + '#pet-evaluation'">评价照护服务</a>
-          <a class="button quiet" th:if="${workFilter == 'verify'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})} + '#pet-visit'">查看待验收回执</a>
-          <a class="button quiet" th:if="${workFilter == 'changes' || workFilter == 'reschedule'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current},tab=${workFilter == 'reschedule' ? 'reschedule' : null})} + '#pet-reschedule'">核对改约</a>
-          <a class="button quiet" th:if="${workFilter == 'visits'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current},tab='visit')}">查看待履约清单</a>
-        </div>
-      </li>
-    </ul>
-    <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
+  <div class="page-tab-row">
+    <nav class="square-tabs" data-page-tabs aria-label="照护分区">
+      <span class="square-tab-indicator" aria-hidden="true"></span>
+      <a class="button quiet" th:href="@{${petBase}(tab='care')}"
+         th:aria-current="${petListTab != 'verify' ? 'page' : null}">照护需求</a>
+      <a class="button quiet" th:href="@{${petBase}(tab='verify')}"
+         th:aria-current="${petListTab == 'verify' ? 'page' : null}">到场核验</a>
+    </nav>
+    <a class="button page-tab-action" th:if="${petListTab != 'verify' && currentActor.role.name() == 'RESIDENT'}"
+       th:href="@{/resident/pets/new}">发布照护需求</a>
   </div>
+  <th:block th:if="${petListTab != 'verify'}">
+    <th:block th:replace="~{shared/business-list :: filter(${businessPage})}"></th:block>
+    <div class="panel">
+      <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
+      <ul class="record-list">
+        <li th:each="task : ${entries}" th:with="carerSt=${carerStatuses != null ? carerStatuses.get(task.id) : null}">
+          <a th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})}" th:text="|照护 ${task.id} · ${task.petType.label}|"></a>
+          <span class="status" data-tone="neutral" th:if="${carerSt != null && carerSt.otherSelected}">雇主已同意他人申请</span>
+          <th:block th:unless="${carerSt != null && carerSt.otherSelected}">
+            <th:block th:replace="~{shared/status :: badge('pet', ${task.state}, ${task.state.label})}"></th:block>
+            <span class="status" data-tone="info" th:if="${task.state.name() == 'OPEN' && carerSt != null && carerSt.applied}">已提交申请</span>
+          </th:block>
+          <p th:text="|${task.communityName} · ${task.services} · ¥${task.fee}（${task.feeBasis.label}）|"></p>
+          <p class="secondary" th:text="|${@portalView.compact(task.windowStart)} – ${@portalView.compact(task.windowEnd)}|"
+             th:title="|${@portalView.full(task.windowStart)} 至 ${@portalView.full(task.windowEnd)}|"></p>
+          <div class="row-actions" th:if="${workFilter != null}">
+            <a class="button quiet" th:if="${workFilter == 'review'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})} + '#pet-applications'">查看照护申请</a>
+            <a class="button quiet" th:if="${workFilter == 'evaluate'}" th:href="@{${petBase + '/' + task.id + '/records'}} + '#pet-evaluation'">评价照护服务</a>
+            <a class="button quiet" th:if="${workFilter == 'verify'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current})} + '#pet-visit'">查看待验收回执</a>
+            <a class="button quiet" th:if="${workFilter == 'changes' || workFilter == 'reschedule'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current},tab=${workFilter == 'reschedule' ? 'reschedule' : null})} + '#pet-reschedule'">核对改约</a>
+            <a class="button quiet" th:if="${workFilter == 'visits'}" th:href="@{${petBase + '/' + task.id}(returnTo=${listContext.current},tab='visit')}">查看待履约清单</a>
+          </div>
+        </li>
+      </ul>
+      <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>
+    </div>
+  </th:block>
+  <th:block th:if="${petListTab == 'verify'}">
+    <p class="secondary" th:unless="${currentActor.role.name() == 'CARER'}">门口生成核验码后，照护人员到场扫码并提交照片与定位，凭据按时间顺序链接存证。</p>
+    <p class="secondary" th:if="${currentActor.role.name() == 'CARER'}">到场时扫描住户门口的核验码，提交现场照片与定位，凭据会记入该照护任务。</p>
+    <th:block th:replace="~{careproof/entries :: entries(${verifyTasks}, ${verifyBase}, ${verifyRole})}"></th:block>
+  </th:block>
 </main>
 </html>

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('楼栋服务明细', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/admin/community-map}">返回服务分布</a></p>
+  <h1 th:text="|${zoneLabel} · 服务明细|"></h1>
+  <section class="panel">
+    <p class="secondary" th:if="${events.empty}">该区域近 14 天没有服务事项。</p>
+    <ul class="record-list" th:unless="${events.empty}">
+      <li th:each="event : ${events}">
+        <strong th:text="|${event.kindLabel} ${event.refId}|"></strong>
+        <span class="secondary"
+              th:text="${#temporals.format(event.happenedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></span>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

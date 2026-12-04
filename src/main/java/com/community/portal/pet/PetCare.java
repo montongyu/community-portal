@@ -71,11 +71,14 @@ public class PetCare implements CalendarSource {
           ))
       )
       """;
+  /** 取消预约须在约定到访时间前若干小时完成。 */
+  private static final long CANCEL_CUTOFF_HOURS = 2;
+
   private static final String APPLICATIONS =
       """
       SELECT p.id, p.carer_id, a.display_name, p.starts_at, p.ends_at, p.note, q.experience,
         p.meeting_kind, p.meeting_start, p.meeting_end, p.meeting_note, p.trial_allowed, p.owner_met, p.carer_met,
-        (SELECT min(e.occurred_at) FROM pet_event e
+        p.owner_declined_at AS declined_at,        (SELECT min(e.occurred_at) FROM pet_event e
          WHERE e.task_id=p.task_id AND e.actor_id=p.carer_id AND e.note='提交照护申请。') AS applied_at
       FROM pet_application p JOIN portal_account a ON a.id = p.carer_id
       JOIN pet_task t ON t.id = p.task_id
@@ -155,6 +158,7 @@ public class PetCare implements CalendarSource {
       boolean trialAllowed,
       boolean ownerMet,
       boolean carerMet,
+      OffsetDateTime declinedAt,
       OffsetDateTime appliedAt) {}
 
   public record Entry(Application application, List<Message> messages, String selectionBlock) {}
@@ -206,7 +210,11 @@ public class PetCare implements CalendarSource {
       boolean recurring,
       boolean canTerminate,
       KeyProgress keyProgress,
-      PetDossier.Qualification qualification) {}
+      PetDossier.Qualification qualification,
+      String selectedCarerName,
+      Review review) {}
+
+  public record Review(int rating, String note, OffsetDateTime writtenAt) {}
 
   public record Attachment(Resource resource, String mediaType) {}
 
@@ -592,9 +600,14 @@ public class PetCare implements CalendarSource {
         participant ? task.receiptNote() : null,
         participant && task.photoKey() != null,
         recurring,
-        !recurring && !task.state().closed() && allowed(task, Action.CANCEL, actor),
+        !recurring
+            && !task.state().closed()
+            && allowed(task, Action.CANCEL, actor)
+            && cancellableByDeadline(id),
         keyProgress(task, actor, managing || selected),
-        qualification);
+        qualification,
+        participant ? selectedCarerName(task) : null,
+        participant ? review(id) : null);
   }
 
   ProgressFacts progressFacts(long id, Actor actor) {
@@ -635,6 +648,30 @@ public class PetCare implements CalendarSource {
         receivedBoth
             && records.stream()
                 .noneMatch(k -> k.step() == KeyStep.RETURN && side.equals(k.side())));
+  }
+
+  private String selectedCarerName(Task task) {
+    if (task.selectedId() == null) return null;
+    return jdbc.sql(
+            """
+        SELECT a.display_name FROM pet_application p JOIN portal_account a ON a.id = p.carer_id
+        WHERE p.id = :app
+        """)
+        .param("app", task.selectedId())
+        .query(String.class)
+        .optional()
+        .orElse(null);
+  }
+
+  private Review review(long id) {
+    return jdbc.sql(
+            """
+        SELECT rating, note, written_at FROM pet_review WHERE task_id = :id ORDER BY id LIMIT 1
+        """)
+        .param("id", id)
+        .query(Review.class)
+        .optional()
+        .orElse(null);
   }
 
   @Transactional(readOnly = true)
@@ -733,6 +770,69 @@ public class PetCare implements CalendarSource {
         .param("app", candidate)
         .update();
     event(id, actor, "雇主同意申请，照护预约已确认。");
+    declineOthers(task, app, actor);
+  }
+
+  /** 同意某条申请后，其余候选申请自动置为未同意，并向对应照护者发送站内提醒。 */
+  private void declineOthers(Task task, Application chosen, Actor actor) {
+    var others =
+        jdbc.sql(
+                """
+            UPDATE pet_application SET owner_declined_at = clock_timestamp()
+            WHERE task_id = :task AND id <> :chosen AND owner_declined_at IS NULL
+            RETURNING id, carer_id
+            """)
+            .param("task", task.id())
+            .param("chosen", chosen.id())
+            .query((rs, rowNum) -> new long[] {rs.getLong("id"), rs.getLong("carer_id")})
+            .list();
+    for (long[] row : others) {
+      notifyCarer(
+          actor.communityId(),
+          "pet:declined:" + row[0],
+          "雇主已同意他人申请",
+          "/staff/carer/pets/" + task.id() + "?tab=applications",
+          row[1]);
+    }
+  }
+
+  private void notifyCarer(long communityId, String key, String title, String url, long carer) {
+    jdbc.sql("SELECT portal_notify(:community, :key, :title, :url, 'CARER', :carer)")
+        .param("community", communityId)
+        .param("key", key)
+        .param("title", title)
+        .param("url", url)
+        .param("carer", carer)
+        .query((rs, rowNum) -> 1)
+        .list();
+  }
+
+  /** 居民主动拒绝某条照护申请，并向该照护者发送站内提醒。 */
+  @Transactional
+  public void decline(long id, long candidate, Actor actor) {
+    Task task = task(id, actor, true);
+    ownerAction(task, actor);
+    requireState(task, State.OPEN);
+    Application app = application(task, candidate);
+    int updated =
+        jdbc.sql(
+                """
+            UPDATE pet_application SET owner_declined_at = clock_timestamp()
+            WHERE id = :app AND task_id = :task AND owner_declined_at IS NULL
+            """)
+            .param("app", app.id())
+            .param("task", id)
+            .update();
+    if (updated != 1) {
+      throw conflict("该申请已处理，无需重复拒绝。");
+    }
+    event(id, actor, "雇主未同意一条照护申请。");
+    notifyCarer(
+        actor.communityId(),
+        "pet:declined:" + app.id(),
+        "雇主未同意您的照护申请",
+        "/staff/carer/pets/" + id + "?tab=applications",
+        app.carerId());
   }
 
   void checkAppointment(Task task, Application app, Actor actor) {
@@ -905,8 +1005,22 @@ public class PetCare implements CalendarSource {
     if (task.state().closed()) {
       throw conflict("该任务已结束。");
     }
+    if (!cancellableByDeadline(id)) {
+      throw conflict("距约定到访时间不足 2 小时，取消预约入口已关闭，请联系社区管理员协调。");
+    }
     state(id, State.TERMINATED);
     event(id, actor, "取消预约：" + FormText.required(note, "取消原因", 300));
+  }
+
+  /** 取消预约须在约定到访时间前 2 小时完成；尚未形成约定的需求不受此限制。 */
+  private boolean cancellableByDeadline(long id) {
+    var startsAt =
+        jdbc.sql("SELECT starts_at FROM pet_agreement WHERE task_id = :id")
+            .param("id", id)
+            .query(OffsetDateTime.class)
+            .optional()
+            .orElse(null);
+    return startsAt == null || startsAt.minusHours(CANCEL_CUTOFF_HOURS).isAfter(OffsetDateTime.now(zone));
   }
 
   private boolean recurring(long id) {

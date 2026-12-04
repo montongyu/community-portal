@@ -15,7 +15,7 @@ PRIVATE = ROOT / "secrets/campus-test"
 EVIDENCE = ROOT / ".verify/campus-test"
 PROJECT = "community-portal-campus-test"
 MAIN = "江南大学"
-CONTROL = "栖云对照模拟社区"
+CONTROL = "栖云对照社区"
 ADDRESS = "晴杉苑 6 栋 302 室"
 PHONE = "010-5550-0148"
 HOME_NAME = "沐阳家庭"
@@ -24,8 +24,8 @@ RESTAURANT = "桂雨食堂"
 RESTAURANT_ADDRESS = "桂雨路 18 号大学生活动中心一层"
 PRIMARY_DISH = "桂香南瓜饭"
 ALTERNATE_DISH = "香菇软饭"
-WATER = "SIM-CAMPUS-W-016"
-ELECTRIC = "SIM-CAMPUS-E-016"
+WATER = "JN-CAMPUS-W-016"
+ELECTRIC = "JN-CAMPUS-E-016"
 PET_NAME = "云团"
 PET_NOTES = "家猫，按照护卡定量添粮。"
 REPAIR_LOCATION = "晴杉苑 6 栋北侧楼梯"
@@ -251,7 +251,7 @@ class Campus:
                 username = re.escape(self.accounts[key]["username"])
                 route = match(username + r'</h3>.*?action="(/admin/registrations/\d+)"', admin.page("/admin/registrations"))
                 if key != "pending":
-                    admin.action(route, {"decision": "ENABLED", "note": "核对虚构资料，启用模拟账号"}, referer="/admin/registrations")
+                    admin.action(route, {"decision": "ENABLED", "note": "资料核对完成，启用账号"}, referer="/admin/registrations")
                 return route.rsplit("/", 1)[1]
 
             self.once("review_" + key, review)
@@ -376,16 +376,16 @@ class Campus:
         owner, carer, admin = (self.login(key) for key in ("owner", "carer", "admin"))
         def verify_owner():
             return location(admin, PET_QUALIFICATION + "/verify-resident", {
-                "username": self.accounts["owner"]["username"], "evidence": "模拟楼栋住户资料已核对",
+                "username": self.accounts["owner"]["username"], "evidence": "楼栋住户资料已核对",
             }, referer=PET_QUALIFICATION)
 
         self.once("pet_verify_resident", verify_owner)
         self.once("pet_qualification", lambda: location(carer, "/staff/carer/qualification", {
-            "kind": "CAT", "experience": "虚构履约演示，按照护卡添粮、补水和清理",
+            "kind": "CAT", "experience": "按照护卡添粮、补水和清理，具备上门照护经验",
         }, referer="/staff/carer/qualification"))
         self.once("pet_qualification_review", lambda: location(
             admin, PET_QUALIFICATION + "/" + self.state["steps"]["review_carer"], {
-                "decision": "APPROVED", "note": "虚构材料核对完成，启用接单资格",
+                "decision": "APPROVED", "note": "材料核对完成，启用接单资格",
             }, referer=PET_QUALIFICATION))
         pet_id = option(owner.page("/resident/pets/new"), PET_NAME)
         self.once("pet_waiting_application", lambda: location(owner, "/resident/pets", {
@@ -422,24 +422,24 @@ class Campus:
             self.grant("UTILITY", water, action)
         waiting = self.once("bill_waiting_feedback", lambda: location(admin, BILLS, {
             "accountId": water, "periodStart": self.day(-35), "periodEnd": self.day(-5),
-            "amount": "43.60", "dueDate": self.day(3), "source": "模拟水费台账 A，仅供测试",
+            "amount": "43.60", "dueDate": self.day(3), "source": "水务台账 A",
         }, referer=BILLS + "/new")).replace("/admin", "/resident")
         history = self.once("bill_review_history", lambda: location(admin, BILLS, {
             "accountId": electric, "periodStart": self.day(-66), "periodEnd": self.day(-36),
-            "amount": "68.20", "source": "模拟电费台账 B，仅供测试",
+            "amount": "68.20", "source": "电力台账 B",
         }, referer=BILLS + "/new")).replace("/admin", "/resident")
         admin_history = history.replace("/resident", "/admin")
         self.once("bill_review_history_payment", lambda: location(owner, history + "/payments", {
             "version": 1, "previousFeedback": 0, "paidAt": self.clock(-5),
-            "amount": "68.20", "note": "虚构缴费回执",
+            "amount": "68.20", "note": "缴费回执",
         }, referer=history, file=("receipt", self.image)))
         self.once("bill_review_history_confirmed", lambda: location(admin, admin_history + "/review", {
-            "version": 1, "decision": "CONFIRMED", "basis": "核对模拟凭证与虚构台账",
+            "version": 1, "decision": "CONFIRMED", "basis": "核对缴费凭证与台账",
             "feedbackId": match(r'name="feedbackId"[^>]*value="(\d+)"', admin.page(admin_history)),
         }, referer=admin_history))
         manual = self.once("manual_reminder", lambda: location(admin, MANUAL, {
             "accountId": electric, "category": "OUTAGE_CHECK", "reason": REMINDER_REASON,
-            "note": "请居民反馈是否恢复供电", "informationAt": self.clock(), "source": "虚构值班电话记录",
+            "note": "请居民反馈是否恢复供电", "informationAt": self.clock(), "source": "值班电话记录",
         }, referer=MANUAL + "/new"))
         self.once("manual_reminder_sent", lambda: location(admin, manual + "/send", {}, referer=manual))
         def record_message():
@@ -452,8 +452,8 @@ class Campus:
         self.once("manual_reminder_message", record_message)
         handler = option(admin.page(manual), self.accounts["admin"]["displayName"])
         self.once("manual_follow_up", lambda: location(admin, manual + "/checks", {
-            "status": "FOLLOW_UP", "handlerId": handler, "basis": "模拟回拨核对", "note": "需社区分派后继续核查",
-            "result": "模拟接入线路待调查",
+            "status": "FOLLOW_UP", "handlerId": handler, "basis": "回拨核对", "note": "需社区分派后继续核查",
+            "result": "接入线路待调查",
         }, referer=manual))
         self.once("incident_waiting_assignment", lambda: location(admin, manual + "/incident", {
             "category": "OUTAGE_CHECK", "detectedAt": self.clock(), "severity": "NORMAL",
@@ -486,7 +486,7 @@ class Campus:
         review = REVIEWS + "/" + pid
         self.once("post_public_approved", lambda: location(admin, review, {
             "version": match(r'name="version"[^>]*value="(\d+)"', admin.page(review)),
-            "decision": "APPROVED", "reason": "审核通过，内容为虚构资料",
+            "decision": "APPROVED", "reason": "审核通过，内容符合发布规范",
         }, referer=review))
         self.once("post_pending", lambda: publish(PENDING_TITLE, PENDING_BODY))
         def event(name, description, offset, capacity_mode, capacity=None):

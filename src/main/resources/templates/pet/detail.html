@@ -1,92 +1,73 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('照护需求详情', ~{::main})}">
-<main data-workflow-actions th:with="task=${detail.task}, route=${petBase + '/' + task.id}, owner=${detail.canManage},
+<main class="pet-detail" data-workflow-actions th:with="task=${detail.task}, route=${petBase + '/' + task.id}, owner=${detail.canManage},
   carer=${detail.selectedCarer}, state=${task.state.name()}, open=${state == 'OPEN'},
   live=${state == 'CONFIRMED' || state == 'ARRIVED' || state == 'LEFT'}, closed=${state == 'VERIFIED' || state == 'TERMINATED'}">
   <p><a class="button quiet back-link" data-list-back th:href="@{${listContext.back}}">返回宠物照护</a></p>
   <h1 th:text="|照护 ${task.id} · ${task.petType.label}|"></h1>
   <script defer th:src="@{/assets/schedule-check.js}"></script>
-  <th:block th:if="${petTab != null}">
-    <p class="status business-status" th:attr="data-tone=${workflowTone}" th:text="${progress.state}"></p>
-    <div data-pet-tabs th:attr="data-pet-focus=${petFocus}">
-      <nav class="square-tabs" aria-label="照护详情">
-        <span class="square-tab-indicator" aria-hidden="true"></span>
-        <a class="button quiet" data-pet-tab="care" id="pet-tab-care"
-           th:href="@{${route}(tab='care',returnTo=${listContext.back})}"
-           th:aria-current="${petTab == 'care' ? 'page' : null}">基础照护信息</a>
-        <a class="button quiet" data-pet-tab="applications" id="pet-tab-applications"
-           th:href="@{${route}(tab='applications',returnTo=${listContext.back})}"
-           th:aria-current="${petTab == 'applications' ? 'page' : null}">照护申请</a>
-        <a class="button quiet" data-pet-tab="reschedule" id="pet-tab-reschedule"
-           th:href="@{${route}(tab='reschedule',returnTo=${listContext.back})}"
-           th:aria-current="${petTab == 'reschedule' ? 'page' : null}">改约申请</a>
-        <a class="button quiet" data-pet-tab="refusal" id="pet-tab-refusal"
-           th:href="@{${route}(tab='refusal',returnTo=${listContext.back})}"
-           th:aria-current="${petTab == 'refusal' ? 'page' : null}">拒绝派单申请</a>
-        <a class="button quiet" data-pet-tab="visit" id="pet-tab-visit"
-           th:href="@{${route}(tab='visit',returnTo=${listContext.back})}"
-           th:aria-current="${petTab == 'visit' ? 'page' : null}">照护回执与清单</a>
-      </nav>
-      <section data-pet-panel="care" id="pet-panel-care" aria-labelledby="pet-tab-care" th:hidden="${petTab != 'care'}">
-        <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
-        <th:block th:replace="~{pet/detail-sections :: needs}"></th:block>
-        <th:block th:replace="~{pet/detail-sections :: agreement}"></th:block>
-        <p class="secondary" th:if="${detail.access == null && detail.keys.empty}">当前暂无可查看的入户或交接资料。</p>
-        <th:block th:replace="~{pet/detail-sections :: access}"></th:block>
-        <th:block th:replace="~{pet/visit :: keys}"></th:block>
-        <th:block th:replace="~{pet/replacements :: changes}"></th:block>
-        <section class="panel">
-          <h2>评价与争议</h2>
-          <th:block th:replace="~{pet/detail-sections :: disputes}"></th:block>
-          <p class="secondary" th:if="${detail.agreement == null || !carer}">当前暂无可查看的评价或争议记录。</p>
-        </section>
+  <p class="status business-status" th:attr="data-tone=${workflowTone}" th:text="${progress.state}"></p>
+  <div data-pet-tabs th:attr="data-pet-focus=${petFocus}">
+    <nav class="square-tabs" aria-label="照护详情">
+      <span class="square-tab-indicator" aria-hidden="true"></span>
+      <a class="button quiet" data-pet-tab="basic" id="pet-tab-basic"
+         th:href="@{${route}(tab='basic',returnTo=${listContext.back})}"
+         th:aria-current="${petTab == 'basic' ? 'page' : null}">基本信息</a>
+      <a class="button quiet" data-pet-tab="applications" id="pet-tab-applications"
+         th:if="${currentActor.role.name() == 'RESIDENT'}"
+         th:href="@{${route}(tab='applications',returnTo=${listContext.back})}"
+         th:aria-current="${petTab == 'applications' ? 'page' : null}">照护申请列表</a>
+      <a class="button quiet" data-pet-tab="reschedule" id="pet-tab-reschedule"
+         th:href="@{${route}(tab='reschedule',returnTo=${listContext.back})}"
+         th:aria-current="${petTab == 'reschedule' ? 'page' : null}">单次照护改约</a>
+      <a class="button quiet" data-pet-tab="records" id="pet-tab-records"
+         th:href="@{${route}(tab='records',returnTo=${listContext.back})}"
+         th:aria-current="${petTab == 'records' ? 'page' : null}">照护回执与履约历史</a>
+      <a class="button quiet" data-pet-tab="refusal" id="pet-tab-refusal"
+         th:if="${currentActor.role.name() == 'CARER'}"
+         th:href="@{${route}(tab='refusal',returnTo=${listContext.back})}"
+         th:aria-current="${petTab == 'refusal' ? 'page' : null}">拒绝派单申请</a>
+    </nav>
+    <section data-pet-panel="basic" id="pet-panel-basic" aria-labelledby="pet-tab-basic" th:hidden="${petTab != 'basic'}">
+      <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
+      <th:block th:replace="~{incident/source-links :: links(${@incidentCases.references('PET', task.id, currentActor)}, '/resident/incidents')}"></th:block>
+      <th:block th:replace="~{pet/detail-sections :: needs}"></th:block>
+      <th:block th:replace="~{pet/detail-sections :: carerInfo}"></th:block>
+      <th:block th:replace="~{pet/detail-sections :: myApplication}"></th:block>
+      <th:block th:replace="~{pet/detail-sections :: agreement}"></th:block>
+      <th:block th:replace="~{pet/detail-sections :: access}"></th:block>
+      <th:block th:replace="~{pet/visit :: keys}"></th:block>
+      <th:block th:replace="~{pet/detail-sections :: disputes}"></th:block>
+    </section>
+    <section data-pet-panel="applications" id="pet-panel-applications" aria-labelledby="pet-tab-applications"
+             th:if="${currentActor.role.name() == 'RESIDENT'}" th:hidden="${petTab != 'applications'}">
+      <th:block th:replace="~{pet/detail-sections :: applications}"></th:block>
+    </section>
+    <section data-pet-panel="reschedule" id="pet-panel-reschedule" aria-labelledby="pet-tab-reschedule" th:hidden="${petTab != 'reschedule'}">
+      <section class="panel" th:if="${detail.agreement != null}">
+        <h2>当前预约</h2>
+        <p th:text="|${#temporals.format(detail.agreement.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(detail.agreement.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
+        <p class="secondary">新时间生效前，按当前预约办理。</p>
       </section>
-      <section data-pet-panel="applications" id="pet-panel-applications" aria-labelledby="pet-tab-applications" th:hidden="${petTab != 'applications'}">
-        <section class="panel">
-          <h2>本类别申请资格</h2>
-          <p th:text="${detail.qualification == null ? '当前类别尚无资格记录。' : detail.qualification.status == 'APPROVED' ? '资格已通过。' : detail.qualification.status == 'PENDING' ? '资格待审核。' : '资格审核未通过。'}"></p>
-          <p class="secondary" th:text="${detail.canApply ? '当前可以提交照护申请。' : !detail.entries.empty ? '您已提交申请，可在下方查看。' : '当前不可申请，请核对资格、订单状态及到访时段。'}"></p>
-        </section>
-        <th:block th:replace="~{pet/detail-sections :: apply}"></th:block>
-        <th:block th:replace="~{pet/detail-sections :: applications}"></th:block>
-      </section>
-      <section data-pet-panel="reschedule" id="pet-panel-reschedule" aria-labelledby="pet-tab-reschedule" th:hidden="${petTab != 'reschedule'}">
-        <section class="panel" th:if="${detail.agreement != null}">
-          <h2>当前预约</h2>
-          <p th:text="|${#temporals.format(detail.agreement.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(detail.agreement.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
-          <p class="secondary">新时间生效前，按当前预约办理。</p>
-        </section>
-        <p class="empty-state" th:if="${!rescheduling.canPropose && rescheduling.history.empty}">暂无可办理的改约申请。</p>
-        <th:block th:replace="~{pet/reschedule :: panel}"></th:block>
-      </section>
-      <section data-pet-panel="refusal" id="pet-panel-refusal" aria-labelledby="pet-tab-refusal" th:hidden="${petTab != 'refusal'}">
-        <p class="empty-state" th:if="${refusals.empty && !(carer && (state == 'CONFIRMED' || state == 'ARRIVED'))}">暂无可办理的拒绝派单申请。</p>
-        <th:block th:replace="~{pet/detail-sections :: refusal}"></th:block>
-      </section>
-      <section data-pet-panel="visit" id="pet-panel-visit" aria-labelledby="pet-tab-visit" th:hidden="${petTab != 'visit'}">
-        <p class="empty-state" th:if="${detail.checklist.empty && !(live && carer)}">暂无可查看的照护回执与清单。</p>
-        <th:block th:replace="~{pet/visit :: receipt}"></th:block>
-        <th:block th:replace="~{pet/detail-sections :: history}"></th:block>
-      </section>
-    </div>
-    <script defer th:src="@{/assets/portal-tab-slider.js}"></script>
-    <script defer th:src="@{/assets/pet-detail-tabs.js}"></script>
-  </th:block>
-  <th:block th:if="${petTab == null}">
-    <th:block th:replace="~{workflow/progress :: summary(${progress})}"></th:block>
-    <th:block th:replace="~{incident/source-links :: links(${@incidentCases.references('PET', task.id, currentActor)}, '/resident/incidents')}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: needs}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: access}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: apply}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: disputes}"></th:block>
-    <th:block th:replace="~{pet/reschedule :: panel}"></th:block>
-    <th:block th:replace="~{pet/replacements :: changes}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: applications}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: agreement}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: refusal}"></th:block>
-    <th:block th:replace="~{pet/visit :: actions}"></th:block>
-    <th:block th:replace="~{pet/detail-sections :: history}"></th:block>
-  </th:block>
+      <p class="empty-state" th:if="${!rescheduling.canPropose && rescheduling.history.empty}">暂无可办理的改约申请。</p>
+      <th:block th:replace="~{pet/reschedule :: panel}"></th:block>
+      <th:block th:replace="~{pet/replacements :: changes}"></th:block>
+    </section>
+    <section data-pet-panel="records" id="pet-panel-records" aria-labelledby="pet-tab-records" th:hidden="${petTab != 'records'}">
+      <p class="empty-state" th:if="${detail.checklist.empty && !(live && carer)}">暂无可查看的照护回执与清单。</p>
+      <th:block th:replace="~{pet/visit :: receipt}"></th:block>
+      <th:block th:replace="~{pet/detail-sections :: history}"></th:block>
+    </section>
+    <section data-pet-panel="refusal" id="pet-panel-refusal" aria-labelledby="pet-tab-refusal" th:hidden="${petTab != 'refusal'}"
+             th:if="${currentActor.role.name() == 'CARER'}">
+      <p class="empty-state" th:if="${refusals.empty && !(carer && (state == 'CONFIRMED' || state == 'ARRIVED'))}">暂无可办理的拒绝派单申请。</p>
+      <th:block th:replace="~{pet/detail-sections :: refusal}"></th:block>
+    </section>
+  </div>
+  <th:block th:replace="~{pet/detail-sections :: apply}"></th:block>
+  <script defer th:src="@{/assets/portal-tab-slider.js}"></script>
+  <script defer th:src="@{/assets/pet-detail-tabs.js}"></script>
   <script defer th:src="@{/assets/pet-message.js}"></script>
+  <script defer th:src="@{/assets/pet-apply-dialog.js}"></script>
 </main>
 </html>

@@ -27,6 +27,7 @@ class PetController {
   private final PetRescheduling rescheduling;
   private final PetRefusals refusals;
   private final AccountProfiles profiles;
+  private final com.community.portal.careproof.CareProofs proofs;
 
   PetController(
       PetCare pets,
@@ -34,13 +35,15 @@ class PetController {
       PetReplacements replacements,
       PetRescheduling rescheduling,
       PetRefusals refusals,
-      AccountProfiles profiles) {
+      AccountProfiles profiles,
+      com.community.portal.careproof.CareProofs proofs) {
     this.pets = pets;
     this.dossier = dossier;
     this.replacements = replacements;
     this.rescheduling = rescheduling;
     this.refusals = refusals;
     this.profiles = profiles;
+    this.proofs = proofs;
   }
 
   public record Audit(PetDossier.Qualification qualification, List<PetDossier.Review> reviews) {}
@@ -49,6 +52,7 @@ class PetController {
   String list(
       @ModelAttribute BusinessList.Request browse,
       @RequestParam(required = false) String work,
+      @RequestParam(required = false) String tab,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     var page = pets.list(browse, actor, work);
@@ -56,6 +60,18 @@ class PetController {
       model.addAttribute(
           "carerStatuses",
           pets.carerStatuses(page.entries().stream().map(PetCare.Summary::id).toList(), actor));
+    }
+    boolean verify = "verify".equals(tab);
+    model.addAttribute("petListTab", verify ? "verify" : "care");
+    if (verify) {
+      boolean carer = actor.role() == com.community.portal.identity.Role.CARER;
+      model.addAttribute("verifyTasks", carer ? proofs.carerTasks(actor) : proofs.residentTasks(actor));
+      model.addAttribute(
+          "verifyBase",
+          carer
+              ? "/staff/carer/care-visits"
+              : "/resident/care-visits");
+      model.addAttribute("verifyRole", carer ? "CARER" : "RESIDENT");
     }
     model.addAttribute("workFilter", work);
     model.addAttribute("businessPage", page);
@@ -163,14 +179,14 @@ class PetController {
     model.addAttribute("replacementCandidates", replacements.candidates(detail, actor));
     model.addAttribute("petBase", base(actor));
     model.addAttribute("keySteps", PetTypes.KeyStep.values());
+    String focus = (String) model.getAttribute("workflowReference");
     if (actor.role() == com.community.portal.identity.Role.CARER) {
-      var focus = (String) model.getAttribute("workflowReference");
       if (focus == null
           && model.getAttribute("workflowSource") instanceof WorkflowNotices.Source source) {
         Long accepted = source.item("pet:accepted:");
         if (accepted != null
             && detail.entries().stream().anyMatch(entry -> entry.application().id() == accepted)) {
-          focus = "#pet-applications";
+          focus = "#pet-my-application";
           model.addAttribute("workflowReference", focus);
           model.addAttribute("workflowProcessed", true);
         } else if (source.matches("pet:state:" + id + ":VERIFIED")) {
@@ -179,9 +195,13 @@ class PetController {
           model.addAttribute("workflowProcessed", true);
         }
       }
-      model.addAttribute("petFocus", focus);
-      model.addAttribute("petTab", PetDetailTab.select(tab, focus));
     }
+    model.addAttribute("petFocus", focus);
+    String selectedTab = PetDetailTab.select(tab, focus);
+    if (actor.role() == com.community.portal.identity.Role.CARER && "applications".equals(selectedTab)) {
+      selectedTab = "basic";
+    }
+    model.addAttribute("petTab", selectedTab);
     return "pet/detail";
   }
 
@@ -307,6 +327,15 @@ class PetController {
       @PathVariable long candidate,
       @ModelAttribute("currentActor") Actor actor) {
     pets.select(id, candidate, actor);
+    return redirect(id, actor);
+  }
+
+  @PostMapping("/resident/pets/{id}/applications/{candidate}/decline")
+  String decline(
+      @PathVariable long id,
+      @PathVariable long candidate,
+      @ModelAttribute("currentActor") Actor actor) {
+    pets.decline(id, candidate, actor);
     return redirect(id, actor);
   }
 

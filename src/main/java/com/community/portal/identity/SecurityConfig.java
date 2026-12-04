@@ -149,7 +149,7 @@ public class SecurityConfig {
                     .authenticated())
         .addFilterBefore(new CurrentCredentialFilter(identities), AuthorizationFilter.class)
         .authenticationManager(provider(identities, encoder))
-        .formLogin(login -> login.loginPage("/login").defaultSuccessUrl("/", true))
+        .formLogin(login -> login.loginPage("/login").defaultSuccessUrl("/", false))
         .logout(logout -> logout.logoutSuccessUrl("/login?logout"))
         .exceptionHandling(errors -> errors.accessDeniedPage("/access-denied"))
         .build();

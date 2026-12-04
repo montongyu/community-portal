@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('到场核验', ~{::main})}">
+<main>
+  <h1 th:text="${role == 'CARER' ? '照护到场核验' : '照护到场记录'}"></h1>
+  <p class="secondary">照护人员到场时扫描门口核验码，提交现场照片与定位，形成按时间顺序链接的到场凭据；任何一条记录被改动，链式校验会指出断点。</p>
+  <th:block th:replace="~{careproof/entries :: entries(${tasks}, ${base}, ${role})}"></th:block>
+</main>
+</html>

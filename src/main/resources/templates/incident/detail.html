@@ -11,15 +11,8 @@
     <p><th:block th:replace="~{shared/status :: badge('incident', ${incident.status}, ${incident.status.label})}"></th:block></p>
     <dl class="details">
       <dt>来源</dt>
-      <dd th:if="${origin == null}">
-        <a th:if="${admin}" th:href="@{/admin/utility-reminders/{id}(id=${incident.manualReminderId})}"
-           th:text="|人工提醒 ${incident.manualReminderId}|"></a>
-        <a th:unless="${admin}" th:href="@{/resident/messages/{id}(id=${incident.messageId})}"
-           th:text="|人工提醒 ${incident.manualReminderId}|"></a>
-      </dd>
-      <dd th:if="${origin != null}">
-        <a th:href="@{${origin.url}}" th:text="|${origin.source.label} ${origin.sourceId}|"></a>
-      </dd>
+      <dd th:if="${origin == null}"><a th:if="${admin}" th:href="@{/admin/utility-reminders/{id}(id=${incident.manualReminderId})}" th:text="|人工提醒 ${incident.manualReminderId}|"></a><a th:unless="${admin}" th:href="@{/resident/messages/{id}(id=${incident.messageId})}" th:text="|人工提醒 ${incident.manualReminderId}|"></a></dd>
+      <dd th:if="${origin != null}"><a th:href="@{${origin.url}}" th:text="|${origin.source.label} ${origin.sourceId}|"></a></dd>
       <th:block th:if="${origin == null}">
         <dt>受影响户号</dt><dd th:text="${incident.accountNumber}"></dd>
       </th:block>

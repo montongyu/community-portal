@@ -9,6 +9,7 @@
       <th:block th:switch="${role}">
       <th:block th:case="'RESIDENT'">
       <th:block th:replace="~{portal-nav :: item('邻里广场','/resident/square','chat')}"></th:block>
+      <th:block th:replace="~{portal-nav :: item('邻里互助','/resident/mutual','heart')}"></th:block>
       <p class="nav-group">社区服务</p>
       <th:block th:replace="~{portal-nav :: item('社区助餐','/resident/meals','meal')}"></th:block>
       <th:block th:replace="~{portal-nav :: item('宠物照护','/resident/pets','pet')}"></th:block>
@@ -22,6 +23,7 @@
         <th:block th:replace="~{portal-nav :: item('水电管理','/admin/utilities','bill')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('报修与便民','/admin/repairs','repair')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('运营概览','/admin/operations','calendar')}"></th:block>
+        <th:block th:replace="~{portal-nav :: item('互助礼品','/admin/mutual','heart')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('异常中心','/admin/incidents','repair')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('账号审核','/admin/registrations','bill')}"></th:block>
         <th:block th:replace="~{portal-nav :: item('宠物照护审核','/admin/pet-qualifications','pet')}"></th:block>

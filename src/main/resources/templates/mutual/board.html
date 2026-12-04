@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('邻里互助时间银行', ~{::main})}">
+<main>
+  <h1>邻里互助时间银行</h1>
+  <p class="secondary">把自己能帮的忙记成时长，帮邻居取快递、代买菜、照看宠物都可以累积时长；需要帮助时再用时长请别人搭把手。帮助邻居的时长同时进入当月礼品排名。</p>
+
+  <section class="panel time-bank-summary">
+    <div>
+      <small class="secondary">时长余额</small>
+      <strong th:text="|${#numbers.formatDecimal(board.balance,1,1)} 小时|"></strong>
+    </div>
+    <div>
+      <small class="secondary">累计获得</small>
+      <strong th:text="|${#numbers.formatDecimal(board.earnedHours,1,1)} 小时|"></strong>
+    </div>
+    <div>
+      <small class="secondary">完成互助</small>
+      <strong th:text="|${board.completedCount} 次|"></strong>
+    </div>
+    <div>
+      <small class="secondary">信用分</small>
+      <strong th:text="|${board.score} 分|"></strong>
+    </div>
+  </section>
+  <p class="secondary">发布需求请邻居帮忙并确认完成后，会从你的时长中支出；余额为负表示尚欠邻里时长，完成其他互助即可回补。</p>
+
+  <section class="panel stack">
+    <h2>发布互助需求</h2>
+    <form class="stack" method="post" th:action="@{/resident/mutual}">
+      <label>需要帮忙的事<input name="title" required maxlength="100" placeholder="例如：周三上午帮忙取一次快递"></label>
+      <label>具体说明<textarea name="description" required maxlength="1000" placeholder="写清地点、时间和注意事项，方便邻居判断是否顺手"></textarea></label>
+      <div class="form-grid">
+        <label>互助类别<select name="category">
+          <option th:each="item : ${categories}" th:value="${item}" th:text="${item.label}"></option>
+        </select></label>
+        <label>预计时长（小时）<input name="hours" type="number" min="0.5" max="24" step="0.5" value="0.5" required></label>
+        <label>地点<input name="location" maxlength="160" placeholder="例如：3 号楼 2 单元门口"></label>
+        <label>希望在此之前完成<input name="neededBefore" type="date"></label>
+      </div>
+      <div><button type="submit">发布到邻里互助</button></div>
+    </form>
+  </section>
+
+  <section class="panel stack">
+    <h2>待认领的互助</h2>
+    <p class="secondary" th:if="${board.open.empty}">当前没有待认领的互助需求。</p>
+    <ul class="record-list" th:unless="${board.open.empty}">
+      <li th:each="task : ${board.open}">
+        <strong th:text="${task.title}"></strong>
+        <span class="status" th:text="|${task.category} · ${#numbers.formatDecimal(task.hours,1,1)} 小时|"></span>
+        <p class="secondary" th:text="|发布人 ${task.authorName}|"></p>
+        <p class="secondary" th:if="${task.location != ''}" th:text="|地点 ${task.location}|"></p>
+        <p th:text="${task.description}"></p>
+        <form method="post" th:action="@{/resident/mutual/{id}/claim(id=${task.id})}"
+              th:if="${task.authorId != currentActor.accountId}">
+          <button type="submit" class="quiet">我来帮忙</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+
+  <section class="panel stack" th:unless="${board.mine.empty}">
+    <h2>我发布的互助</h2>
+    <ul class="record-list">
+      <li th:each="task : ${board.mine}">
+        <strong th:text="${task.title}"></strong>
+        <span class="status" th:text="${task.statusLabel}"></span>
+        <p class="secondary" th:if="${task.claimerName != null}" th:text="|认领人 ${task.claimerName}|"></p>
+        <p class="secondary" th:text="|${#numbers.formatDecimal(task.hours,1,1)} 小时|"></p>
+        <form method="post" th:action="@{/resident/mutual/{id}/confirm(id=${task.id})}"
+              th:if="${task.status == 'DONE'}">
+          <button type="submit">确认完成并支付时长</button>
+        </form>
+        <form method="post" th:action="@{/resident/mutual/{id}/cancel(id=${task.id})}"
+              th:if="${task.status == 'OPEN'}">
+          <button type="submit" class="quiet">撤销发布</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+
+  <section class="panel stack" th:unless="${board.claimed.empty}">
+    <h2>我认领的互助</h2>
+    <ul class="record-list">
+      <li th:each="task : ${board.claimed}">
+        <strong th:text="${task.title}"></strong>
+        <span class="status" th:text="${task.statusLabel}"></span>
+        <p class="secondary" th:text="|发布人 ${task.authorName} · ${#numbers.formatDecimal(task.hours,1,1)} 小时|"></p>
+        <form method="post" th:action="@{/resident/mutual/{id}/finish(id=${task.id})}"
+              th:if="${task.status == 'CLAIMED'}">
+          <button type="submit">我已帮完，等待确认</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+
+  <section class="panel stack">
+    <h2>月度互助礼品</h2>
+    <p class="secondary"
+       th:text="|每月按当月在邻里互助中帮助邻居累积的时长排名，前 ${gifts.topN} 名可到社区管理处领取${gifts.prize}。名单由社区在月末统计后通知本人，领取时到管理处现场核对。|"></p>
+    <div class="gift-standing">
+      <div>
+        <small class="secondary" th:text="|${gifts.period} 本月互助时长|"></small>
+        <strong th:text="|${#numbers.formatDecimal(gifts.monthHours,1,1)} 小时|"></strong>
+      </div>
+      <div>
+        <small class="secondary">本月社区排名</small>
+        <strong th:text="${gifts.monthRank > 0 ? '第 ' + gifts.monthRank + ' 位 / 共 ' + gifts.rankedCount + ' 人' : '暂未上榜'}"></strong>
+      </div>
+    </div>
+    <p class="secondary">帮助邻居完成互助并由发布人确认后，时长计入当月排名；发布需求支出时长不影响排名。</p>
+    <ul class="record-list" th:unless="${gifts.awards.empty}">
+      <li th:each="award : ${gifts.awards}">
+        <strong th:text="|第 ${award.rankNo} 名 · ${#numbers.formatDecimal(award.hours,1,1)} 小时|"></strong>
+        <span class="status" th:text="${award.claimedAt == null ? '待领取' : '已领取'}"></span>
+        <p class="secondary"
+           th:text="|${#temporals.format(award.notifiedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd')} 通知 · 请到社区管理处领取|"></p>
+      </li>
+    </ul>
+  </section>
+
+  <details class="panel" th:unless="${board.redemptions.empty}">
+    <summary>历史兑换申请</summary>
+    <ul class="record-list">
+      <li th:each="item : ${board.redemptions}">
+        <strong th:text="${item.reward}"></strong>
+        <span class="status" th:text="|${#numbers.formatDecimal(item.hours,1,1)} 小时|"></span>
+        <p class="secondary"
+           th:text="|${item.status == 'PENDING' ? '待社区核对' : (item.status == 'APPROVED' ? '已通过' : '未通过')} · ${#temporals.format(item.requestedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+        <p class="secondary" th:if="${item.decidedNote != ''}" th:text="${item.decidedNote}"></p>
+      </li>
+    </ul>
+  </details>
+
+  <section class="panel stack" th:unless="${board.entries.empty}">
+    <h2>时长账本</h2>
+    <ul class="record-list">
+      <li th:each="entry : ${board.entries}">
+        <strong th:text="|${entry.hours > 0 ? '+' : ''}${#numbers.formatDecimal(entry.hours,1,1)} 小时|"></strong>
+        <span class="secondary" th:text="${#temporals.format(entry.createdAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></span>
+        <p class="secondary" th:text="${entry.note}"></p>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

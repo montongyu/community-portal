@@ -1,6 +1,6 @@
 <th:block xmlns:th="http://www.thymeleaf.org">
   <th:block th:fragment="needs">
-    <section class="panel">
+    <section class="panel pet-need">
       <h2>照护需求</h2>
       <dl class="details">
         <dt>所属社区</dt><dd th:text="${task.communityName}"></dd>
@@ -14,7 +14,23 @@
           <dt>档案快照</dt><dd th:text="${detail.petNotes}"></dd>
         </th:block>
       </dl>
+      <div class="pet-need-footer" th:if="${owner && !closed}">
+        <p class="secondary" th:if="${!detail.canTerminate && !detail.recurring && detail.agreement != null}">距约定到访时间不足 2 小时，取消预约入口已关闭，如需变更请联系社区管理员。</p>
+        <button type="button" class="danger quiet" th:if="${detail.canTerminate}" data-dialog-open="pet-cancel-dialog">取消预约</button>
+      </div>
     </section>
+    <dialog class="portal-dialog" id="pet-cancel-dialog" th:if="${detail.canTerminate}" aria-labelledby="pet-cancel-title">
+      <h2 id="pet-cancel-title">取消预约</h2>
+      <p class="secondary">取消后本次预约立即终止，照护者会收到站内提醒。取消入口在约定到访时间前 2 小时关闭。</p>
+      <form class="stack" method="post" th:action="@{${route + '/cancel'}}">
+        <label>取消原因<textarea name="note" required maxlength="300"></textarea></label>
+        <label class="check"><input type="checkbox" name="confirmed" value="true" required>我已核对原因，确认取消预约</label>
+        <div class="action-row">
+          <button type="button" class="quiet" data-dialog-close>放弃取消</button>
+          <button class="danger" type="submit">确认取消预约</button>
+        </div>
+      </form>
+    </dialog>
   </th:block>
   <th:block th:fragment="access">
     <section class="panel" th:if="${detail.access != null}" th:with="access=${detail.access}">
@@ -31,15 +47,62 @@
     <p class="notice" th:if="${closed && carer}">照护已结束，本次临时入户信息访问已关闭。</p>
   </th:block>
   <th:block th:fragment="apply">
-    <section id="pet-apply" class="panel" th:if="${detail.canApply}">
-      <h2>申请照护</h2>
+    <dialog class="portal-dialog" id="pet-apply-dialog" th:if="${detail.canApply}" aria-labelledby="pet-apply-title">
+      <h2 id="pet-apply-title">申请照护</h2>
+      <p class="secondary">填写可到访时间与申请说明。提交后由雇主查看申请并决定是否同意，决定结果会通过站内消息通知。</p>
       <form class="stack" method="post" th:action="@{${route + '/apply'}}"
             th:attr="data-schedule-check=@{${route + '/apply-check'}}" data-schedule-fields="startTime">
         <label>可到访时间<input type="time" name="startTime" required></label>
         <p class="secondary" data-schedule-warning role="status" hidden></p>
         <label>申请说明<textarea name="note" required maxlength="500"></textarea></label>
-        <button type="submit">提交照护申请</button>
+        <div class="action-row">
+          <button type="button" class="quiet" data-dialog-close>放弃申请</button>
+          <button type="submit">提交照护申请</button>
+        </div>
       </form>
+    </dialog>
+  </th:block>
+  <th:block th:fragment="myApplication">
+    <section class="panel" id="pet-my-application"
+             th:if="${currentActor.role.name() == 'CARER' && !detail.entries.empty}">
+      <h2>我的申请</h2>
+      <ul class="pet-application-list">
+        <li th:each="entry : ${detail.entries}" th:with="a=${entry.application},
+            thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id}"
+            th:attr="data-pet-thread=${a.id}">
+          <div class="pet-application-main">
+            <p class="pet-application-title">
+              <strong th:text="${a.displayName}"></strong>
+              <span class="secondary" th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></span>
+            </p>
+            <p th:text="${a.note}"></p>
+            <p class="secondary" th:text="${a.experience}"></p>
+            <p class="secondary" th:text="${a.appliedAt != null ? '提交于 ' + #temporals.format(a.appliedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm') : '历史记录未提供提交时间'}"></p>
+            <p class="pet-application-status">
+              <span class="status" data-tone="success" th:if="${chosen}">已选定</span>
+              <span class="status" data-tone="neutral" th:if="${!chosen && a.declinedAt != null}">未同意</span>
+              <span class="status" data-tone="info" th:if="${!chosen && a.declinedAt == null && open}">等待雇主处理</span>
+              <span class="status" th:if="${!chosen && a.declinedAt == null && !open}" th:text="${state == 'TERMINATED' ? '预约已终止' : '雇主已同意他人申请'}"></span>
+            </p>
+          </div>
+          <details class="pet-application-more">
+            <summary>沟通记录</summary>
+            <ul class="record-list" data-pet-messages>
+              <li th:each="message : ${entry.messages}">
+                <strong th:text="${message.name}"></strong>
+                <span class="secondary" th:text="${#temporals.format(message.sentAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></span>
+                <p th:text="${message.note}"></p>
+              </li>
+            </ul>
+          </details>
+          <form class="stack" method="post" data-pet-message th:if="${!closed}"
+                th:action="@{${thread + '/message'}}">
+            <label>沟通内容<textarea name="note" maxlength="600" required placeholder="沟通照护事项，住址和门锁信息请使用专用交接流程。"></textarea></label>
+            <p class="notice error" role="alert" hidden></p>
+            <button class="quiet" type="submit">发送沟通消息</button>
+          </form>
+        </li>
+      </ul>
     </section>
   </th:block>
   <th:block th:fragment="disputes">
@@ -48,40 +111,99 @@
     </p>
   </th:block>
   <th:block th:fragment="applications">
-    <h2 id="pet-applications" th:unless="${detail.entries.empty}">照护申请</h2>
-    <section class="panel" th:each="entry : ${detail.entries}" th:attr="data-pet-thread=${entry.application.id}" th:with="a=${entry.application},
-        thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id}">
-      <h2 th:text="|${a.displayName}的申请|"></h2>
-      <p th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></p>
-      <p th:text="${a.note}"></p>
-      <p class="secondary" th:text="|${a.experience}|"></p>
-      <p th:if="${petTab != null}" class="secondary" th:text="${a.appliedAt != null ? '提交于 ' + #temporals.format(a.appliedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm') : '历史记录未提供提交时间'}"></p>
-      <span class="status" th:if="${chosen}">已选定</span>
-      <span class="status" th:if="${petTab != null && !chosen}" th:text="${open ? '等待雇主处理' : state == 'TERMINATED' ? '预约已终止' : '雇主已同意他人申请'}"></span>
-      <h3>任务内沟通</h3>
-      <ul class="record-list" data-pet-messages>
-        <li th:each="message : ${entry.messages}">
-          <strong th:text="${message.name}"></strong>
-          <span class="secondary" th:text="${#temporals.format(message.sentAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></span>
-          <p th:text="${message.note}"></p>
+    <section class="panel" id="pet-applications" th:unless="${detail.entries.empty}">
+      <h2>照护申请列表</h2>
+      <p class="secondary" th:if="${owner && open}">同意其中一条申请后，其余申请将自动置为未同意并向对应照护者发送提醒。</p>
+      <ul class="pet-application-list">
+        <li th:each="entry : ${detail.entries}" th:with="a=${entry.application},
+            thread=${route + '/applications/' + a.id}, chosen=${detail.selectedId == a.id}"
+            th:attr="data-pet-thread=${a.id}">
+          <div class="pet-application-row">
+            <div class="pet-application-main">
+              <p class="pet-application-title">
+                <strong th:text="${a.displayName}"></strong>
+                <span class="secondary" th:text="|${#temporals.format(a.startsAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}–${#temporals.format(a.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></span>
+              </p>
+              <p th:text="${a.note}"></p>
+              <p class="secondary" th:text="${a.experience}"></p>
+              <p class="secondary" th:text="${a.appliedAt != null ? '提交于 ' + #temporals.format(a.appliedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm') : '历史记录未提供提交时间'}"></p>
+              <p class="pet-application-status">
+                <span class="status" data-tone="success" th:if="${chosen}">已选定</span>
+                <span class="status" data-tone="neutral" th:if="${!chosen && a.declinedAt != null}">未同意</span>
+                <span class="status" data-tone="info" th:if="${!chosen && a.declinedAt == null && open}">等待雇主处理</span>
+                <span class="status" th:if="${!chosen && a.declinedAt == null && !open}" th:text="${state == 'TERMINATED' ? '预约已终止' : '雇主已同意他人申请'}"></span>
+              </p>
+            </div>
+          </div>
+          <div class="pet-application-actions" th:if="${open && owner && entry.selectionBlock == null && a.declinedAt == null}">
+            <form method="post" th:action="@{${thread + '/select'}}">
+              <button type="submit">同意申请</button>
+            </form>
+            <form method="post" th:action="@{${thread + '/decline'}}">
+              <button type="submit" class="quiet">拒绝申请</button>
+            </form>
+          </div>
+          <p class="notice" th:if="${entry.selectionBlock != null}" th:text="${entry.selectionBlock}"></p>
+          <details class="pet-application-more">
+            <summary>沟通记录与申请详情</summary>
+            <ul class="record-list" data-pet-messages>
+              <li th:each="message : ${entry.messages}">
+                <strong th:text="${message.name}"></strong>
+                <span class="secondary" th:text="${#temporals.format(message.sentAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></span>
+                <p th:text="${message.note}"></p>
+              </li>
+            </ul>
+            <form class="stack" method="post" data-pet-message th:if="${!closed && (owner || currentActor.role.name() == 'CARER')}"
+                  th:action="@{${thread + '/message'}}">
+              <label>沟通内容<textarea name="note" maxlength="600" required placeholder="沟通照护事项，住址和门锁信息请使用专用交接流程。"></textarea></label>
+              <p class="notice error" role="alert" hidden></p>
+              <button class="quiet" type="submit">发送沟通消息</button>
+            </form>
+            <div th:if="${a.meetingKind != null}">
+              <p th:text="|历史会面 · ${a.meetingKind.label} · ${#temporals.format(a.meetingStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></p>
+              <p th:text="${a.meetingNote}"></p>
+              <p th:text="|雇主登记 ${a.ownerMet ? '有' : '无'} · 照护者登记 ${a.carerMet ? '有' : '无'}|"></p>
+            </div>
+          </details>
         </li>
       </ul>
-      <form class="stack" method="post" data-pet-message th:if="${!closed && (owner || currentActor.role.name() == 'CARER')}"
-            th:action="@{${thread + '/message'}}">
-        <label>沟通内容<textarea name="note" maxlength="600" required placeholder="沟通照护事项，住址和门锁信息请使用专用交接流程。"></textarea></label>
-        <p class="notice error" role="alert" hidden></p>
-        <button class="quiet" type="submit">发送沟通消息</button>
-      </form>
-      <details th:if="${a.meetingKind != null}">
-        <summary>历史会面记录</summary>
-        <p th:text="|${a.meetingKind.label} · ${#temporals.format(a.meetingStart.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></p>
-        <p th:text="${a.meetingNote}"></p>
-        <p th:text="|雇主登记 ${a.ownerMet ? '有' : '无'} · 照护者登记 ${a.carerMet ? '有' : '无'}|"></p>
-      </details>
-      <p th:if="${entry.selectionBlock != null}" class="notice" th:text="${entry.selectionBlock}"></p>
-      <form method="post" th:if="${open && owner && entry.selectionBlock == null}" th:action="@{${thread + '/select'}}">
-        <button type="submit">同意照护申请</button>
-      </form>
+    </section>
+    <p class="empty-state" th:if="${detail.entries.empty}">当前还没有照护者提交申请。</p>
+  </th:block>
+  <th:block th:fragment="carerInfo">
+    <section class="panel" id="pet-carer">
+      <h2>照护人信息</h2>
+      <th:block th:if="${detail.selectedId == null}">
+        <p class="secondary">暂无照护者信息。</p>
+      </th:block>
+      <th:block th:if="${detail.selectedId != null}">
+        <dl class="details">
+          <dt>照护者</dt><dd th:text="${detail.selectedCarerName}"></dd>
+          <dt>约定到达时间</dt><dd th:if="${detail.agreement != null}"
+              th:text="|${#temporals.format(detail.agreement.startsAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}–${#temporals.format(detail.agreement.endsAt.atZoneSameInstant(@portalZone),'HH:mm')}|"></dd>
+        </dl>
+        <div class="pet-rating">
+          <th:block th:if="${detail.review != null}">
+            <p th:text="|评分 ${detail.review.rating} 分|"></p>
+            <p class="secondary" th:text="${detail.review.note}"></p>
+          </th:block>
+          <form class="stack" method="post" th:if="${detail.review == null && owner && state == 'VERIFIED'}"
+                th:action="@{/resident/pets/{id}/records/review(id=${task.id})}">
+            <label>为照护者评分
+              <select name="rating" required>
+                <option value="5">5 分 · 非常满意</option>
+                <option value="4">4 分 · 满意</option>
+                <option value="3">3 分 · 一般</option>
+                <option value="2">2 分 · 待改进</option>
+                <option value="1">1 分 · 不满意</option>
+              </select>
+            </label>
+            <label>评价说明<textarea name="note" required maxlength="1000" rows="2"></textarea></label>
+            <button type="submit">提交评分</button>
+          </form>
+          <p class="secondary" th:if="${detail.review == null && state != 'VERIFIED'}">照护完成并验收后可为此照护者评分。</p>
+        </div>
+      </th:block>
     </section>
   </th:block>
   <th:block th:fragment="agreement">
@@ -106,7 +228,7 @@
     </section>
   </th:block>
   <th:block th:fragment="history">
-    <details class="panel" th:unless="${detail.history.empty}">
+    <details class="panel" open th:unless="${detail.history.empty}">
       <summary>完整履约历史</summary>
       <ol class="timeline">
         <li th:each="event : ${detail.history}">

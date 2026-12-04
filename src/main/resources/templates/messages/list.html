@@ -22,7 +22,9 @@
       <li th:each="message : ${messages}">
         <p><a th:href="@{/messages/{id}(id=${message.id},filter=${filter.name()},returnTo=${listContext.current})}"
               th:text="${message.title()}"></a>
-          <span class="status" th:unless="${message.expired()}" th:text="${message.unread() ? '未读' : '已读'}"></span></p>
+          <span class="status" th:unless="${message.expired()}"
+                th:attr="data-tone=${message.unread() ? 'unread' : 'read'}"
+                th:text="${message.unread() ? '未读' : '已读'}"></span></p>
         <p th:text="${message.summary()}"></p>
         <p class="secondary">收到 <time th:replace="~{shared/status :: time(${message.deliveredAt})}"></time></p>
       </li>

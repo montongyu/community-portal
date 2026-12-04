@@ -1,0 +1,21 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="entries(tasks, base, role)">
+  <section class="panel" th:if="${tasks.empty}">
+    <p class="secondary" th:text="${role == 'CARER' ? '暂无已确认的照护任务。' : '暂无照护任务。'}"></p>
+  </section>
+  <section class="panel" th:unless="${tasks.empty}">
+    <ul class="record-list">
+      <li th:each="task : ${tasks}">
+        <a th:href="@{${base + '/' + task.taskId}}"
+           th:text="|照护 ${task.taskId} · ${task.petName}|"></a>
+        <span class="status" th:text="${task.stateLabel}"></span>
+        <p class="secondary" th:text="|${task.address}|"></p>
+        <p class="secondary"
+           th:text="|预约时段 ${#temporals.format(task.windowStart.atZoneSameInstant(@portalZone),'MM-dd HH:mm')} 至 ${#temporals.format(task.windowEnd.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+        <p class="secondary" th:if="${task.proofCount > 0}"
+           th:text="|已登记 ${task.proofCount} 条到场凭据 · 最近 ${#temporals.format(task.lastVisitedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+        <p class="secondary" th:if="${task.proofCount == 0}">尚未登记到场凭据</p>
+        <p class="secondary" th:if="${role == 'RESIDENT' && !task.hasCode}">尚未生成门口核验码</p>
+      </li>
+    </ul>
+  </section>
+</th:block>

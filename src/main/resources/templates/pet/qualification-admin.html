@@ -12,32 +12,58 @@
     <h2>居民发布核验申请</h2>
     <p class="empty-state" th:if="${residentRequests.empty}">本社区暂无居民自主发起的核验申请。</p>
     <ul class="record-list" th:unless="${residentRequests.empty}">
-      <li th:each="req : ${residentRequests}" th:id="|resident-verify-${req.id()}|">
-        <h3 th:text="|${req.displayName()} · ${req.username()}|"></h3>
-        <p>
-          <span th:if="${!req.households().empty}" th:text="|关联家庭：${req.households()}|"></span>
-          <span th:if="${req.households().empty}" class="secondary">暂未关联家庭档案</span>
-          <span th:if="${!req.phone().empty}" th:text="| · 电话：${req.phone()}|"></span>
+      <li class="review-row" th:each="req : ${residentRequests}" th:with="dialogId=|resident-dialog-${req.id()}|"
+          th:id="|resident-verify-${req.id()}|">
+        <div class="review-row-main">
+          <h3 class="review-row-title">
+            <span th:text="${req.displayName()}"></span>
+            <span class="review-row-account" th:text="|账号 ${req.username()}|"></span>
+          </h3>
+          <p class="review-row-reason">
+            <span class="review-row-label">申请理由</span>
+            <span th:text="${req.note().empty ? '未填写居民说明' : req.note()}"></span>
+          </p>
+          <p class="secondary">
+            <span th:if="${!req.households().empty}" th:text="|关联家庭：${req.households()}|"></span>
+            <span th:if="${req.households().empty}">暂未关联家庭档案</span>
+            <span th:if="${!req.phone().empty}" th:text="| · 电话：${req.phone()}|"></span>
+          </p>
+          <p class="secondary" th:text="|提交时间：${#temporals.format(req.submittedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
+          <p th:if="${req.status() != 'PENDING'}" class="secondary"
+             th:text="|${req.reviewer()} · ${req.reviewedAt() == null ? '' : #temporals.format(req.reviewedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · ${req.reviewNote()}|"></p>
+        </div>
+        <div class="review-row-side">
           <th:block th:replace="~{shared/status :: badge('approval', ${req.status()}, ${req.status() == 'PENDING' ? '待审核' : req.status() == 'APPROVED' ? '已通过' : '已驳回'})}"></th:block>
-        </p>
-        <p th:if="${!req.note().empty}" th:text="|居民说明：${req.note()}|"></p>
-        <p class="secondary" th:text="|提交时间：${#temporals.format(req.submittedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
-        <form method="post" class="stack" th:if="${req.status() == 'PENDING'}"
-              th:action="@{/admin/pet-qualifications/resident-requests/{id}(id=${req.id()})}">
-          <label>核验依据或驳回理由（驳回必填）<textarea name="note" maxlength="350" placeholder="例如：已核对住户名册及家庭档案"></textarea></label>
-          <div>
-            <button name="decision" value="APPROVED">通过核验</button>
-            <button class="quiet" name="decision" value="REJECTED">驳回申请</button>
-          </div>
-        </form>
-        <p th:if="${req.status() != 'PENDING'}" class="secondary"
-           th:text="|${req.reviewer()} · ${req.reviewedAt() == null ? '' : #temporals.format(req.reviewedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')} · ${req.reviewNote()}|"></p>
+          <button type="button" class="quiet review-row-action" th:if="${req.status() == 'PENDING'}"
+                  th:attr="data-dialog-open=${dialogId}">去审核</button>
+        </div>
+        <dialog class="portal-dialog" th:id="${dialogId}" th:if="${req.status() == 'PENDING'}"
+                th:attr="aria-labelledby=|${dialogId}-title|">
+          <h2 th:id="|${dialogId}-title|" th:text="|审核 ${req.displayName()} 的居民核验申请|"></h2>
+          <dl class="details">
+            <dt>申请者姓名</dt><dd th:text="${req.displayName()}"></dd>
+            <dt>登录账号</dt><dd th:text="${req.username()}"></dd>
+            <dt>申请理由</dt><dd th:text="${req.note().empty ? '未填写居民说明' : req.note()}"></dd>
+            <dt>关联家庭</dt><dd th:text="${req.households().empty ? '暂未关联家庭档案' : req.households()}"></dd>
+            <dt>联系电话</dt><dd th:text="${req.phone().empty ? '未填写' : req.phone()}"></dd>
+            <dt>提交时间</dt>
+            <dd th:text="${#temporals.format(req.submittedAt().atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}"></dd>
+          </dl>
+          <form class="stack" method="post" th:action="@{/admin/pet-qualifications/resident-requests/{id}(id=${req.id()})}">
+            <label>审核意见（驳回必填）<textarea name="note" maxlength="350" placeholder="例如：已核对住户名册及家庭档案"></textarea></label>
+            <div class="action-row">
+              <button type="button" class="quiet" data-dialog-close>暂不处理</button>
+              <button class="quiet" type="submit" name="decision" value="REJECTED">驳回申请</button>
+              <button type="submit" name="decision" value="APPROVED">通过核验</button>
+            </div>
+          </form>
+        </dialog>
       </li>
     </ul>
   </section>
   <section class="panel">
     <h2>手动登记居民核验</h2>
-    <p class="secondary">填写社区核验的资料来源，例如住户名册或登记编号。正式核验方式待定。</p>
+    <p class="secondary">填写社区核验的资料来源，例如住户名册或登记编号。</p>
     <form method="post" class="stack" th:action="@{/admin/pet-qualifications/verify-resident}">
       <label>居民账号<input name="username" required></label>
       <label>核验依据<textarea name="evidence" maxlength="350" required></textarea></label>
@@ -48,19 +74,46 @@
     <h2>宠物照护者接单资格</h2>
     <p class="empty-state" th:if="${audits.empty}">本社区暂无资格申请。</p>
     <ul class="record-list">
-      <li th:each="entry : ${audits}" th:with="q=${entry.qualification}" th:id="|qualification-${q.accountId}-${q.petType.name()}|">
-        <h3 th:text="|${q.displayName} · ${q.username}|"></h3>
-        <p><span th:text="${q.petType.label}"></span>
+      <li class="review-row" th:each="entry : ${audits}" th:with="q=${entry.qualification}, dialogId=|qualification-dialog-${q.accountId}-${q.petType.name()}|"
+          th:id="|qualification-${q.accountId}-${q.petType.name()}|">
+        <div class="review-row-main">
+          <h3 class="review-row-title">
+            <span th:text="${q.displayName}"></span>
+            <span class="review-row-account" th:text="|账号 ${q.username}|"></span>
+          </h3>
+          <p class="review-row-reason">
+            <span class="review-row-label">申请理由</span>
+            <span th:text="${q.experience == null || q.experience.isBlank() ? '未填写经验说明' : q.experience}"></span>
+          </p>
+          <p class="secondary" th:text="|申请类别：${q.petType.label}|"></p>
+          <p th:each="review : ${entry.reviews}" class="secondary"
+             th:text="|${review.label} · ${review.reviewer} · ${#temporals.format(review.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')} · ${review.note}|"></p>
+        </div>
+        <div class="review-row-side">
           <th:block th:replace="~{shared/status :: badge('approval', ${q.status}, ${q.status == 'PENDING' ? '待审核' : q.status == 'APPROVED' ? '已通过' : '未通过'})}"></th:block>
-        </p>
-        <p th:text="${q.experience}"></p>
-        <form method="post" class="stack" th:if="${q.status == 'PENDING'}" th:action="@{/admin/pet-qualifications/{id}(id=${q.accountId})}">
-          <input type="hidden" name="kind" th:value="${q.petType.name()}">
-          <label>审核意见（驳回必填）<textarea name="note" maxlength="350"></textarea></label>
-          <div><button name="decision" value="APPROVED">批准接单资格</button>
-            <button class="quiet" name="decision" value="REJECTED">拒绝接单资格</button></div>
-        </form>
-        <p th:each="review : ${entry.reviews}" th:text="|${review.label} · ${review.reviewer} · ${#temporals.format(review.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')} · ${review.note}|"></p>
+          <button type="button" class="quiet review-row-action" th:if="${q.status == 'PENDING'}"
+                  th:attr="data-dialog-open=${dialogId}">去审核</button>
+        </div>
+        <dialog class="portal-dialog" th:id="${dialogId}" th:if="${q.status == 'PENDING'}"
+                th:attr="aria-labelledby=|${dialogId}-title|">
+          <h2 th:id="|${dialogId}-title|" th:text="|审核 ${q.displayName} 的接单资格申请|"></h2>
+          <dl class="details">
+            <dt>申请者姓名</dt><dd th:text="${q.displayName}"></dd>
+            <dt>登录账号</dt><dd th:text="${q.username}"></dd>
+            <dt>申请类别</dt><dd th:text="${q.petType.label}"></dd>
+            <dt>申请理由</dt>
+            <dd th:text="${q.experience == null || q.experience.isBlank() ? '未填写经验说明' : q.experience}"></dd>
+          </dl>
+          <form class="stack" method="post" th:action="@{/admin/pet-qualifications/{id}(id=${q.accountId})}">
+            <input type="hidden" name="kind" th:value="${q.petType.name()}">
+            <label>审核意见（驳回必填）<textarea name="note" maxlength="350"></textarea></label>
+            <div class="action-row">
+              <button type="button" class="quiet" data-dialog-close>暂不处理</button>
+              <button class="quiet" type="submit" name="decision" value="REJECTED">拒绝接单资格</button>
+              <button type="submit" name="decision" value="APPROVED">批准接单资格</button>
+            </div>
+          </form>
+        </dialog>
       </li>
     </ul>
   </section>

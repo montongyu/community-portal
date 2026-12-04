@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('楼栋服务分布', ~{::main})}">
+<main>
+  <h1>楼栋服务分布</h1>
+  <p class="secondary"
+     th:text="|按楼栋汇总近 ${snapshot.days} 天的报修、助餐、照护与异常事项，颜色越深表示该楼栋事项越集中；点击楼栋查看明细。|"></p>
+  <div class="page-actions">
+    <a class="button quiet" th:aria-current="${snapshot.days == 7 ? 'page' : null}"
+       th:href="@{/admin/community-map(days=7)}">近 7 天</a>
+    <a class="button quiet" th:aria-current="${snapshot.days == 14 ? 'page' : null}"
+       th:href="@{/admin/community-map(days=14)}">近 14 天</a>
+    <a class="button quiet" th:aria-current="${snapshot.days == 30 ? 'page' : null}"
+       th:href="@{/admin/community-map(days=30)}">近 30 天</a>
+    <span class="secondary" th:text="|合计 ${snapshot.total} 项|"></span>
+  </div>
+
+  <section class="panel" th:if="${snapshot.empty}">
+    <p class="secondary">当前周期内没有可汇总的服务事项。</p>
+  </section>
+
+  <section class="panel" th:unless="${snapshot.empty}">
+    <div class="map-grid">
+      <a th:each="zone : ${snapshot.zones}" class="map-cell"
+         th:classappend="'heat-' + ${zone.heat}"
+         th:href="@{/admin/community-map/zones/{zone}(zone=${zone.code})}">
+        <strong th:text="${zone.label}"></strong>
+        <span class="map-total" th:text="${zone.total}"></span>
+        <ul class="map-breakdown">
+          <li th:text="|报修 ${zone.repair}|"></li>
+          <li th:text="|助餐 ${zone.meal}|"></li>
+          <li th:text="|照护 ${zone.care}|"></li>
+          <li th:text="|异常 ${zone.incident}|"></li>
+        </ul>
+      </a>
+    </div>
+  </section>
+
+  <section class="panel stack" th:unless="${snapshot.empty}">
+    <h2>服务量分布</h2>
+    <ul class="metric-bars">
+      <li th:each="metric : ${snapshot.metrics}">
+        <span class="metric-label" th:text="${metric.label}"></span>
+        <span class="metric-track"><span class="metric-fill" th:style="'width:' + ${metric.percent} + '%'"></span></span>
+        <span class="metric-count" th:text="${metric.count}"></span>
+      </li>
+    </ul>
+  </section>
+
+  <section class="panel stack">
+    <h2>指标说明</h2>
+    <ul class="map-legend">
+      <li><span class="dot dot-repair"></span>报修工单：住户与公共设施报修</li>
+      <li><span class="dot dot-meal"></span>助餐订单：到店与配送订单</li>
+      <li><span class="dot dot-care"></span>照护任务：宠物照护预约</li>
+      <li><span class="dot dot-incident"></span>异常工单：异常中心登记的来源事项</li>
+    </ul>
+    <p class="secondary">楼栋按地址中的编号归集，地址未标注楼栋的事项计入公共区域。</p>
+  </section>
+</main>
+</html>

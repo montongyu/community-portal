@@ -18,6 +18,14 @@
     const button = event.target.closest("[data-dialog-close]");
     button?.closest("dialog")?.close();
   });
+  document.addEventListener("click", event => {
+    const opener = event.target.closest("[data-dialog-open]");
+    if (!opener) return;
+    const dialog = document.getElementById(opener.dataset.dialogOpen);
+    if (!dialog) return;
+    event.preventDefault();
+    open(dialog, opener);
+  });
   window.portalDialog = {open};
 
   const key = "portal-operation-result";

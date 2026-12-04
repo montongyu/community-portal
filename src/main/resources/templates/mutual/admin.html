@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('互助礼品发放', ~{::main})}">
+<main>
+  <h1>互助礼品发放</h1>
+  <p class="secondary">按月统计居民帮助邻居累积的互助时长，排名靠前者到社区管理处领取小礼品。名单生成后系统会向获奖居民发送提醒，领取时在此登记。</p>
+
+  <section class="panel stack">
+    <form class="gift-filter" method="get" th:action="@{/admin/mutual}">
+      <label>统计月份<input type="month" name="period" th:value="${gifts.period}" required></label>
+      <button type="submit" class="quiet">查看当月排行</button>
+    </form>
+    <p class="secondary"
+       th:text="|${gifts.period} 共 ${#lists.size(gifts.ranking)} 位居民获得互助时长。|"></p>
+    <p class="secondary" th:if="${gifts.ranking.empty}">该月份暂无已确认的互助记录。</p>
+    <table class="gift-table" th:unless="${gifts.ranking.empty}">
+      <thead>
+        <tr><th>编号</th><th>姓名</th><th>互助时长</th></tr>
+      </thead>
+      <tbody>
+        <tr th:each="row : ${gifts.ranking}">
+          <td th:text="${row.rank}"></td>
+          <td th:text="${row.name}"></td>
+          <td th:text="|${#numbers.formatDecimal(row.hours,1,1)} 小时|"></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="panel stack" th:if="${gifts.published == null}">
+    <h2>生成获奖名单</h2>
+    <p class="secondary">名单按排名自动取前若干名，生成后立即向获奖居民发送站内提醒，同一月份只生成一次。</p>
+    <form class="form-grid" method="post" th:action="@{/admin/mutual/gifts}">
+      <input type="hidden" name="period" th:value="${gifts.period}">
+      <label>获奖人数<input type="number" name="topN" min="1" max="20" th:value="${gifts.topN}" required></label>
+      <label>礼品名称<input name="prize" maxlength="120" th:value="${gifts.prize}" required></label>
+      <div><button type="submit">生成名单并发送提醒</button></div>
+    </form>
+  </section>
+
+  <section class="panel stack" th:if="${gifts.published != null}">
+    <h2 th:text="|${gifts.published.period} 获奖名单|"></h2>
+    <p class="secondary"
+       th:text="|前 ${gifts.published.topN} 名 · ${gifts.published.prize} · ${#temporals.format(gifts.published.createdAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')} 生成|"></p>
+    <table class="gift-table">
+      <thead>
+        <tr><th>编号</th><th>姓名</th><th>互助时长</th><th>领取</th></tr>
+      </thead>
+      <tbody>
+        <tr th:each="award : ${gifts.awards}">
+          <td th:text="${award.rankNo}"></td>
+          <td th:text="${award.accountName}"></td>
+          <td th:text="|${#numbers.formatDecimal(award.hours,1,1)} 小时|"></td>
+          <td>
+            <form method="post" class="gift-claim" th:action="@{/admin/mutual/gifts/{id}/claim(id=${award.id})}">
+              <input type="hidden" name="period" th:value="${gifts.period}">
+              <button type="submit" class="gift-claim-toggle"
+                      th:classappend="${award.claimedAt == null} ? 'is-pending' : 'is-claimed'"
+                      th:title="${award.claimedAt == null} ? '点击标记为已领取' : '点击撤回为待领取'">
+                <span th:text="${award.claimedAt == null} ? '待领取' : '已领取'"></span>
+                <small th:if="${award.claimedAt != null}"
+                       th:text="${#temporals.format(award.claimedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}"></small>
+              </button>
+            </form>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <details class="panel" th:if="${gifts.pendingRedemptions > 0 || !redemptions.empty}">
+    <summary th:text="|历史兑换申请（待核对 ${gifts.pendingRedemptions} 条）|"></summary>
+    <p class="secondary">兑换申请为上月度礼品制之前的办理方式，此处仅用于处理遗留申请。</p>
+    <ul class="record-list" th:unless="${redemptions.empty}">
+      <li th:each="item : ${redemptions}">
+        <strong th:text="${item.reward}"></strong>
+        <span class="secondary" th:text="|${#numbers.formatDecimal(item.hours,1,1)} 小时|"></span>
+        <p class="secondary"
+           th:text="|申请人 ${item.accountName} · ${#temporals.format(item.requestedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')} · ${item.status == 'PENDING' ? '待核对' : (item.status == 'APPROVED' ? '已通过' : '未通过')}|"></p>
+        <p class="secondary" th:if="${item.decidedNote != ''}" th:text="|处理说明：${item.decidedNote}|"></p>
+        <form class="stack" method="post" th:action="@{/admin/mutual/{id}/decide(id=${item.id})}"
+              th:if="${item.status == 'PENDING'}">
+          <label>处理说明<input name="note" maxlength="200" placeholder="通过时可留空，未通过时写明原因"></label>
+          <div class="action-row">
+            <button type="submit" name="approve" value="true">通过并扣减</button>
+            <button type="submit" name="approve" value="false" class="quiet">不通过</button>
+          </div>
+        </form>
+      </li>
+    </ul>
+  </details>
+</main>
+</html>

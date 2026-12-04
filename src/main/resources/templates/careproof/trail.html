@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('到场核验', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link"
+        th:href="@{${currentActor.role.name() == 'CARER' ? '/staff/carer/pets' : '/resident/pets'}(tab='verify')}">返回宠物照护</a></p>
+  <h1 th:text="|照护 ${trail.taskId} · ${trail.petName} 到场核验|"></h1>
+
+  <section class="panel stack">
+    <h2>任务信息</h2>
+    <p class="secondary" th:text="|服务地址：${trail.address}|"></p>
+    <p class="secondary"
+       th:text="|预约时段：${#temporals.format(trail.windowStart.atZoneSameInstant(@portalZone),'MM-dd HH:mm')} 至 ${#temporals.format(trail.windowEnd.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
+    <p class="secondary" th:text="|任务状态：${trail.stateLabel}|"></p>
+  </section>
+
+  <section class="panel stack" th:if="${currentActor.role.name() == 'RESIDENT'}">
+    <h2>门口核验码</h2>
+    <th:block th:if="${trail.checkpoint != null && trail.checkpoint.active}">
+      <p class="secondary">把下方核验码打印后贴在家门口。照护人员扫码后提交现场照片与定位，凭据会立即出现在到场轨迹中。</p>
+      <p><img class="care-visit-code" th:src="@{${base + '/code.png'}}" width="220" height="220"
+              alt="照护到场核验码"></p>
+      <p class="secondary">扫码地址：<span th:text="${scanUrl}"></span></p>
+      <p class="notice" th:if="${scanUrlLocalOnly}">
+        当前核验码使用的是本机地址，手机扫码无法打开。请把系统对外地址配置为电脑的局域网地址，再重新生成本页核验码；或让照护者在手机上直接打开上面的扫码地址。
+      </p>
+      <form method="post" th:action="@{${base + '/checkpoint'}}">
+        <button type="submit" class="quiet">重新生成核验码</button>
+      </form>
+    </th:block>
+    <th:block th:if="${trail.checkpoint == null || !trail.checkpoint.active}">
+      <p class="secondary">尚未生成门口核验码。生成后核验码只对当前任务有效，重新生成会使旧码失效。</p>
+      <form method="post" th:action="@{${base + '/checkpoint'}}">
+        <button type="submit">生成门口核验码</button>
+      </form>
+    </th:block>
+  </section>
+
+  <section class="panel stack" th:if="${currentActor.role.name() == 'CARER'}">
+    <h2>到场签到</h2>
+    <p class="secondary" th:if="${trail.checkpoint == null}">住户尚未生成门口核验码，请向住户索取。</p>
+    <form th:if="${trail.canCheckIn}" method="post" enctype="multipart/form-data"
+          th:action="@{${base + '/check-in'}}">
+      <input type="hidden" name="token" th:value="${trail.checkpoint.token}">
+      <div class="stack">
+        <label>现场照片<input name="photo" type="file" accept="image/jpeg,image/png" required></label>
+        <div class="form-grid">
+          <label>纬度<input name="latitude" id="visit-latitude" maxlength="12" placeholder="可留空"></label>
+          <label>经度<input name="longitude" id="visit-longitude" maxlength="12" placeholder="可留空"></label>
+        </div>
+        <input type="hidden" name="accuracy" id="visit-accuracy">
+        <p class="secondary">点击下方按钮读取设备定位；浏览器未授权或未启用安全连接时可以留空，凭据会标注为未附定位。</p>
+        <div><button type="button" class="quiet" id="visit-locate">获取当前位置</button></div>
+        <label>到场说明<input name="note" maxlength="400" placeholder="如：14:05 到达，门禁卡由住户提前放置"></label>
+        <div><button type="submit">提交到场凭据</button></div>
+      </div>
+    </form>
+    <p class="secondary" th:if="${trail.checkpoint != null && !trail.canCheckIn && trail.empty}">
+      当前任务不在你的照护名单中，或核验码已失效。
+    </p>
+    <p class="secondary" th:if="${!trail.empty}">该任务已登记到场凭据，无需重复提交。</p>
+  </section>
+
+  <section class="panel stack">
+    <h2>到场轨迹</h2>
+    <p class="notice" th:if="${trail.chainValid && !trail.empty}"
+       th:text="|链式校验通过：${trail.proofs.size} 条凭据首尾相接，未被改动。|"></p>
+    <p class="notice error" th:if="${!trail.chainValid}"
+       th:text="|链式校验中断：第 ${trail.brokenSeq} 条凭据与前一环不匹配，记录可能被改动。|"></p>
+    <p class="secondary" th:if="${trail.empty}">暂无到场凭据。</p>
+    <ul class="record-list" th:unless="${trail.empty}">
+      <li th:each="proof : ${trail.proofs}">
+        <strong th:text="|#${proof.seq} · ${#temporals.format(proof.visitedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></strong>
+        <span class="secondary" th:text="${proof.carerName}"></span>
+        <p class="secondary" th:if="${proof.latitude != null}"
+           th:text="|定位 ${proof.latitude}，${proof.longitude}，精度 ${proof.accuracy} 米|"></p>
+        <p class="secondary" th:if="${proof.latitude == null}">未附定位</p>
+        <p th:if="${proof.note != ''}" th:text="${proof.note}"></p>
+        <p class="secondary"
+           th:text="|照片指纹 ${#strings.substring(proof.photoSha256,0,16)}… · 凭据哈希 ${#strings.substring(proof.entryHash,0,16)}…|"></p>
+        <a th:if="${proof.photoKey != null}" th:href="@{${base + '/proofs/' + proof.id + '/photo'}}">查看现场照片</a>
+      </li>
+    </ul>
+  </section>
+
+  <script th:if="${trail.canCheckIn}">
+    (function () {
+      var button = document.getElementById('visit-locate');
+      var latitude = document.getElementById('visit-latitude');
+      var longitude = document.getElementById('visit-longitude');
+      var accuracy = document.getElementById('visit-accuracy');
+      if (!button || !latitude || !longitude) return;
+      button.addEventListener('click', function () {
+        if (!navigator.geolocation) { button.textContent = '本机不支持定位'; return; }
+        button.disabled = true;
+        navigator.geolocation.getCurrentPosition(function (position) {
+          latitude.value = position.coords.latitude.toFixed(6);
+          longitude.value = position.coords.longitude.toFixed(6);
+          if (accuracy) accuracy.value = Math.round(position.coords.accuracy);
+          button.disabled = false;
+          button.textContent = '已取得当前位置';
+        }, function () {
+          button.disabled = false;
+          button.textContent = '定位不可用，可留空';
+        });
+      });
+    })();
+  </script>
+</main>
+</html>

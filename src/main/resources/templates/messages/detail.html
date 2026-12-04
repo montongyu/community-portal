@@ -5,6 +5,7 @@
   <section class="panel">
     <h1 th:text="${message.title()}"></h1>
     <p th:unless="${message.expired()}"><span class="status" data-message-read-status
+       th:attr="data-tone=${message.unread() ? 'unread' : 'read'}"
        th:text="${message.unread() ? '未读' : '已读'}"></span></p>
     <p class="notice" th:if="${message.expired()}" th:text="${message.service() ? '来源已有变化，本条通知已失效。' : '账单已更正，本条提醒已失效。'}"></p>
     <th:block th:if="${message.manual()}">

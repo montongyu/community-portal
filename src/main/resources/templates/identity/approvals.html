@@ -13,20 +13,51 @@
     <h2>工作人员注册申请</h2>
     <div th:replace="~{shared/business-list :: results(${businessPage})}"></div>
     <ul class="record-list">
-      <li th:each="entry : ${applications}">
-        <h3 th:text="|${entry.displayName} · ${entry.username}|"></h3>
-        <p><span th:text="${entry.role.identityName}"></span>
+      <li class="review-row" th:each="entry : ${applications}"
+          th:with="dialogId=|approval-dialog-${entry.id}|">
+        <div class="review-row-main">
+          <h3 class="review-row-title">
+            <span th:text="${entry.displayName}"></span>
+            <span class="review-row-account" th:text="|账号 ${entry.username}|"></span>
+          </h3>
+          <p class="review-row-reason">
+            <span class="review-row-label" th:text="${entry.accountStatus == 'PENDING' ? '申请理由' : '审核意见'}"></span>
+            <span th:if="${entry.note != null && !entry.note.isBlank()}" th:text="${entry.note}"></span>
+            <span th:unless="${entry.note != null && !entry.note.isBlank()}"
+                  th:if="${entry.accountStatus == 'PENDING'}"
+                  th:text="|以${entry.role.identityName}身份注册，申请开通该身份的使用权限|"></span>
+          </p>
+          <p class="secondary" th:if="${entry.registeredAt}"
+             th:text="|申请于 ${#temporals.format(entry.registeredAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></p>
+          <p class="secondary" th:if="${entry.reviewedAt}"
+             th:text="|${entry.reviewer} · ${#temporals.format(entry.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')} 完成审核|"></p>
+        </div>
+        <div class="review-row-side">
           <th:block th:replace="~{shared/status :: badge('approval', ${entry.accountStatus}, ${entry.accountStatus == 'PENDING' ? '待审核' : entry.accountStatus == 'ENABLED' ? '已批准' : entry.accountStatus == 'REVIEW_REQUIRED' ? '待身份复核' : '已拒绝'})}"></th:block>
-        </p>
-        <p th:if="${entry.registeredAt}" th:text="|申请于 ${#temporals.format(entry.registeredAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}|"></p>
-        <form method="post" class="stack" th:if="${entry.accountStatus == 'PENDING'}"
-              th:action="@{/admin/registrations/{id}(id=${entry.id})}">
-          <label>审核依据<textarea name="note" maxlength="350" required></textarea></label>
-          <div><button name="decision" value="ENABLED">批准账号</button>
-            <button class="quiet" name="decision" value="REJECTED">拒绝申请</button></div>
-        </form>
-        <p th:if="${entry.reviewedAt}"
-           th:text="|${entry.reviewer} · ${#temporals.format(entry.reviewedAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')} · ${entry.note}|"></p>
+          <button type="button" class="quiet review-row-action" th:if="${entry.accountStatus == 'PENDING'}"
+                  th:attr="data-dialog-open=${dialogId}">去审核</button>
+        </div>
+        <dialog class="portal-dialog" th:id="${dialogId}" th:if="${entry.accountStatus == 'PENDING'}"
+                th:attr="aria-labelledby=|${dialogId}-title|">
+          <h2 th:id="|${dialogId}-title|" th:text="|审核 ${entry.displayName} 的账号申请|"></h2>
+          <dl class="details">
+            <dt>申请者姓名</dt><dd th:text="${entry.displayName}"></dd>
+            <dt>登录账号</dt><dd th:text="${entry.username}"></dd>
+            <dt>申请身份</dt><dd th:text="${entry.role.identityName}"></dd>
+            <dt>申请时间</dt>
+            <dd th:text="${entry.registeredAt == null ? '记录未提供' : #temporals.format(entry.registeredAt.atZoneSameInstant(@portalZone),'yyyy-MM-dd HH:mm')}"></dd>
+            <dt>申请理由</dt>
+            <dd th:text="${entry.note != null && !entry.note.isBlank() ? entry.note : '以' + entry.role.identityName + '身份注册，申请开通该身份的使用权限'}"></dd>
+          </dl>
+          <form class="stack" method="post" th:action="@{/admin/registrations/{id}(id=${entry.id})}">
+            <label>审核意见<textarea name="note" maxlength="350" required></textarea></label>
+            <div class="action-row">
+              <button type="button" class="quiet" data-dialog-close>暂不处理</button>
+              <button class="quiet" type="submit" name="decision" value="REJECTED">拒绝申请</button>
+              <button type="submit" name="decision" value="ENABLED">批准账号</button>
+            </div>
+          </form>
+        </dialog>
       </li>
     </ul>
     <nav th:replace="~{shared/business-list :: pages(${businessPage})}"></nav>

@@ -19,6 +19,7 @@
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
   <link rel="stylesheet" th:href="@{/assets/portal-operations.css}">
+  <link rel="stylesheet" th:href="@{/assets/portal-modules.css}">
   <script defer th:src="@{/assets/portal-choices.js}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
   <script th:if="${signedIn}" defer th:src="@{/assets/portal-tab-slider.js}"></script>
@@ -167,6 +168,7 @@
     </div>
   </dialog>
   <script th:src="@{/assets/portal-dialogs.js}"></script>
+  <script th:src="@{/assets/portal-status-tone.js}"></script>
   <script th:if="${signedIn}" defer th:src="@{/assets/business-filters.js}"></script>
   <script th:if="${signedIn}" defer th:src="@{/assets/workflow-forms.js}"></script>
 </body>

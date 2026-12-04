@@ -20,6 +20,7 @@ server:
 app:
   upload-dir: ./uploads
   zone: Asia/Singapore
+  public-base-url: ''
   bill-reminders:
     offsets: '-3,0,1'
     cron: '0 * * * * *'

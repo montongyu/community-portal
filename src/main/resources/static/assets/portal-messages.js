@@ -31,7 +31,11 @@
       time.textContent = readAt;
       time.hidden = false;
       document.querySelector('[data-message-read-label]').hidden = false;
-      document.querySelector('[data-message-read-status]').textContent = '已读';
+      const status = document.querySelector('[data-message-read-status]');
+      if (status) {
+        status.textContent = '已读';
+        status.dataset.tone = 'read';
+      }
       detail.hidden = true;
       refresh();
     } catch {

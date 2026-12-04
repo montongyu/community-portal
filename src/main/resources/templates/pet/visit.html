@@ -4,14 +4,6 @@
   <p class="notice" th:if="${owner && !closed && detail.recurring}">
     如需调整本次照护，请打开<a th:href="@{/resident/plans}">周期计划</a>。
   </p>
-  <details class="panel" th:if="${detail.canTerminate}">
-    <summary>取消预约</summary>
-    <form class="stack" method="post" th:action="@{${route + '/cancel'}}">
-      <label>取消原因<textarea name="note" required maxlength="300"></textarea></label>
-      <label class="check"><input type="checkbox" name="confirmed" value="true" required>我已核对原因，确认取消预约</label>
-      <button class="danger" type="submit">确认取消预约</button>
-    </form>
-  </details>
 </th:block>
   <section xmlns:th="http://www.thymeleaf.org" th:fragment="keys" id="pet-keys" class="panel" th:if="${(live && (owner || carer)) || !detail.keys.empty}">
     <h2>实体钥匙交接</h2>

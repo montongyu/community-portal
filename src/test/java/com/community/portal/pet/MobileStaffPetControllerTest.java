@@ -109,6 +109,7 @@ class MobileStaffPetControllerTest {
             false,
             false,
             false,
+            null,
             OffsetDateTime.parse("2026-11-28T18:00:00+08:00"));
     var detail =
         new PetCare.Detail(
@@ -133,7 +134,9 @@ class MobileStaffPetControllerTest {
             false,
             new PetCare.KeyProgress(false, false, false, false),
             new PetDossier.Qualification(
-                5L, "照护者", "carer1", PetTypes.Kind.DOG, "养犬5年", "APPROVED", null));
+                5L, "照护者", "carer1", PetTypes.Kind.DOG, "养犬5年", "APPROVED", null),
+            null,
+            null);
     when(pets.detail(15L, CARER)).thenReturn(detail);
     when(pets.progressFacts(15L, CARER))
         .thenReturn(
