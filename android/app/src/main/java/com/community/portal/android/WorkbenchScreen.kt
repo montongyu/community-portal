@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.net.URI
@@ -67,7 +69,7 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
                     val title = task.field("label")
                     val opensQueue = href == target && href.substringBefore('?') in filteredQueues
                     WorkbenchRow(
-                        title, task.field("context"), task.optLong("count").toString(),
+                        title, task.field("context"), task.optLong("count"),
                         task.optBoolean("risk"),
                     ) { openLink(WorkbenchLink(title, target, opensQueue)) }
                 }
@@ -78,11 +80,11 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
         )
         WorkbenchSection.Operations -> {
             PortalCard {
-                WorkbenchRow("近期异常", count = data.optJSONArray("incidents")?.length()?.toString()) {
+                WorkbenchRow("近期异常", count = data.optJSONArray("incidents")?.length()?.toLong()) {
                     openLink(WorkbenchLink("近期异常", recentIncidentsPath))
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                WorkbenchRow("最近办理记录", count = data.optJSONArray("history")?.length()?.toString()) {
+                WorkbenchRow("最近办理记录", count = data.optJSONArray("history")?.length()?.toLong()) {
                     openLink(WorkbenchLink("最近办理记录", recentHistoryPath))
                 }
             }
@@ -117,7 +119,7 @@ private fun WorkbenchRows(title: String, empty: String, data: JSONObject, key: S
 }
 
 @Composable
-private fun WorkbenchRow(title: String, context: String = "", count: String? = null, risk: Boolean = false,
+private fun WorkbenchRow(title: String, context: String = "", count: Long? = null, risk: Boolean = false,
     open: () -> Unit) {
     Surface(
         onClick = open,
@@ -125,7 +127,7 @@ private fun WorkbenchRow(title: String, context: String = "", count: String? = n
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -144,7 +146,7 @@ private fun WorkbenchRow(title: String, context: String = "", count: String? = n
                 }
             }
             if (risk) StatusPill("已逾期", PortalTone.Danger)
-            if (count != null) StatusPill(count, if (risk) PortalTone.Danger else PortalTone.Primary)
+            if (count != null) CountBadge(count)
             PortalVectorIcon(
                 PortalIconKind.ChevronRight,
                 MaterialTheme.colorScheme.onSurfaceVariant,
@@ -187,7 +189,7 @@ internal fun WorkbenchLinkScreen(api: AccountApi, link: WorkbenchLink, onBack: (
     Column(Modifier.fillMaxSize()) {
         PortalTopBar(link.title, "工作台", onBack, loading, actionLabel = "刷新", onAction = { reload++ })
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-            .padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            .padding(14.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             if (error.isNotBlank()) PortalBanner(error, isError = true)
             pageData?.let { data ->
                 val entries = data.optJSONArray("entries")?.entries().orEmpty()
@@ -284,7 +286,7 @@ private fun WorkbenchRecords(api: AccountApi, title: String, section: WorkbenchS
     Column(Modifier.fillMaxSize()) {
         PortalTopBar(title, "运营", onBack, false, actionLabel = "刷新", onAction = { reload++ })
         Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(16.dp)
-            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             val feed = rememberWorkbenchFeed(api, reload, onExpired)
             WorkbenchContent(feed, section, { detail = it }, showLoading = true)
         }
@@ -319,7 +321,7 @@ private fun WorkbenchOperations(api: AccountApi, onBack: () -> Unit, onExpired: 
     Column(Modifier.fillMaxSize().imePadding()) {
         PortalTopBar("运营概览", "返回", onBack, loading)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
-            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             if (error.isNotBlank()) PortalBanner(error, isError = true)
             if (validation.isNotBlank()) PortalBanner(validation, isError = true)
             PortalCard {
@@ -335,12 +337,36 @@ private fun WorkbenchOperations(api: AccountApi, onBack: () -> Unit, onExpired: 
                     }
                 }) { Text("更新统计") }
             }
-            data?.optJSONArray("metrics")?.entries().orEmpty().forEach { row ->
-                PortalCard {
-                    PortalInfoRow(row.field("label"), row.optLong("count").toString())
-                    if (!row.isNull("average")) {
-                        PortalInfoRow("平均处理时长", String.format(Locale.ROOT, "%.1f 小时", row.optDouble("average")))
+            val metrics = data?.optJSONArray("metrics")?.entries().orEmpty()
+            metrics.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    pair.forEach { row ->
+                        Column(Modifier.weight(1f)) {
+                            PortalCard {
+                                Text(
+                                    row.field("label"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    row.optLong("count").toString(),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                if (!row.isNull("average")) {
+                                    Text(
+                                        String.format(Locale.ROOT, "平均 %.1f 小时", row.optDouble("average")),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
         }

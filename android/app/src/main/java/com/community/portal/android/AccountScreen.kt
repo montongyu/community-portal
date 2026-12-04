@@ -220,9 +220,9 @@ internal fun AccountScreen(
                                         )
                                         Column(
                                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                                .padding(horizontal = 16.dp, vertical = 16.dp)
+                                                .padding(horizontal = 16.dp, vertical = 12.dp)
                                                 .then(if (workspacePages.size <= 1) Modifier.navigationBarsPadding() else Modifier),
-                                            verticalArrangement = Arrangement.spacedBy(14.dp),
+                                            verticalArrangement = Arrangement.spacedBy(11.dp),
                                         ) {
                                             if (message.isNotBlank()) PortalBanner(message, isError = error)
                                             if (activePage == WorkspacePage.Home) {
@@ -343,9 +343,9 @@ internal fun AccountScreen(
                                 Modifier.weight(1f)
                                     .fillMaxWidth()
                                     .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = 18.dp, vertical = 18.dp)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
                                     .navigationBarsPadding(),
-                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(11.dp),
                             ) {
                                 if (message.isNotBlank() && activeScreen !in setOf(Screen.Login, Screen.Register)) {
                                     PortalBanner(message, isError = error)
@@ -497,6 +497,15 @@ internal fun AccountScreen(
                                 connectionScreen()
                             }
                         },
+                        onSignOut = {
+                            scope.launch {
+                                drawerState.close()
+                                call {
+                                    runCatching { api.send("/logout", "POST") }
+                                    unbind("已退出登录。")
+                                }
+                            }
+                        },
                         onOpenService = { name ->
                             scope.launch {
                                 drawerState.close()
@@ -589,6 +598,7 @@ private fun PortalDrawerSheet(
     onOpenProfile: () -> Unit,
     onOpenHouseholds: () -> Unit,
     onOpenConnection: () -> Unit,
+    onSignOut: () -> Unit,
     onOpenService: (String) -> Unit,
 ) {
     val modules: List<String> = when (role) {
@@ -703,6 +713,13 @@ private fun PortalDrawerSheet(
                 style = serviceStyle("默认"),
                 onClick = onOpenConnection,
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
+            DrawerItemRow(
+                label = "退出登录",
+                style = serviceStyle("默认"),
+                danger = true,
+                onClick = onSignOut,
+            )
         }
     }
 }
@@ -712,6 +729,7 @@ private fun DrawerItemRow(
     label: String,
     style: ServiceStyle,
     badgeCount: Long = 0,
+    danger: Boolean = false,
     onClick: () -> Unit,
 ) {
     Surface(
@@ -721,7 +739,7 @@ private fun DrawerItemRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -730,6 +748,7 @@ private fun DrawerItemRow(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
+                color = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1540,7 +1559,13 @@ private fun ProfileForm(
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         TextButton(onClick = serverSettings, enabled = !busy) { Text("设置后端地址") }
-        OutlinedButton(onClick = signOut, enabled = !busy, shape = RoundedCornerShape(12.dp)) { Text("退出登录") }
+        OutlinedButton(
+            onClick = signOut,
+            enabled = !busy,
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+        ) { Text("退出登录") }
     }
 }
 

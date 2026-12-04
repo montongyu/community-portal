@@ -176,6 +176,28 @@ internal fun UnreadBadge(count: Long, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+internal fun CountBadge(value: Long, modifier: Modifier = Modifier) {
+    val active = value > 0
+    val background = if (active) Color(0xFFE53935) else MaterialTheme.colorScheme.surfaceVariant
+    val content = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        modifier = modifier
+            .sizeIn(minWidth = 22.dp, minHeight = 22.dp)
+            .background(background, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = if (value > 99) "99+" else value.toString(),
+            color = content,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+    }
+}
+
 internal enum class PortalTone(
     val background: Color,
     val content: Color,
@@ -449,7 +471,7 @@ internal fun PortalCard(
             border = border,
             elevation = elevation,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
         }
     } else {
         Card(
@@ -459,7 +481,7 @@ internal fun PortalCard(
             border = border,
             elevation = elevation,
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
         }
     }
 }

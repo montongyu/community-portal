@@ -195,7 +195,7 @@ internal fun buildPlanPayload(state: PlanFormState, options: JSONObject): Pair<J
         }
         val fee = runCatching { BigDecimal(state.fee.trim()) }.getOrNull()
         if (fee == null || fee < BigDecimal.ZERO) {
-            return null to "请填写有效的模拟报酬金额。"
+            return null to "请填写有效的服务报酬金额。"
         }
         if (state.petItems.isEmpty()) {
             return null to "请至少选择一项照护清单。"
@@ -394,7 +394,7 @@ internal fun PlanFormView(
                     OutlinedTextField(
                         value = state.fee,
                         onValueChange = { onChange(state.copy(fee = it)) },
-                        label = { Text("模拟报酬（元）") },
+                        label = { Text("服务报酬（元）") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         modifier = Modifier.weight(1f),
