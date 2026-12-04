@@ -3,7 +3,7 @@
       th:replace="~{layout :: frame('邻里互助时间银行', ~{::main})}">
 <main>
   <h1>邻里互助时间银行</h1>
-  <p class="secondary">说明：本栏目仅累积个人帮助邻居获得的互助时长，不可用自己的时长兑换他人帮助；有需要时可直接发布互助需求，不会扣减个人时长。帮助邻居累积的时长将自动计入当月社区互助礼品排名。</p>
+  <p class="secondary">说明：本栏目仅累积个人帮助邻居获得的互助时长，有需要时可直接发布互助需求。帮助邻居累积的时长将计入当月社区互助礼品排名。</p>
 
   <section class="panel time-bank-summary">
     <div>
@@ -47,7 +47,7 @@
     <ul class="record-list" th:unless="${board.open.empty}">
       <li th:each="task : ${board.open}">
         <strong th:text="${task.title}"></strong>
-        <span class="status" th:text="|${task.category} · ${#numbers.formatDecimal(task.hours,1,1)} 小时|"></span>
+        <span class="status" th:text="|${#numbers.formatDecimal(task.hours,1,1)} 小时|"></span>
         <p class="secondary" th:text="|发布人 ${task.authorName}|"></p>
         <p class="secondary" th:if="${task.location != ''}" th:text="|地点 ${task.location}|"></p>
         <p th:text="${task.description}"></p>
@@ -108,7 +108,7 @@
         <strong th:text="${gifts.monthRank > 0 ? '第 ' + gifts.monthRank + ' 位 / 共 ' + gifts.rankedCount + ' 人' : '暂未上榜'}"></strong>
       </div>
     </div>
-    <p class="secondary">帮助邻居完成互助并由发布人确认后，个人帮忙时长自动计入当月社区排名。</p>
+    <p class="secondary">帮助邻居完成互助并由发布人确认后，个人帮忙时长计入当月社区排名。</p>
     <ul class="record-list" th:unless="${gifts.awards.empty}">
       <li th:each="award : ${gifts.awards}">
         <strong th:text="|第 ${award.rankNo} 名 · ${#numbers.formatDecimal(award.hours,1,1)} 小时|"></strong>
