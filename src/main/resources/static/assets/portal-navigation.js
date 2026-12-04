@@ -1,12 +1,14 @@
 (() => {
-  if (!window.navigation) return;
-
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const root = document.documentElement;
   const transferKey = "portal-navigation-pending";
   const historyKey = "portal-navigation-edges";
   let requested;
   let activeTransition;
+  let progressBar;
+  let progressTimer;
+
+  root.dataset.portalNavReady = "true";
 
   function read(key, fallback) {
     try {
@@ -25,11 +27,40 @@
     }
   }
 
+  function showProgress() {
+    if (reduced.matches) return;
+    clearTimeout(progressTimer);
+    progressTimer = setTimeout(() => {
+      if (!progressBar) {
+        progressBar = document.createElement("div");
+        progressBar.className = "portal-nav-progress";
+        progressBar.setAttribute("aria-hidden", "true");
+      }
+      if (!progressBar.isConnected && document.body) {
+        document.body.append(progressBar);
+      }
+    }, 120);
+  }
+
+  function clearProgress() {
+    clearTimeout(progressTimer);
+    progressBar?.remove();
+  }
+
+  function triggerFallbackEntrance() {
+    if (reduced.matches) return;
+    const content = document.getElementById("portal-content");
+    if (!content) return;
+    content.classList.remove("portal-page-enter");
+    void content.offsetWidth;
+    content.classList.add("portal-page-enter");
+  }
+
   function animate(transition, eligible, fragment = false) {
-    if (!transition) return;
+    if (!transition) return false;
     if (!eligible || reduced.matches || !transition.types) {
       transition.skipTransition();
-      return;
+      return false;
     }
     transition.types.add("portal-navigation");
     if (fragment) transition.types.add("portal-fragment");
@@ -38,10 +69,25 @@
       if (activeTransition === transition) activeTransition = undefined;
     };
     transition.finished.then(clear, clear);
+    return true;
+  }
+
+  if (!window.navigation) {
+    document.addEventListener("DOMContentLoaded", triggerFallbackEntrance);
+    return;
+  }
+
+  function isSameOriginUrl(rawUrl) {
+    try {
+      return new URL(rawUrl, location.href).origin === location.origin;
+    } catch {
+      return false;
+    }
   }
 
   function linkedHistory({ navigationType, from, entry }) {
     if (navigationType !== "traverse" || !from || !entry) return false;
+    if (isSameOriginUrl(from.url) && isSameOriginUrl(entry.url)) return true;
     return read(historyKey, []).some(([a, b]) =>
       (a === from.key && b === entry.key) || (b === from.key && a === entry.key));
   }
@@ -51,42 +97,52 @@
     requested = undefined;
     root.classList.remove("portal-smooth-jump");
 
+    if (event.downloadRequest || !isSameOriginUrl(event.destination.url)) return;
     const link = event.sourceElement?.closest("a[href]");
-    if (!link || link.closest("[data-page-tabs]") || event.navigationType !== "push" || link.origin !== location.origin ||
-        (link.target && link.target.toLowerCase() !== "_self") || link.hasAttribute("download") ||
-        link.href !== event.destination.url) return;
+    if (link && ((link.target && link.target.toLowerCase() !== "_self") || link.hasAttribute("download"))) return;
 
     if (event.hashChange) {
       root.classList.toggle("portal-smooth-jump", !reduced.matches);
-    } else if (!event.destination.sameDocument) {
+    } else if (!event.destination.sameDocument && ["push", "replace", "traverse"].includes(event.navigationType)) {
       requested = { url: event.destination.url, signal: event.signal };
+      showProgress();
     }
   });
 
   document.addEventListener("scrollend", () => root.classList.remove("portal-smooth-jump"));
+  addEventListener("pagehide", clearProgress);
+  addEventListener("pageshow", clearProgress);
   reduced.addEventListener("change", () => {
-    if (reduced.matches) activeTransition?.skipTransition();
+    if (reduced.matches) {
+      activeTransition?.skipTransition();
+      clearProgress();
+    }
   });
 
   addEventListener("pageswap", (event) => {
     const { activation, viewTransition } = event;
-    const selected = activation?.navigationType === "push" && activation.from && requested &&
-      !requested.signal.aborted && requested.url === activation.entry?.url;
+    const isSameOrigin = activation?.entry?.url && isSameOriginUrl(activation.entry.url);
+    const selected = Boolean(
+      activation &&
+      isSameOrigin &&
+      (["push", "replace"].includes(activation.navigationType) &&
+        activation.from &&
+        (!requested || (!requested.signal.aborted && requested.url === activation.entry?.url)))
+    );
     requested = undefined;
     root.classList.remove("portal-smooth-jump");
     if (!viewTransition || !activation) return;
-    // The destination key for a push is generated again on arrival. Match the source key and full URL.
     save(transferKey, selected && !reduced.matches ? { from: activation.from.key, url: activation.entry.url } : null);
     animate(viewTransition, selected || linkedHistory(activation));
   });
 
   addEventListener("pagereveal", (event) => {
+    clearProgress();
     const { viewTransition } = event;
     const activation = navigation.activation;
     const pending = read(transferKey, null);
     save(transferKey, null);
-    // A new document can be captured before Chrome applies its native fragment scroll.
-    // Leave history traversal and reloads alone so the browser can restore its saved position.
+
     if (["push", "replace"].includes(activation?.navigationType) && location.hash.length > 1) {
       try {
         document.getElementById(decodeURIComponent(location.hash.slice(1)))
@@ -95,17 +151,22 @@
         if (!(error instanceof URIError)) throw error;
       }
     }
-    if (!viewTransition || !activation) return;
-    const { from, entry, navigationType } = activation;
-    const selected = navigationType === "push" && from && entry &&
-      pending?.from === from.key && pending.url === entry.url;
+
+    const { from, entry, navigationType } = activation || {};
+    const sameOriginPending = entry && pending?.from === from?.key && pending.url === entry.url;
+    const selected = Boolean(
+      activation &&
+      (["push", "replace"].includes(navigationType) && from && entry && (sameOriginPending || isSameOriginUrl(from.url)))
+    );
     if (selected && !reduced.matches) {
       const links = read(historyKey, []);
       links.push([from.key, entry.key]);
       save(historyKey, links.slice(-32));
     }
-    // When the viewport jumps to a fragment, a clipped old snapshot may leave the main column empty.
     const fragment = Boolean(location.hash || (from?.url && new URL(from.url).hash));
-    animate(viewTransition, selected || linkedHistory(activation), fragment);
+    const ranVT = animate(viewTransition, selected || (activation && linkedHistory(activation)), fragment);
+    if (!ranVT && !reduced.matches) {
+      triggerFallbackEntrance();
+    }
   });
 })();

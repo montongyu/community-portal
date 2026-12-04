@@ -110,7 +110,7 @@ document.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
       link.setAttribute("data-tab-preview", "");
       slider.select(link);
-      pending = setTimeout(() => location.assign(link.href), 185);
+      pending = setTimeout(() => location.assign(link.href), 90);
     });
     addEventListener("pagehide", () => clearTimeout(pending));
     addEventListener("pageshow", event => {

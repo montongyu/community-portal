@@ -110,12 +110,17 @@
     const request = new AbortController();
     pending = request;
     content.setAttribute("aria-busy", "true");
+    content.classList.add("is-switching");
     try {
       const response = await fetch(url, {signal: request.signal, cache: "no-store"});
       if (!response.ok || response.redirected) throw new Error("Square requires a full page");
       const page = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request.signal.aborted) return;
+      content.classList.remove("square-swap-in");
       render(page, url, anchor);
+      content.classList.remove("is-switching");
+      void content.offsetWidth;
+      content.classList.add("square-swap-in");
       if (refresh) {
         const ranking = page.querySelector("[data-square-ranking]");
         if (ranking) document.querySelector("[data-square-ranking]")?.replaceWith(ranking);
@@ -132,6 +137,7 @@
       if (pending === request) {
         pending = undefined;
         content.removeAttribute("aria-busy");
+        content.classList.remove("is-switching");
       }
     }
   }

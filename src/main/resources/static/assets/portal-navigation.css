@@ -13,10 +13,10 @@
     ::view-transition-group(portal-content) { animation: none; }
     ::view-transition-image-pair(portal-content) { isolation: isolate; }
     ::view-transition-old(portal-content) {
-      animation: portal-out 200ms cubic-bezier(.4, 0, .2, 1) both;
+      animation: portal-out 135ms cubic-bezier(.4, 0, 1, 1) both;
     }
     ::view-transition-new(portal-content) {
-      animation: portal-in 200ms cubic-bezier(.4, 0, .2, 1) both;
+      animation: portal-in 260ms cubic-bezier(.22, 1, .36, 1) 35ms both;
     }
     :root:active-view-transition-type(portal-fragment)::view-transition-old(portal-content) {
       animation: none;
@@ -24,23 +24,49 @@
     }
     :root:active-view-transition-type(portal-fragment)::view-transition-new(portal-content) {
       animation-name: portal-fragment-in;
+      animation-delay: 0ms;
     }
+  }
+
+  #portal-content.portal-page-enter {
+    animation: portal-page-enter 220ms cubic-bezier(.22, 1, .36, 1) both;
   }
 }
 
 @keyframes portal-out {
-  from { opacity: 1; transform: translateY(0); }
-  to { opacity: 0; transform: translateY(16px); }
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(-6px) scale(0.994); }
 }
 
 @keyframes portal-in {
-  from { opacity: 0; transform: translateY(16px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; transform: translateY(10px) scale(0.996); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @keyframes portal-fragment-in {
-  from { opacity: .82; transform: translateY(16px); }
+  from { opacity: .82; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes portal-page-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.portal-nav-progress {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 2.5px;
+  z-index: 9999;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--accent, #b45309) 45%, color-mix(in srgb, var(--accent, #b45309) 55%, #fff) 75%, transparent);
+  background-size: 200% 100%;
+  animation: portalProgressSlide 950ms linear infinite;
+}
+
+@keyframes portalProgressSlide {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
 }
 
 .portal-header-actions .portal-message-link { display: inline-flex; gap: .3rem; align-items: center; padding-inline: .4rem; }

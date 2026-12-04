@@ -693,15 +693,53 @@
   }
 }
 
-/* 社区助餐菜单卡片轻柔进场动效 */
+/* 社区助餐：切换餐厅/就餐人/时段及菜品卡片过渡动效 */
+[data-meal-menu] .meal-menu-grid,
+[data-meal-menu] .meal-menu-context > p,
+[data-meal-menu] [data-menu-availability] {
+  transition: opacity 150ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-meal-menu].is-switching .meal-menu-grid {
+  opacity: .38;
+  transform: translateY(4px) scale(0.995);
+  pointer-events: none;
+}
+
+[data-meal-menu].is-switching .meal-menu-context > p,
+[data-meal-menu].is-switching [data-menu-availability] {
+  opacity: .5;
+}
+
 .meal-menu-grid > .meal-menu-card {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease;
-  animation: mutualFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: mutualFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--stagger, 0) * 34ms);
+}
+
+[data-meal-menu].is-swapped .meal-menu-context > p,
+[data-meal-menu].is-swapped [data-menu-availability],
+[data-meal-menu].is-swapped .empty-state {
+  animation: mutualFadeUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .meal-menu-grid > .meal-menu-card:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 22px -12px rgb(15 23 42 / .2);
+}
+
+/* 邻里广场页签切换与筛选结果过渡 */
+#square-tab-content {
+  transition: opacity 140ms ease, transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#square-tab-content.is-switching {
+  opacity: .46;
+  transform: translateY(4px);
+}
+
+#square-tab-content.square-swap-in {
+  animation: mutualFadeUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 /* 邻里互助时间银行：动效、联系信息块与任务卡片层次 */
@@ -863,7 +901,15 @@
   .portal-choice-panel:popover-open,
   .portal-choice-panel.is-closing,
   .portal-choice-options button,
+  [data-meal-menu] .meal-menu-grid,
+  [data-meal-menu] .meal-menu-context > p,
+  [data-meal-menu] [data-menu-availability],
+  [data-meal-menu].is-swapped .meal-menu-context > p,
+  [data-meal-menu].is-swapped [data-menu-availability],
+  [data-meal-menu].is-swapped .empty-state,
   .meal-menu-grid > .meal-menu-card,
+  #square-tab-content,
+  #square-tab-content.square-swap-in,
   .mutual-page.has-motion > .panel,
   .mutual-page.has-motion .mutual-task-card,
   .time-bank-summary > div,
