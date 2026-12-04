@@ -142,7 +142,7 @@ public class MutualBank {
                 """
                 SELECT l.id, l.created_at, l.hours, l.kind, l.note, a.display_name
                 FROM mutual_ledger l JOIN portal_account a ON a.id = l.account_id
-                WHERE l.community_id = :community AND l.account_id = :account
+                WHERE l.community_id = :community AND l.account_id = :account AND l.kind <> 'SPEND'
                 ORDER BY l.id DESC LIMIT 12
                 """)
             .param("community", actor.communityId())
@@ -301,17 +301,6 @@ public class MutualBank {
         .param("hours", task.hours())
         .param("note", "完成互助：" + task.title())
         .update();
-    jdbc.sql(
-            """
-            INSERT INTO mutual_ledger (community_id, account_id, task_id, hours, kind, note)
-            VALUES (:community, :account, :task, :hours, 'SPEND', :note)
-            """)
-        .param("community", actor.communityId())
-        .param("account", actor.accountId())
-        .param("task", taskId)
-        .param("hours", task.hours().negate())
-        .param("note", "请邻居帮忙：" + task.title())
-        .update();
   }
 
   @Transactional
@@ -427,7 +416,7 @@ public class MutualBank {
     return jdbc.sql(
             """
             SELECT coalesce(sum(hours), 0) FROM mutual_ledger
-            WHERE community_id = :community AND account_id = :account
+            WHERE community_id = :community AND account_id = :account AND kind <> 'SPEND'
             """)
         .param("community", communityId)
         .param("account", accountId)
@@ -452,7 +441,7 @@ public class MutualBank {
             """
             SELECT count(*) FROM mutual_task
             WHERE community_id = :community AND status = 'CONFIRMED'
-              AND (author_id = :account OR claimer_id = :account)
+              AND claimer_id = :account
             """)
         .param("community", communityId)
         .param("account", accountId)

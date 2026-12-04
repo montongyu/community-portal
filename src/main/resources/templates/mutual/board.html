@@ -3,7 +3,7 @@
       th:replace="~{layout :: frame('邻里互助时间银行', ~{::main})}">
 <main>
   <h1>邻里互助时间银行</h1>
-  <p class="secondary">把自己能帮的忙记成时长，帮邻居取快递、代买菜、照看宠物都可以累积时长；需要帮助时再用时长请别人搭把手。帮助邻居的时长同时进入当月礼品排名。</p>
+  <p class="secondary">说明：本栏目仅累积个人帮助邻居获得的互助时长，不可用自己的时长兑换他人帮助；有需要时可直接发布互助需求，不会扣减个人时长。帮助邻居累积的时长将自动计入当月社区互助礼品排名。</p>
 
   <section class="panel time-bank-summary">
     <div>
@@ -11,7 +11,7 @@
       <strong th:text="|${#numbers.formatDecimal(board.balance,1,1)} 小时|"></strong>
     </div>
     <div>
-      <small class="secondary">累计获得</small>
+      <small class="secondary">累计帮忙时长</small>
       <strong th:text="|${#numbers.formatDecimal(board.earnedHours,1,1)} 小时|"></strong>
     </div>
     <div>
@@ -23,7 +23,6 @@
       <strong th:text="|${board.score} 分|"></strong>
     </div>
   </section>
-  <p class="secondary">发布需求请邻居帮忙并确认完成后，会从你的时长中支出；余额为负表示尚欠邻里时长，完成其他互助即可回补。</p>
 
   <section class="panel stack">
     <h2>发布互助需求</h2>
@@ -70,7 +69,7 @@
         <p class="secondary" th:text="|${#numbers.formatDecimal(task.hours,1,1)} 小时|"></p>
         <form method="post" th:action="@{/resident/mutual/{id}/confirm(id=${task.id})}"
               th:if="${task.status == 'DONE'}">
-          <button type="submit">确认完成并支付时长</button>
+          <button type="submit">确认完成并记入对方时长</button>
         </form>
         <form method="post" th:action="@{/resident/mutual/{id}/cancel(id=${task.id})}"
               th:if="${task.status == 'OPEN'}">
@@ -109,7 +108,7 @@
         <strong th:text="${gifts.monthRank > 0 ? '第 ' + gifts.monthRank + ' 位 / 共 ' + gifts.rankedCount + ' 人' : '暂未上榜'}"></strong>
       </div>
     </div>
-    <p class="secondary">帮助邻居完成互助并由发布人确认后，时长计入当月排名；发布需求支出时长不影响排名。</p>
+    <p class="secondary">帮助邻居完成互助并由发布人确认后，个人帮忙时长自动计入当月社区排名。</p>
     <ul class="record-list" th:unless="${gifts.awards.empty}">
       <li th:each="award : ${gifts.awards}">
         <strong th:text="|第 ${award.rankNo} 名 · ${#numbers.formatDecimal(award.hours,1,1)} 小时|"></strong>
