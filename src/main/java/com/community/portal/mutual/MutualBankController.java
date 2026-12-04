@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 class MutualBankController {
@@ -26,6 +27,7 @@ class MutualBankController {
   String board(@ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("board", bank.board(actor));
     model.addAttribute("gifts", gifts.resident(actor));
+    model.addAttribute("contactDefaults", bank.defaultContact(actor));
     model.addAttribute("categories", MutualBank.Category.values());
     return "mutual/board";
   }
@@ -36,38 +38,69 @@ class MutualBankController {
       @RequestParam String description,
       @RequestParam(required = false) MutualBank.Category category,
       @RequestParam BigDecimal hours,
+      @RequestParam String contactName,
+      @RequestParam String contactPhone,
       @RequestParam(required = false) String location,
       @RequestParam(required = false)
           @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
           LocalDate neededBefore,
-      @ModelAttribute("currentActor") Actor actor) {
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     bank.publish(
-        new MutualBank.PublishForm(title, description, category, hours, location, neededBefore),
+        new MutualBank.PublishForm(
+            title, description, category, hours, location, neededBefore, contactName, contactPhone),
         actor);
+    redirect.addFlashAttribute("operationSaved", "已发布互助需求。");
     return "redirect:/resident/mutual";
   }
 
   @PostMapping("/resident/mutual/{id}/claim")
-  String claim(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+  String claim(
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     bank.claim(id, actor);
+    redirect.addFlashAttribute("operationSaved", "已认领互助，请在完成后点击标记。");
+    return "redirect:/resident/mutual";
+  }
+
+  @PostMapping("/resident/mutual/{id}/unclaim")
+  String unclaim(
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    bank.unclaim(id, actor);
+    redirect.addFlashAttribute("operationSaved", "已取消认领，该互助已重新开放给邻里。");
     return "redirect:/resident/mutual";
   }
 
   @PostMapping("/resident/mutual/{id}/finish")
-  String finish(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+  String finish(
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     bank.finish(id, actor);
+    redirect.addFlashAttribute("operationSaved", "已标记帮完，等待发布人确认。");
     return "redirect:/resident/mutual";
   }
 
   @PostMapping("/resident/mutual/{id}/confirm")
-  String confirm(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+  String confirm(
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     bank.confirm(id, actor);
+    redirect.addFlashAttribute("operationSaved", "已确认互助完成，时长已记入对方账户。");
     return "redirect:/resident/mutual";
   }
 
   @PostMapping("/resident/mutual/{id}/cancel")
-  String cancel(@PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
+  String cancel(
+      @PathVariable long id,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     bank.cancel(id, actor);
+    redirect.addFlashAttribute("operationSaved", "已撤销发布的互助需求。");
     return "redirect:/resident/mutual";
   }
 

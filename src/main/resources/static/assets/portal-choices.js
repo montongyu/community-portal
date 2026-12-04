@@ -4,12 +4,14 @@
   let current;
   let serial = 0;
 
+  const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
   function button(text, action, style = "button quiet") {
     const node = document.createElement("button");
     node.type = "button";
     node.className = style;
     node.textContent = text;
-    node.onclick = action;
+    node.onclick = event => action(event);
     return node;
   }
 
@@ -27,11 +29,12 @@
     const isSelect = field instanceof HTMLSelectElement;
     const panel = document.createElement("div");
     const feedback = document.createElement("span");
-    const trigger = button("", () => current === control ? close(true) : open(control), "button quiet portal-choice-trigger");
+    const trigger = button("", event => current === control ? close(true) : open(control, event?.detail === 0), "button quiet portal-choice-trigger");
     const triggerLabel = document.createElement("span");
     trigger.append(triggerLabel);
     panel.className = "portal-choice-panel";
     panel.id = "portal-choice-" + ++serial;
+    panel.tabIndex = -1;
     panel.popover = "manual";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", label);
@@ -81,6 +84,7 @@
       options.className = "portal-choice-options";
       options.setAttribute("aria-label", label);
       options.setAttribute("role", "listbox");
+      let idx = 0;
       for (const option of field.options) {
         if (option.hidden) continue;
         const entry = button(option.textContent.trim(), () => select(option.value, option.index));
@@ -88,6 +92,7 @@
           (field.required && option.value === "");
         entry.setAttribute("role", "option");
         entry.setAttribute("aria-selected", String(option.selected));
+        entry.style.setProperty("--choice-idx", String(Math.min(idx++, 8)));
         const fullLabel = option.getAttribute("aria-label");
         if (fullLabel) {
           entry.setAttribute("aria-label", fullLabel);
@@ -232,12 +237,28 @@
     new MutationObserver(sync).observe(field, {attributes: true, subtree: isSelect, childList: isSelect, characterData: isSelect});
   }
 
+  function hideNow(panel) {
+    clearTimeout(panel._closeTimer);
+    panel._closeTimer = undefined;
+    panel.classList.remove("is-closing");
+    if (panel.matches(":popover-open")) panel.hidePopover();
+  }
+
   function close(focus) {
     if (!current) return;
-    const {trigger, panel} = current;
+    const closing = current;
+    const {trigger, panel} = closing;
     current = undefined;
-    if (panel.matches(":popover-open")) panel.hidePopover();
     trigger.setAttribute("aria-expanded", "false");
+    if (reducedMotion() || !panel.matches(":popover-open")) {
+      hideNow(panel);
+    } else {
+      clearTimeout(panel._closeTimer);
+      panel.classList.add("is-closing");
+      panel._closeTimer = setTimeout(() => {
+        if (current !== closing) hideNow(panel);
+      }, 130);
+    }
     if (focus) trigger.focus({preventScroll: true});
   }
 
@@ -250,20 +271,26 @@
     panel.style.left = Math.min(Math.max(rect.left,10), document.documentElement.clientWidth - width - 10) + "px";
     const available = innerHeight - rect.bottom;
     const above = available < 260 && rect.top > available;
+    panel.dataset.placement = above ? "above" : "below";
     panel.style.maxHeight = Math.max(100, (above ? rect.top : available) - 10) + "px";
     panel.style.top = Math.max(5, above ? rect.top - panel.offsetHeight - 4 : rect.bottom + 4) + "px";
   }
 
-  function open(control) {
+  function open(control, focusOption = false) {
     close(false);
     current = control;
     const {panel, trigger, render} = control;
+    hideNow(panel);
     render();
     panel.showPopover();
     trigger.setAttribute("aria-expanded", "true");
     position();
-    (panel.querySelector('[aria-selected="true"]:not(:disabled), [aria-pressed="true"]:not(:disabled)') ||
-      panel.querySelector("button:not(:disabled), input")).focus({preventScroll: true});
+    if (focusOption) {
+      (panel.querySelector('[aria-selected="true"]:not(:disabled), [aria-pressed="true"]:not(:disabled)') ||
+        panel.querySelector("button:not(:disabled), input"))?.focus({preventScroll: true});
+    } else {
+      panel.focus({preventScroll: true});
+    }
   }
 
   document.addEventListener("pointerdown", event => {

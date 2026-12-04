@@ -47,6 +47,7 @@ public class MutualBank {
   private static final String TASK_SELECT =
       """
       SELECT t.id, t.title, t.description, t.category, t.hours, t.location, t.needed_before,
+        t.contact_name, t.contact_phone,
         t.status, t.author_id, a.display_name AS author_name, t.claimer_id,
         c.display_name AS claimer_name, t.created_at
       FROM mutual_task t
@@ -69,6 +70,8 @@ public class MutualBank {
       BigDecimal hours,
       String location,
       LocalDate neededBefore,
+      String contactName,
+      String contactPhone,
       String status,
       String statusLabel,
       long authorId,
@@ -76,6 +79,8 @@ public class MutualBank {
       Long claimerId,
       String claimerName,
       OffsetDateTime createdAt) {}
+
+  public record ContactDefaults(String contactName, String contactPhone, String location) {}
 
   public record LedgerEntry(
       long id, OffsetDateTime createdAt, BigDecimal hours, String kind, String note, String peer) {}
@@ -106,7 +111,9 @@ public class MutualBank {
       Category category,
       BigDecimal hours,
       String location,
-      LocalDate neededBefore) {}
+      LocalDate neededBefore,
+      String contactName,
+      String contactPhone) {}
 
   public record RedeemForm(String reward, BigDecimal hours) {}
 
@@ -181,6 +188,54 @@ public class MutualBank {
     return new Board(balance, earned, completed, score, open, mine, claimed, entries, redemptions);
   }
 
+  @Transactional(readOnly = true)
+  public ContactDefaults defaultContact(Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    return jdbc.sql(
+            """
+            SELECT a.display_name,
+              COALESCE(
+                NULLIF(btrim(a.contact_phone), ''),
+                (
+                  SELECT hi.contact
+                  FROM household_item hi
+                  JOIN household h ON h.id = hi.household_id
+                  WHERE h.community_id = :community
+                    AND hi.member_account_id = a.id
+                    AND hi.contact <> ''
+                  ORDER BY hi.id
+                  LIMIT 1
+                ),
+                ''
+              ) AS contact_phone,
+              COALESCE(
+                (
+                  SELECT hi.address
+                  FROM household_item hi
+                  JOIN household h ON h.id = hi.household_id
+                  WHERE h.community_id = :community
+                    AND hi.member_account_id = a.id
+                    AND hi.address <> ''
+                  ORDER BY hi.id
+                  LIMIT 1
+                ),
+                ''
+              ) AS address
+            FROM portal_account a
+            WHERE a.id = :account
+            """)
+        .param("community", actor.communityId())
+        .param("account", actor.accountId())
+        .query(
+            (rs, rowNum) ->
+                new ContactDefaults(
+                    rs.getString("display_name") == null ? "" : rs.getString("display_name"),
+                    rs.getString("contact_phone") == null ? "" : rs.getString("contact_phone"),
+                    rs.getString("address") == null ? "" : rs.getString("address")))
+        .optional()
+        .orElse(new ContactDefaults("", "", ""));
+  }
+
   @Transactional
   public long publish(PublishForm form, Actor actor) {
     actor.requireRole(Role.RESIDENT);
@@ -189,6 +244,14 @@ public class MutualBank {
     }
     if (form.description() == null || form.description().isBlank()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请说明互助内容。");
+    }
+    String contactName = form.contactName() == null ? "" : form.contactName().strip();
+    if (contactName.isBlank() || contactName.length() > 60) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写联系人姓名，且不超过 60 字。");
+    }
+    String contactPhone = form.contactPhone() == null ? "" : form.contactPhone().strip();
+    if (contactPhone.isBlank() || contactPhone.length() > 40) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写联系电话，方便帮忙的邻居联系您。");
     }
     if (form.hours() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写预计时长。");
@@ -200,8 +263,10 @@ public class MutualBank {
     return jdbc.sql(
             """
             INSERT INTO mutual_task
-              (community_id, author_id, title, description, category, hours, location, needed_before)
-            VALUES (:community, :author, :title, :description, :category, :hours, :location, :needed)
+              (community_id, author_id, title, description, category, hours, location, needed_before,
+               contact_name, contact_phone)
+            VALUES (:community, :author, :title, :description, :category, :hours, :location, :needed,
+                    :contactName, :contactPhone)
             RETURNING id
             """)
         .param("community", actor.communityId())
@@ -212,6 +277,8 @@ public class MutualBank {
         .param("hours", hours)
         .param("location", form.location() == null ? "" : form.location().strip())
         .param("needed", form.neededBefore())
+        .param("contactName", contactName)
+        .param("contactPhone", contactPhone)
         .query(Long.class)
         .single();
   }
@@ -239,6 +306,26 @@ public class MutualBank {
             .update();
     if (updated == 0) {
       throw new ResponseStatusException(HttpStatus.CONFLICT, "该互助任务已被其他邻居认领。");
+    }
+  }
+
+  @Transactional
+  public void unclaim(long taskId, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    int updated =
+        jdbc.sql(
+                """
+                UPDATE mutual_task
+                SET status = 'OPEN', claimer_id = NULL, claimed_at = NULL, done_at = NULL
+                WHERE id = :id AND community_id = :community AND claimer_id = :account
+                  AND status IN ('CLAIMED', 'DONE')
+                """)
+            .param("id", taskId)
+            .param("community", actor.communityId())
+            .param("account", actor.accountId())
+            .update();
+    if (updated == 0) {
+      throw new ResponseStatusException(HttpStatus.CONFLICT, "只有尚未确认完成的已认领互助可以取消认领。");
     }
   }
 
@@ -499,6 +586,8 @@ public class MutualBank {
         rs.getBigDecimal("hours"),
         rs.getString("location"),
         rs.getObject("needed_before", LocalDate.class),
+        rs.getString("contact_name") == null ? "" : rs.getString("contact_name"),
+        rs.getString("contact_phone") == null ? "" : rs.getString("contact_phone"),
         status,
         Status.valueOf(status).label,
         rs.getLong("author_id"),
