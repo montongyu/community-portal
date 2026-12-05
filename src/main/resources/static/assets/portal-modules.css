@@ -934,5 +934,16 @@
   }
 }
 
+/* 邻里广场话题详情：修复“回复 N”与“写回复”重合，将“写回复”稳妥推至右侧 */
+.reply-composer > details.square-reply-drawer {
+  width: 100%;
+}
+
+.reply-composer > details.square-reply-drawer > summary.reply-control {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+
 
 
