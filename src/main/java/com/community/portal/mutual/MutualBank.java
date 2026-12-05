@@ -139,7 +139,7 @@ public class MutualBank {
         jdbc.sql(
                 TASK_SELECT
                     + " AND t.claimer_id = :account AND t.status IN ('CLAIMED', 'DONE', 'CONFIRMED')"
-                    + " ORDER BY t.created_at DESC, t.id DESC")
+                    + " ORDER BY COALESCE(t.claimed_at, t.created_at) DESC, t.id DESC")
             .param("community", actor.communityId())
             .param("account", actor.accountId())
             .query(this::mapTask)
