@@ -24,8 +24,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -239,35 +237,30 @@ private fun ConnectionScreen(endpoint: String, onCancel: (() -> Unit)?, onSave: 
             if (onCancel != null) {
                 PortalTopBar("后端设置", "返回", onCancel, checking != null)
             } else {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Color.Transparent,
-                    modifier = Modifier.fillMaxWidth(),
+                Spacer(Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
-                                ),
-                            )
-                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(40.dp),
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                "配置服务端地址",
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "验证健康检查与移动端接口后自动进入登录页",
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.86f),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                        Box(contentAlignment = Alignment.Center) {
+                            PortalVectorIcon(PortalIconKind.Community, tint = MaterialTheme.colorScheme.onPrimary, size = 20.dp)
                         }
                     }
+                    Text(
+                        "配置服务端地址",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        "完成接口连通性检测后将自动进入登录页",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             PortalCard {

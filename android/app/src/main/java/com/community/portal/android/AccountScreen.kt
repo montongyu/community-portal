@@ -8,7 +8,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,8 +24,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
@@ -636,12 +633,11 @@ private fun PortalDrawerSheet(
         ) {
             Surface(
                 onClick = { onSelectDestination(onOpenProfile) },
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.Transparent,
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -650,13 +646,13 @@ private fun PortalDrawerSheet(
                         profile.field("initial"),
                         bitmap,
                         profile.field("displayName"),
-                        Modifier.size(46.dp),
+                        Modifier.size(42.dp),
                     )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             profile.field("displayName"),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -668,10 +664,11 @@ private fun PortalDrawerSheet(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    PortalVectorIcon(PortalIconKind.ChevronRight, MaterialTheme.colorScheme.onSurfaceVariant, size = 16.dp)
+                    PortalVectorIcon(PortalIconKind.ChevronRight, MaterialTheme.colorScheme.onSurfaceVariant, size = 15.dp)
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(2.dp))
             Text(
                 "快捷服务导航",
                 style = MaterialTheme.typography.labelMedium,
@@ -748,11 +745,12 @@ private fun DrawerItemRow(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 32, cornerDp = 9)
+            val tint = if (danger) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+            PortalVectorIcon(style.icon, tint = tint, size = 20.dp)
             Text(
                 label,
                 style = MaterialTheme.typography.bodyMedium,
@@ -783,27 +781,41 @@ private fun QuickOverviewStrip(
     val upcomingCount = remember(feedData) {
         feedData?.optJSONArray("upcoming")?.length() ?: 0
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OverviewMetricTile(
-            label = "待办事务",
-            value = if (feedData == null) "—" else taskCount.toString(),
-            tone = if (taskCount > 0) PortalTone.Warning else PortalTone.Success,
-            modifier = Modifier.weight(1f),
-        )
-        OverviewMetricTile(
-            label = "近期日程",
-            value = if (feedData == null) "—" else upcomingCount.toString(),
-            tone = PortalTone.Primary,
-            modifier = Modifier.weight(1f),
-            onClick = if (canOpenSchedule) onOpenSchedule else null,
-        )
-        OverviewMetricTile(
-            label = "未读消息",
-            value = unreadCount.toString(),
-            tone = if (unreadCount > 0) PortalTone.Danger else PortalTone.Neutral,
-            modifier = Modifier.weight(1f),
-            onClick = onOpenMessages,
-        )
+    val hasBg = LocalHasBackground.current
+    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = surfaceColor,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OverviewMetricTile(
+                label = "待办事务",
+                value = if (feedData == null) "—" else taskCount.toString(),
+                highlightColor = if (taskCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            VerticalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            OverviewMetricTile(
+                label = "近期日程",
+                value = if (feedData == null) "—" else upcomingCount.toString(),
+                highlightColor = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                onClick = if (canOpenSchedule) onOpenSchedule else null,
+            )
+            VerticalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            OverviewMetricTile(
+                label = "未读消息",
+                value = unreadCount.toString(),
+                highlightColor = if (unreadCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+                onClick = onOpenMessages,
+            )
+        }
     }
 }
 
@@ -811,24 +823,28 @@ private fun QuickOverviewStrip(
 private fun OverviewMetricTile(
     label: String,
     value: String,
-    tone: PortalTone,
+    highlightColor: Color,
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    val hasBg = LocalHasBackground.current
-    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
     Surface(
         onClick = onClick ?: {},
         enabled = onClick != null,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = surfaceColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            Text(
+                value,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = highlightColor,
+                maxLines = 1,
+            )
             Text(
                 label,
                 style = MaterialTheme.typography.labelSmall,
@@ -836,18 +852,6 @@ private fun OverviewMetricTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(tone.contentColor()))
-                Text(
-                    value,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-            }
         }
     }
 }
@@ -906,60 +910,32 @@ private fun LoginForm(
 ) {
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    val primary = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
-    Spacer(Modifier.height(6.dp))
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = Color.Transparent,
-        shadowElevation = 2.dp,
+    Spacer(Modifier.height(20.dp))
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Brush.linearGradient(listOf(primary, secondary))),
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp),
         ) {
-            Canvas(Modifier.matchParentSize()) {
-                drawCircle(
-                    color = onPrimary.copy(alpha = 0.08f),
-                    radius = size.height * 0.65f,
-                    center = Offset(size.width * 0.92f, size.height * 0.15f),
-                )
-                drawCircle(
-                    color = onPrimary.copy(alpha = 0.06f),
-                    radius = size.height * 0.42f,
-                    center = Offset(size.width * 0.78f, size.height * 0.92f),
-                )
-            }
-            Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 26.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = onPrimary.copy(alpha = 0.18f),
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        PortalVectorIcon(PortalIconKind.Community, tint = onPrimary, size = 26.dp)
-                    }
-                }
-                Text(
-                    "社区一站式服务平台",
-                    color = onPrimary,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "便民报修 · 社区助餐 · 宠物照护 · 家庭协同",
-                    color = onPrimary.copy(alpha = 0.86f),
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Box(contentAlignment = Alignment.Center) {
+                PortalVectorIcon(PortalIconKind.Community, tint = MaterialTheme.colorScheme.onPrimary, size = 20.dp)
             }
         }
+        Text(
+            "社区一站式服务",
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.headlineMedium,
+        )
+        Text(
+            "输入社区账号与密码，系统将自动识别对应服务工作台",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
+    Spacer(Modifier.height(4.dp))
     PortalCard {
         Text("账号登录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Entry("账号", username, { username = it }, !busy)
@@ -968,7 +944,7 @@ private fun LoginForm(
         Button(
             onClick = { onLogin(username, password) },
             enabled = !busy,
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             modifier = Modifier.fillMaxWidth().height(48.dp),
         ) {
             Text(
@@ -1149,9 +1125,7 @@ private fun WorkspaceHeading(
                             profile.field("initial"),
                             bitmap,
                             "当前头像",
-                            Modifier
-                                .size(36.dp)
-                                .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f), CircleShape),
+                            Modifier.size(34.dp),
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -1204,7 +1178,7 @@ private fun WorkspaceHeading(
                     }
                 }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -1218,40 +1192,29 @@ private fun WorkspaceNavigation(
 ) {
     val hasBg = LocalHasBackground.current
     Column {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f),
+            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.94f else 1f),
             tonalElevation = 0.dp,
         ) {
             pages.forEach { page ->
                 val selected = activePage == page
-                val scale by animateFloatAsState(
-                    targetValue = if (selected) 1.08f else 1f,
-                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-                    label = "nav-scale",
-                )
+                val ink = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
                 NavigationBarItem(
                     selected = selected,
                     onClick = { if (page != activePage) select(page) },
                     enabled = enabled,
-                    icon = {
-                        Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale }) {
-                            PortalVectorIcon(
-                                page.icon,
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
+                    icon = { PortalVectorIcon(page.icon, ink) },
                     label = {
                         Text(
                             page.label,
+                            color = ink,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                             maxLines = 1,
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        indicatorColor = Color.Transparent,
                     ),
                 )
             }
@@ -1262,39 +1225,39 @@ private fun WorkspaceNavigation(
 private data class ServiceStyle(val icon: PortalIconKind, val subtitle: String, val bg: Color, val fg: Color)
 
 private fun serviceStyle(name: String): ServiceStyle = when (name) {
-    "报修与便民" -> ServiceStyle(PortalIconKind.Repair, "报修 · 送水 · 疏通", Color(0xFFE3F1F6), Color(0xFF1A5872))
-    "站内消息" -> ServiceStyle(PortalIconKind.Message, "工单进度与提醒", Color(0xFFE7EEFA), Color(0xFF28559A))
-    "社区助餐" -> ServiceStyle(PortalIconKind.Meal, "订餐 · 配送 · 到店", Color(0xFFFFEFE6), Color(0xFFB54D1E))
-    "宠物照护" -> ServiceStyle(PortalIconKind.Pet, "上门喂养 · 回执验收", Color(0xFFE5F4EB), Color(0xFF1F6E43))
-    "水电账单" -> ServiceStyle(PortalIconKind.Bill, "缴费反馈与凭证", Color(0xFFE4F4F6), Color(0xFF156570))
-    "家庭日历" -> ServiceStyle(PortalIconKind.Calendar, "月历议程 · 备忘录", Color(0xFFECEBFA), Color(0xFF47429A))
-    "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color(0xFFDCEEF5), Color(0xFF15455B))
-    "异常中心" -> ServiceStyle(PortalIconKind.Incident, "服务异常跟踪与反馈", Color(0xFFFDECEC), Color(0xFFB3261E))
-    "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color(0xFFE6F4F1), Color(0xFF146356))
-    "邻里互助" -> ServiceStyle(PortalIconKind.Heart, "发布 · 认领 · 月度礼品", Color(0xFFFDECEF), Color(0xFFB43C56))
-    "楼栋服务分布" -> ServiceStyle(PortalIconKind.BuildingMap, "楼栋热力与业务统计", Color(0xFFE7EEFA), Color(0xFF28559A))
-    "月度互助礼品" -> ServiceStyle(PortalIconKind.Gift, "互助排行与礼品发放", Color(0xFFFFF3E0), Color(0xFFA85400))
-    "我的派单" -> ServiceStyle(PortalIconKind.Repair, "接单处理与提交结果", Color(0xFFE3F1F6), Color(0xFF1A5872))
-    "助餐订单" -> ServiceStyle(PortalIconKind.Meal, "接单 · 备餐 · 分派配送", Color(0xFFFFEFE6), Color(0xFFB54D1E))
-    "我的配送" -> ServiceStyle(PortalIconKind.Meal, "取餐 · 配送 · 登记送达", Color(0xFFFFEFE6), Color(0xFFB54D1E))
-    "周期订单变更", "周期到访变更" -> ServiceStyle(PortalIconKind.Recurring, "审批居民单次变更", Color(0xFFDCEEF5), Color(0xFF15455B))
-    "照护需求与任务" -> ServiceStyle(PortalIconKind.Pet, "到访登记与清单完成", Color(0xFFE5F4EB), Color(0xFF1F6E43))
-    "账号审核" -> ServiceStyle(PortalIconKind.Community, "审批工作人员注册", Color(0xFFE7EEFA), Color(0xFF28559A))
-    "帖子审核" -> ServiceStyle(PortalIconKind.Square, "邻里广场内容审核", Color(0xFFE6F4F1), Color(0xFF146356))
-    "活动管理" -> ServiceStyle(PortalIconKind.Calendar, "查看与管理社区活动", Color(0xFFECEBFA), Color(0xFF47429A))
-    "愿望清单" -> ServiceStyle(PortalIconKind.Message, "登记与更新处理进度", Color(0xFFE4F4F6), Color(0xFF156570))
-    "菜单和供餐" -> ServiceStyle(PortalIconKind.Meal, "餐厅时段与菜品目录", Color(0xFFFFEFE6), Color(0xFFB54D1E))
-    "户号关联" -> ServiceStyle(PortalIconKind.Bill, "审核居民提交的户号", Color(0xFFE4F4F6), Color(0xFF156570))
-    "运营概览" -> ServiceStyle(PortalIconKind.Calendar, "查看社区业务统计", Color(0xFFECEBFA), Color(0xFF47429A))
-    "水电管理" -> ServiceStyle(PortalIconKind.Bill, "账单核查与缴费审核", Color(0xFFE4F4F6), Color(0xFF156570))
-    "宠物照护审核" -> ServiceStyle(PortalIconKind.Pet, "审批照护者接单资格", Color(0xFFE5F4EB), Color(0xFF1F6E43))
-    "拒绝派单申请" -> ServiceStyle(PortalIconKind.Incident, "审批照护拒绝派单", Color(0xFFFDECEC), Color(0xFFB3261E))
-    "社区基础资料" -> ServiceStyle(PortalIconKind.Community, "餐厅 · 设施 · 检查费", Color(0xFFE7EEFA), Color(0xFF28559A))
-    "合作人员" -> ServiceStyle(PortalIconKind.Repair, "维修合作档案与状态", Color(0xFFE3F1F6), Color(0xFF1A5872))
-    "家庭业务交接" -> ServiceStyle(PortalIconKind.Recurring, "撤权后在办事项交接", Color(0xFFDCEEF5), Color(0xFF15455B))
-    "家庭归属核对" -> ServiceStyle(PortalIconKind.Calendar, "成员冲突与在册家庭", Color(0xFFECEBFA), Color(0xFF47429A))
-    "处理举报" -> ServiceStyle(PortalIconKind.Square, "邻里广场举报核查", Color(0xFFE6F4F1), Color(0xFF146356))
-    else -> ServiceStyle(PortalIconKind.Default, "网页办理", Color(0xFFEDF1F5), Color(0xFF536574))
+    "报修与便民" -> ServiceStyle(PortalIconKind.Repair, "报修 · 送水 · 疏通", Color.Unspecified, Color.Unspecified)
+    "站内消息" -> ServiceStyle(PortalIconKind.Message, "工单进度与提醒", Color.Unspecified, Color.Unspecified)
+    "社区助餐" -> ServiceStyle(PortalIconKind.Meal, "订餐 · 配送 · 到店", Color.Unspecified, Color.Unspecified)
+    "宠物照护" -> ServiceStyle(PortalIconKind.Pet, "上门喂养 · 到场核验", Color.Unspecified, Color.Unspecified)
+    "水电账单" -> ServiceStyle(PortalIconKind.Bill, "缴费反馈与凭证", Color.Unspecified, Color.Unspecified)
+    "家庭日历" -> ServiceStyle(PortalIconKind.Calendar, "月历议程 · 备忘录", Color.Unspecified, Color.Unspecified)
+    "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color.Unspecified, Color.Unspecified)
+    "异常中心" -> ServiceStyle(PortalIconKind.Incident, "服务异常跟踪与反馈", Color(0xFFFEF2F2), Color(0xFFB91C1C))
+    "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color.Unspecified, Color.Unspecified)
+    "邻里互助" -> ServiceStyle(PortalIconKind.Heart, "发布 · 认领 · 月度礼品", Color(0xFFFFF7ED), Color(0xFFB45309))
+    "楼栋服务分布" -> ServiceStyle(PortalIconKind.BuildingMap, "楼栋热力与业务统计", Color.Unspecified, Color.Unspecified)
+    "月度互助礼品" -> ServiceStyle(PortalIconKind.Gift, "互助排行与礼品发放", Color(0xFFFFF7ED), Color(0xFFB45309))
+    "我的派单" -> ServiceStyle(PortalIconKind.Repair, "接单处理与提交结果", Color.Unspecified, Color.Unspecified)
+    "助餐订单" -> ServiceStyle(PortalIconKind.Meal, "接单 · 备餐 · 分派配送", Color.Unspecified, Color.Unspecified)
+    "我的配送" -> ServiceStyle(PortalIconKind.Meal, "取餐 · 配送 · 登记送达", Color.Unspecified, Color.Unspecified)
+    "周期订单变更", "周期到访变更" -> ServiceStyle(PortalIconKind.Recurring, "审批居民单次变更", Color.Unspecified, Color.Unspecified)
+    "照护需求与任务" -> ServiceStyle(PortalIconKind.Pet, "到访登记与清单完成", Color.Unspecified, Color.Unspecified)
+    "账号审核" -> ServiceStyle(PortalIconKind.Community, "审批工作人员注册", Color.Unspecified, Color.Unspecified)
+    "帖子审核" -> ServiceStyle(PortalIconKind.Square, "邻里广场内容审核", Color.Unspecified, Color.Unspecified)
+    "活动管理" -> ServiceStyle(PortalIconKind.Calendar, "查看与管理社区活动", Color.Unspecified, Color.Unspecified)
+    "愿望清单" -> ServiceStyle(PortalIconKind.Message, "登记与更新处理进度", Color.Unspecified, Color.Unspecified)
+    "菜单和供餐" -> ServiceStyle(PortalIconKind.Meal, "餐厅时段与菜品目录", Color.Unspecified, Color.Unspecified)
+    "户号关联" -> ServiceStyle(PortalIconKind.Bill, "审核居民提交的户号", Color.Unspecified, Color.Unspecified)
+    "运营概览" -> ServiceStyle(PortalIconKind.Calendar, "查看社区业务统计", Color.Unspecified, Color.Unspecified)
+    "水电管理" -> ServiceStyle(PortalIconKind.Bill, "账单核查与缴费审核", Color.Unspecified, Color.Unspecified)
+    "宠物照护审核" -> ServiceStyle(PortalIconKind.Pet, "审批照护者接单资格", Color.Unspecified, Color.Unspecified)
+    "拒绝派单申请" -> ServiceStyle(PortalIconKind.Incident, "审批照护拒绝派单", Color(0xFFFEF2F2), Color(0xFFB91C1C))
+    "社区基础资料" -> ServiceStyle(PortalIconKind.Community, "餐厅 · 设施 · 检查费", Color.Unspecified, Color.Unspecified)
+    "合作人员" -> ServiceStyle(PortalIconKind.Repair, "维修合作档案与状态", Color.Unspecified, Color.Unspecified)
+    "家庭业务交接" -> ServiceStyle(PortalIconKind.Recurring, "撤权后在办事项交接", Color.Unspecified, Color.Unspecified)
+    "家庭归属核对" -> ServiceStyle(PortalIconKind.Calendar, "成员冲突与在册家庭", Color.Unspecified, Color.Unspecified)
+    "处理举报" -> ServiceStyle(PortalIconKind.Square, "邻里广场举报核查", Color.Unspecified, Color.Unspecified)
+    else -> ServiceStyle(PortalIconKind.Default, "网页办理", Color.Unspecified, Color.Unspecified)
 }
 
 @Composable
@@ -1392,27 +1355,16 @@ private fun Workspace(
                         enabled = !busy,
                         interactionSource = interaction,
                         modifier = Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale },
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = CardDefaults.cardColors(containerColor = surfaceColor),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        elevation = CardDefaults.cardElevation(defaultElevation = if (hasBg) 0.dp else 0.5.dp),
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     ) {
                         Column(
                             Modifier.padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 40)
-                                PortalVectorIcon(
-                                    PortalIconKind.ChevronRight,
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                                    size = 15.dp,
-                                )
-                            }
+                            PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 34, cornerDp = 9)
                             Text(
                                 item,
                                 style = MaterialTheme.typography.titleSmall,

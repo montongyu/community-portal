@@ -38,7 +38,7 @@ internal data class PortalAppearance(
 )
 
 private val huePresets: List<Pair<Int?, String>> = listOf(
-    null to "默认",
+    null to "默认墨黑",
     205 to "深海蓝",
     155 to "翡翠绿",
     32 to "琥珀橙",

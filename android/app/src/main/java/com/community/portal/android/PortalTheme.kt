@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -72,51 +73,54 @@ internal val LocalPortalDark = compositionLocalOf { false }
 internal val LocalHasBackground = compositionLocalOf { false }
 
 private val PortalColors = lightColorScheme(
-    primary = Color(0xFF165B75),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE2F1F7),
-    onPrimaryContainer = Color(0xFF0E3B4D),
-    secondary = Color(0xFF3E6C7A),
+    primary = Color(0xFF18181B),
+    onPrimary = Color(0xFFFAFAFA),
+    primaryContainer = Color(0xFFF1F1EF),
+    onPrimaryContainer = Color(0xFF18181B),
+    secondary = Color(0xFF52525B),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE7F0F3),
-    onSecondaryContainer = Color(0xFF1A3A44),
-    background = Color(0xFFF5F7FA),
-    onBackground = Color(0xFF0F172A),
+    secondaryContainer = Color(0xFFF4F4F5),
+    onSecondaryContainer = Color(0xFF27272A),
+    background = Color(0xFFF7F7F5),
+    onBackground = Color(0xFF18181B),
     surface = Color.White,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFEDF2F7),
-    onSurfaceVariant = Color(0xFF5A6B7C),
-    outline = Color(0xFFCBD5E1),
-    outlineVariant = Color(0xFFE2E8F0),
-    error = Color(0xFFC23B3B),
+    onSurface = Color(0xFF18181B),
+    surfaceVariant = Color(0xFFF1F1EF),
+    onSurfaceVariant = Color(0xFF71717A),
+    outline = Color(0xFFD4D4D8),
+    outlineVariant = Color(0xFFE8E8E4),
+    error = Color(0xFFDC2626),
     onError = Color.White,
-    errorContainer = Color(0xFFFDECEC),
-    onErrorContainer = Color(0xFF7A1D1D),
+    errorContainer = Color(0xFFFEF2F2),
+    onErrorContainer = Color(0xFF991B1B),
 )
 
 private val PortalDarkColors = darkColorScheme(
-    primary = Color(0xFF8AD0EA),
-    onPrimary = Color(0xFF0D2C3A),
-    primaryContainer = Color(0xFF1C4456),
-    onPrimaryContainer = Color(0xFFDBF3FF),
-    secondary = Color(0xFFAACDD8),
-    secondaryContainer = Color(0xFF2B414D),
-    background = Color(0xFF0E141B),
-    onBackground = Color(0xFFEDF2F7),
-    surface = Color(0xFF161F29),
-    onSurface = Color(0xFFEDF2F7),
-    surfaceVariant = Color(0xFF212C39),
-    onSurfaceVariant = Color(0xFF9FB0C2),
-    outline = Color(0xFF64748B),
-    outlineVariant = Color(0xFF2B3847),
-    error = Color(0xFFFFB4AE),
-    errorContainer = Color(0xFF66221D),
+    primary = Color(0xFFFAFAFA),
+    onPrimary = Color(0xFF111113),
+    primaryContainer = Color(0xFF27272A),
+    onPrimaryContainer = Color(0xFFFAFAFA),
+    secondary = Color(0xFFA1A1AA),
+    onSecondary = Color(0xFF18181B),
+    secondaryContainer = Color(0xFF27272A),
+    onSecondaryContainer = Color(0xFFE4E4E7),
+    background = Color(0xFF0E0E10),
+    onBackground = Color(0xFFF4F4F5),
+    surface = Color(0xFF18181B),
+    onSurface = Color(0xFFF4F4F5),
+    surfaceVariant = Color(0xFF232327),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    outline = Color(0xFF3F3F46),
+    outlineVariant = Color(0xFF27272A),
+    error = Color(0xFFF87171),
+    errorContainer = Color(0xFF3F1A1A),
+    onErrorContainer = Color(0xFFFECACA),
 )
 
 private val PortalShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
 )
 
 private fun portalTypography(family: FontFamily) = Typography(
@@ -217,11 +221,11 @@ internal enum class PortalTone(
     private val darkBackground: Color,
     private val darkContent: Color,
 ) {
-    Primary(Color(0xFFE2F1F7), Color(0xFF0E475D), Color(0xFF1A3A4A), Color(0xFF93D5EE)),
-    Success(Color(0xFFE3F5EC), Color(0xFF16653C), Color(0xFF153B28), Color(0xFF7AD9A6)),
-    Warning(Color(0xFFFFF3DD), Color(0xFF925300), Color(0xFF3F2B0D), Color(0xFFF6C26B)),
-    Danger(Color(0xFFFDECEC), Color(0xFFB3261E), Color(0xFF471D1D), Color(0xFFF79C96)),
-    Neutral(Color(0xFFEEF2F6), Color(0xFF475569), Color(0xFF25303D), Color(0xFFB3C0CE));
+    Primary(Color(0xFFF1F1EF), Color(0xFF27272A), Color(0xFF27272A), Color(0xFFE4E4E7)),
+    Success(Color(0xFFECFDF5), Color(0xFF166534), Color(0xFF132D21), Color(0xFF6EE7B7)),
+    Warning(Color(0xFFFFFBEB), Color(0xFF9A5B13), Color(0xFF2D2212), Color(0xFFFCD34D)),
+    Danger(Color(0xFFFEF2F2), Color(0xFFB91C1C), Color(0xFF36191A), Color(0xFFFCA5A5)),
+    Neutral(Color(0xFFF4F4F5), Color(0xFF52525B), Color(0xFF232327), Color(0xFFA1A1AA));
 
     @Composable
     fun backgroundColor(): Color = if (LocalPortalDark.current) darkBackground else background
@@ -234,20 +238,21 @@ internal enum class PortalTone(
 internal fun StatusPill(text: String, tone: PortalTone, modifier: Modifier = Modifier) {
     val bg = tone.backgroundColor()
     val fg = tone.contentColor()
+    val dark = LocalPortalDark.current
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(999.dp),
+        shape = RoundedCornerShape(6.dp),
         color = bg,
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.22f)),
+        border = if (dark) BorderStroke(0.5.dp, fg.copy(alpha = 0.22f)) else null,
     ) {
         Text(
             text = text,
             color = fg,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.5.dp),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
 }
@@ -262,7 +267,7 @@ internal fun PortalTopBar(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
+    val ink = MaterialTheme.colorScheme.onSurface
     val hasBg = LocalHasBackground.current
     var showProgress by remember { mutableStateOf(false) }
     LaunchedEffect(busy) {
@@ -276,44 +281,48 @@ internal fun PortalTopBar(
     val backInteraction = remember { MutableInteractionSource() }
     val backPressed by backInteraction.collectIsPressedAsState()
     val backScale by animateFloatAsState(
-        targetValue = if (backPressed) 0.94f else 1f,
+        targetValue = if (backPressed) 0.96f else 1f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "back-press",
     )
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.90f else 1f),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f),
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Surface(
-                    onClick = onBack,
-                    interactionSource = backInteraction,
-                    modifier = Modifier.graphicsLayer { scaleX = backScale; scaleY = backScale },
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, primary.copy(alpha = 0.22f)),
-                ) {
+                Box(modifier = Modifier.widthIn(min = 68.dp), contentAlignment = Alignment.CenterStart) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(
+                                interactionSource = backInteraction,
+                                indication = null,
+                                onClick = onBack,
+                            )
+                            .graphicsLayer {
+                                scaleX = backScale
+                                scaleY = backScale
+                                alpha = if (backPressed) 0.55f else 1f
+                            }
+                            .padding(horizontal = 4.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Canvas(Modifier.size(14.dp)) {
-                            val stroke = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                            val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                             val midY = size.height / 2f
-                            drawLine(primary, Offset(size.width * 0.85f, midY), Offset(size.width * 0.2f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                            drawLine(primary, Offset(size.width * 0.48f, size.height * 0.2f), Offset(size.width * 0.18f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
-                            drawLine(primary, Offset(size.width * 0.48f, size.height * 0.8f), Offset(size.width * 0.18f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                            drawLine(ink, Offset(size.width * 0.65f, size.height * 0.22f), Offset(size.width * 0.25f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
+                            drawLine(ink, Offset(size.width * 0.65f, size.height * 0.78f), Offset(size.width * 0.25f, midY), strokeWidth = stroke.width, cap = StrokeCap.Round)
                         }
                         Text(
                             text = backLabel.ifBlank { "返回" },
-                            color = primary,
+                            color = ink,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
                     }
@@ -339,27 +348,25 @@ internal fun PortalTopBar(
                         )
                     }
                 }
-                if (actionLabel != null && onAction != null) {
-                    Surface(
-                        onClick = { if (!busy) onAction() },
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
+                Box(modifier = Modifier.widthIn(min = 68.dp), contentAlignment = Alignment.CenterEnd) {
+                    if (actionLabel != null && onAction != null) {
                         Text(
                             text = actionLabel,
                             color = MaterialTheme.colorScheme.primary,
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !busy, onClick = onAction)
+                                .padding(horizontal = 6.dp, vertical = 8.dp),
                         )
                     }
-                } else {
-                    Spacer(Modifier.width(64.dp))
                 }
             }
-            Box(Modifier.fillMaxWidth().height(2.5.dp)) {
+            Box(Modifier.fillMaxWidth().height(2.dp)) {
                 HorizontalDivider(
+                    thickness = 0.5.dp,
                     color = MaterialTheme.colorScheme.outlineVariant,
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
@@ -378,19 +385,16 @@ internal fun PortalBanner(text: String, isError: Boolean, modifier: Modifier = M
     val fg = tone.contentColor()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = bg,
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.25f)),
+        border = BorderStroke(0.75.dp, fg.copy(alpha = 0.16f)),
     ) {
-        Row(Modifier.height(IntrinsicSize.Min)) {
-            Box(Modifier.width(4.dp).fillMaxHeight().background(fg.copy(alpha = 0.85f)))
-            Text(
-                text = text,
-                color = fg,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).padding(horizontal = 13.dp, vertical = 10.dp),
-            )
-        }
+        Text(
+            text = text,
+            color = fg,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -478,19 +482,20 @@ internal fun <T> PortalSegmentedTabs(
 ) {
     if (options.isEmpty()) return
     val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
-    val trackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.88f else 1f)
+    val dark = LocalPortalDark.current
+    val trackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.90f else 1f)
     val pillBg = MaterialTheme.colorScheme.surface
-    val trackBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    val pillShape = RoundedCornerShape(10.dp)
+    val trackBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+    val pillShape = RoundedCornerShape(8.dp)
 
     if (!scrollable) {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = trackBg,
             border = trackBorder,
         ) {
-            BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(3.dp)) {
                 val count = options.size.coerceAtLeast(1)
                 val tabWidth = maxWidth / count
                 val indicatorOffset by animateDpAsState(
@@ -502,10 +507,11 @@ internal fun <T> PortalSegmentedTabs(
                     Modifier
                         .offset(x = indicatorOffset)
                         .width(tabWidth)
-                        .height(36.dp)
+                        .height(34.dp)
+                        .shadow(if (dark) 0.dp else 1.dp, pillShape)
                         .clip(pillShape)
                         .background(pillBg)
-                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)), pillShape),
+                        .border(BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)), pillShape),
                 )
                 Row(Modifier.fillMaxWidth()) {
                     options.forEachIndexed { idx, (value, label) ->
@@ -513,7 +519,7 @@ internal fun <T> PortalSegmentedTabs(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
+                                .height(34.dp)
                                 .clip(pillShape)
                                 .clickable(
                                     enabled = enabled,
@@ -552,14 +558,14 @@ internal fun <T> PortalSegmentedTabs(
         }
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(10.dp),
             color = trackBg,
             border = trackBorder,
         ) {
             Box(
                 Modifier
                     .horizontalScroll(scroll)
-                    .padding(4.dp),
+                    .padding(3.dp),
             ) {
                 val activeBounds = bounds[selectedIdx]
                 if (activeBounds != null && activeBounds.second > 0f) {
@@ -579,10 +585,11 @@ internal fun <T> PortalSegmentedTabs(
                         Modifier
                             .offset(x = animX)
                             .width(animW)
-                            .height(36.dp)
+                            .height(34.dp)
+                            .shadow(if (dark) 0.dp else 1.dp, pillShape)
                             .clip(pillShape)
                             .background(pillBg)
-                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)), pillShape),
+                            .border(BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)), pillShape),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -590,7 +597,7 @@ internal fun <T> PortalSegmentedTabs(
                         val active = idx == selectedIdx
                         Box(
                             modifier = Modifier
-                                .height(36.dp)
+                                .height(34.dp)
                                 .onGloballyPositioned { coords ->
                                     val x = coords.positionInParent().x
                                     val w = coords.size.width.toFloat()
@@ -632,16 +639,16 @@ internal fun PortalMetricTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.72f else 0.58f),
+        shape = RoundedCornerShape(10.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.78f else 0.55f),
         border = BorderStroke(
-            1.dp,
-            if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant,
+            0.75.dp,
+            if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.outlineVariant,
         ),
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             Text(
                 text = label,
@@ -652,7 +659,7 @@ internal fun PortalMetricTile(
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
                 fontWeight = FontWeight.Bold,
                 color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -684,12 +691,12 @@ internal fun PortalCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(14.dp)
     val hasBg = LocalHasBackground.current
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
-    val border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
     val colors = CardDefaults.cardColors(containerColor = surfaceColor)
-    val elevation = CardDefaults.cardElevation(defaultElevation = if (hasBg) 0.dp else 0.5.dp)
+    val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     if (onClick != null) {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
@@ -725,24 +732,10 @@ internal fun PortalCard(
 @Composable
 internal fun PortalEmptyCard(text: String) {
     PortalCard {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        Box(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp, horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    PortalVectorIcon(
-                        PortalIconKind.Default,
-                        MaterialTheme.colorScheme.onSurfaceVariant,
-                        size = 18.dp,
-                    )
-                }
-            }
             Text(
                 text,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

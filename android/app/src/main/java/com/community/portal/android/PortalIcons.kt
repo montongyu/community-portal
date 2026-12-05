@@ -7,6 +7,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,13 +34,26 @@ internal fun PortalIconBadge(
     background: Color,
     foreground: Color,
     modifier: Modifier = Modifier,
-    sizeDp: Int = 40,
-    cornerDp: Int = 12,
+    sizeDp: Int = 36,
+    cornerDp: Int = 10,
 ) {
     val dark = LocalPortalDark.current
-    val resolvedBg = if (dark) foreground.copy(alpha = 0.22f) else background
-    val resolvedFg = if (dark) lerp(foreground, Color.White, 0.36f) else foreground
-    val borderStroke = if (dark) BorderStroke(1.dp, foreground.copy(alpha = 0.35f)) else null
+    val neutral = background == Color.Unspecified
+    val resolvedBg = when {
+        neutral -> MaterialTheme.colorScheme.surfaceVariant
+        dark -> foreground.copy(alpha = 0.18f)
+        else -> background
+    }
+    val resolvedFg = when {
+        neutral -> MaterialTheme.colorScheme.onSurface
+        dark -> lerp(foreground, Color.White, 0.44f)
+        else -> foreground
+    }
+    val borderStroke = if (neutral) {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+    } else if (dark) {
+        BorderStroke(0.75.dp, foreground.copy(alpha = 0.28f))
+    } else null
     Box(
         modifier = modifier
             .size(sizeDp.dp)
@@ -48,7 +62,7 @@ internal fun PortalIconBadge(
             .then(if (borderStroke != null) Modifier.border(borderStroke, RoundedCornerShape(cornerDp.dp)) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
-        PortalVectorIcon(icon = icon, tint = resolvedFg, size = (sizeDp * 0.56f).dp)
+        PortalVectorIcon(icon = icon, tint = resolvedFg, size = (sizeDp * 0.54f).dp)
     }
 }
 
