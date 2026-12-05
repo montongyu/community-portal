@@ -92,8 +92,12 @@ class CareVisitController {
    * 核验码以扫码方手机能访问的地址为准。配置了对外地址时优先使用，否则取当前请求的上下文地址。
    */
   private String scanUrl(String token) {
+    return scanUrl(publicBaseUrl, token);
+  }
+
+  static String scanUrl(String publicBaseUrl, String token) {
     String base =
-        publicBaseUrl.isEmpty()
+        publicBaseUrl == null || publicBaseUrl.isEmpty()
             ? ServletUriComponentsBuilder.fromCurrentContextPath().toUriString()
             : publicBaseUrl;
     if (base.endsWith("/")) {
@@ -182,7 +186,7 @@ class CareVisitController {
         .body(images.read(stored.key()));
   }
 
-  private static BigDecimal decimal(String value) {
+  static BigDecimal decimal(String value) {
     if (value == null || value.isBlank()) {
       return null;
     }
@@ -193,7 +197,7 @@ class CareVisitController {
     }
   }
 
-  private static Integer integer(String value) {
+  static Integer integer(String value) {
     if (value == null || value.isBlank()) {
       return null;
     }
@@ -205,7 +209,7 @@ class CareVisitController {
     }
   }
 
-  private static byte[] qrPng(String content) {
+  static byte[] qrPng(String content) {
     try {
       BitMatrix matrix =
           new QRCodeWriter()

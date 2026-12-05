@@ -45,6 +45,8 @@ internal enum class StaffModule(val title: String) {
     AdminHouseholdAudit("家庭归属核对"),
     AdminUtilityLinks("户号关联"),
     AdminReports("处理举报"),
+    AdminCommunityMap("楼栋服务分布"),
+    AdminMutualGifts("月度互助礼品"),
 }
 
 @Composable
@@ -67,6 +69,14 @@ internal fun StaffWorkScreen(
     }
     if (module == StaffModule.CarerTasks) {
         CarerPetScreen(api, onBack, onExpired, initialId)
+        return
+    }
+    if (module == StaffModule.AdminCommunityMap) {
+        AdminCommunityMapScreen(api, onBack, onExpired)
+        return
+    }
+    if (module == StaffModule.AdminMutualGifts) {
+        AdminMutualGiftsScreen(api, onBack, onExpired)
         return
     }
     if (module in setOf(

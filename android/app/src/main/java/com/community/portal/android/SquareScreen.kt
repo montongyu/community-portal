@@ -2,8 +2,6 @@ package com.community.portal.android
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -70,6 +68,8 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
     var subPage by remember { mutableStateOf(SquareSubPage.Home) }
     var sort by rememberSaveable { mutableStateOf("latest") }
     var minePosts by rememberSaveable { mutableStateOf(false) }
+    var replySort by rememberSaveable { mutableStateOf("latest") }
+    var replyDrawerOpen by remember { mutableStateOf(false) }
     var category by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
     var mineEvents by rememberSaveable { mutableStateOf(false) }
@@ -137,7 +137,7 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
 
     BackHandler(enabled = subPage != SquareSubPage.Home, onBack = ::back)
 
-    LaunchedEffect(tab, subPage, sort, minePosts, category, mineEvents, selectedPostId, selectedWishId, reload) {
+    LaunchedEffect(tab, subPage, sort, minePosts, category, mineEvents, selectedPostId, selectedWishId, replySort, reload) {
         if (subPage in listOf(SquareSubPage.PostForm, SquareSubPage.WishForm)) return@LaunchedEffect
         loading = true
         error = ""
@@ -157,7 +157,7 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                     }
                 }
                 SquareSubPage.PostDetail -> if (selectedPostId > 0) {
-                    postDetail = api.get("/square/posts/$selectedPostId?draft=$selectedPostDraft")
+                    postDetail = api.get("/square/posts/$selectedPostId?draft=$selectedPostDraft&replySort=$replySort")
                 }
                 SquareSubPage.WishDetail -> if (selectedWishId > 0) {
                     wishDetail = api.get("/square/wishes/$selectedWishId")
@@ -243,7 +243,9 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                 postDetail = api.send("/square/posts/$postId/replies", "POST", body)
                 replyBody = ""
                 replyParentId = null
+                replyDrawerOpen = false
                 notice = "回复已发布。"
+                reload++
             } catch (failure: Exception) {
                 error = problem(failure)
             } finally {
@@ -340,19 +342,13 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                 )
             }
             if (subPage == SquareSubPage.Home) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SquareTab.entries.forEach { item ->
-                        FilterChip(
-                            selected = tab == item,
-                            enabled = !saving,
-                            onClick = { tab = item; error = ""; notice = "" },
-                            label = { Text(item.label) },
-                        )
-                    }
-                }
+                PortalSegmentedTabs(
+                    options = SquareTab.entries.map { it to it.label },
+                    selected = tab,
+                    onSelect = { tab = it; error = ""; notice = "" },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    enabled = !saving,
+                )
             }
             PortalPageTransition(
                 subPage,
@@ -360,11 +356,9 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                 forward = subPage != SquareSubPage.Home,
             ) { activeSubPage ->
                 if (activeSubPage == SquareSubPage.Home) {
-                    Crossfade(
+                    PortalTabContent(
                         targetState = tab,
-                        animationSpec = tween(140),
                         modifier = Modifier.fillMaxSize(),
-                        label = "square-tab",
                     ) { activeTab ->
                         Column(
                             Modifier.fillMaxSize()
@@ -383,13 +377,24 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                 val categories = feed.posts?.optJSONArray("categories")?.let { arr ->
                                     List(arr.length()) { arr.optString(it) }
                                 }.orEmpty()
+                                val activePostFilter = if (minePosts) "mine" else sort
                                 PortalCard {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            FilterChip(selected = !minePosts && sort == "latest", onClick = { minePosts = false; sort = "latest" }, label = { Text("最新") })
-                                            FilterChip(selected = !minePosts && sort == "popular", onClick = { minePosts = false; sort = "popular" }, label = { Text("热门") })
-                                            FilterChip(selected = minePosts, onClick = { minePosts = true }, label = { Text("我的") })
-                                        }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        PortalSegmentedTabs(
+                                            options = listOf("latest" to "最新", "popular" to "热门", "related" to "相关", "mine" to "我的"),
+                                            selected = activePostFilter,
+                                            onSelect = { mode ->
+                                                if (mode == "mine") {
+                                                    minePosts = true
+                                                } else {
+                                                    minePosts = false
+                                                    sort = mode
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            enabled = !saving,
+                                            scrollable = true,
+                                        )
                                         Button(onClick = {
                                             editingPostId = null
                                             postTitle = ""
@@ -417,7 +422,7 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                     }
                                 }
                                 val list = feed.posts?.optJSONArray("posts")?.entries().orEmpty()
-                                PortalFadeContent(Triple(minePosts, sort, category)) { _ ->
+                                PortalTabContent(Triple(minePosts, sort, category)) { _ ->
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         if (feed.posts != null && list.isEmpty()) {
                                             PortalEmptyCard("暂无符合条件的话题。")
@@ -431,6 +436,7 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                                                     postDetail = null
                                                     replyBody = ""
                                                     replyParentId = null
+                                                    replyDrawerOpen = false
                                                     showReport = false
                                                     subPage = SquareSubPage.PostDetail
                                                 }
@@ -481,12 +487,14 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                             }
 
                             SquareTab.Events -> {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    FilterChip(selected = !mineEvents, onClick = { mineEvents = false }, label = { Text("全部活动") })
-                                    FilterChip(selected = mineEvents, onClick = { mineEvents = true }, label = { Text("我报名的") })
-                                }
+                                PortalSegmentedTabs(
+                                    options = listOf(false to "全部活动", true to "我报名的"),
+                                    selected = mineEvents,
+                                    onSelect = { mineEvents = it },
+                                    enabled = !saving,
+                                )
                                 val list = feed.events
-                                PortalFadeContent(mineEvents) { _ ->
+                                PortalTabContent(mineEvents) { _ ->
                                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                         if (list != null && list.isEmpty()) {
                                             PortalEmptyCard(if (mineEvents) "暂未报名任何社区活动。" else "本社区暂无发布的活动。")
@@ -688,82 +696,108 @@ internal fun SquareScreen(api: AccountApi, feed: SquareHomeFeed, onExpired: () -
                             }
 
                             val replies = data.optJSONArray("replies")?.entries().orEmpty()
-                            Text("全部回复（${replies.size}）", style = MaterialTheme.typography.titleMedium)
-                            if (replies.isEmpty()) PortalEmptyCard("暂无回复，来说两句吧。")
-                            replies.forEach { rep ->
-                                val repId = rep.optLong("id")
-                                val repLiked = rep.optBoolean("liked", false)
-                                val pinned = rep.optBoolean("pinned", false)
-                                PortalCard {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        SquareAuthor(rep, rep.squareAvatarRef()?.let { avatarImages[it] }, Modifier.weight(1f))
-                                        if (pinned) StatusPill("置顶", PortalTone.Warning)
-                                    }
-                                    Text(rep.field("body"), style = MaterialTheme.typography.bodyMedium)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TextButton(onClick = {
-                                            saving = true
-                                            scope.launch {
-                                                try {
-                                                    api.send("/square/posts/$id/replies/$repId/vote", "POST", JSONObject().put("support", !repLiked))
-                                                    reload++
-                                                } catch (f: Exception) {
-                                                    error = problem(f)
-                                                } finally {
-                                                    saving = false
-                                                }
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("回复 ${replies.size}", style = MaterialTheme.typography.titleMedium)
+                                if (data.optBoolean("canReply", false)) {
+                                    OutlinedButton(
+                                        onClick = { replyDrawerOpen = !replyDrawerOpen },
+                                        enabled = !busy,
+                                    ) { Text(if (replyDrawerOpen) "收起写回复" else "写回复") }
+                                }
+                            }
+                            if (data.optBoolean("canReply", false)) {
+                                PortalExpandable(replyDrawerOpen || replyParentId != null) {
+                                    PortalCard {
+                                        if (replyParentId != null) {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text("正在回复评论 #$replyParentId", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                                TextButton(onClick = { replyParentId = null }) { Text("取消") }
                                             }
-                                        }, enabled = !busy) {
-                                            PortalVectorIcon(
-                                                if (repLiked) PortalIconKind.ThumbUpFilled else PortalIconKind.ThumbUp,
-                                                if (repLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                size = 14.dp,
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text((if (repLiked) "已赞 " else "赞 ") + rep.optLong("likes"))
                                         }
-                                        if (data.optBoolean("canReply", false)) {
-                                            TextButton(onClick = { replyParentId = repId }, enabled = !busy) { Text("回复") }
-                                        }
-                                        if (data.optBoolean("canPin", false)) {
-                                            TextButton(onClick = {
-                                                saving = true
-                                                scope.launch {
-                                                    try {
-                                                        postDetail = api.send("/square/posts/$id/replies/$repId/pin", "POST", JSONObject().put("pinned", !pinned))
-                                                    } catch (f: Exception) {
-                                                        error = problem(f)
-                                                    } finally {
-                                                        saving = false
-                                                    }
-                                                }
-                                            }, enabled = !busy) { Text(if (pinned) "取消置顶" else "置顶") }
-                                        }
+                                        OutlinedTextField(
+                                            value = replyBody,
+                                            onValueChange = { if (it.length <= 1200) replyBody = it },
+                                            label = { Text("写下你的回复") },
+                                            minLines = 2,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            enabled = !busy,
+                                        )
+                                        Button(
+                                            onClick = { submitReply(id) },
+                                            enabled = !busy,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("发送回复") }
                                     }
                                 }
                             }
-
-                            if (data.optBoolean("canReply", false)) {
-                                PortalCard {
-                                    if (replyParentId != null) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text("正在回复评论 #$replyParentId", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                            TextButton(onClick = { replyParentId = null }) { Text("取消") }
+                            PortalSegmentedTabs(
+                                options = listOf("latest" to "最新", "hot" to "最热"),
+                                selected = replySort,
+                                onSelect = { replySort = it },
+                                enabled = !busy,
+                            )
+                            PortalTabContent(replySort) { _ ->
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (replies.isEmpty()) PortalEmptyCard("暂无回复，来说两句吧。")
+                                    replies.forEach { rep ->
+                                        val repId = rep.optLong("id")
+                                        val repLiked = rep.optBoolean("liked", false)
+                                        val pinned = rep.optBoolean("pinned", false)
+                                        PortalCard {
+                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                SquareAuthor(rep, rep.squareAvatarRef()?.let { avatarImages[it] }, Modifier.weight(1f))
+                                                if (pinned) StatusPill("置顶", PortalTone.Warning)
+                                            }
+                                            Text(rep.field("body"), style = MaterialTheme.typography.bodyMedium)
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                TextButton(onClick = {
+                                                    saving = true
+                                                    scope.launch {
+                                                        try {
+                                                            api.send("/square/posts/$id/replies/$repId/vote", "POST", JSONObject().put("support", !repLiked))
+                                                            reload++
+                                                        } catch (f: Exception) {
+                                                            error = problem(f)
+                                                        } finally {
+                                                            saving = false
+                                                        }
+                                                    }
+                                                }, enabled = !busy) {
+                                                    PortalVectorIcon(
+                                                        if (repLiked) PortalIconKind.ThumbUpFilled else PortalIconKind.ThumbUp,
+                                                        if (repLiked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        size = 14.dp,
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text((if (repLiked) "已赞 " else "赞 ") + rep.optLong("likes"))
+                                                }
+                                                if (data.optBoolean("canReply", false)) {
+                                                    TextButton(onClick = {
+                                                        replyParentId = repId
+                                                        replyDrawerOpen = true
+                                                    }, enabled = !busy) { Text("回复") }
+                                                }
+                                                if (data.optBoolean("canPin", false)) {
+                                                    TextButton(onClick = {
+                                                        saving = true
+                                                        scope.launch {
+                                                            try {
+                                                                postDetail = api.send("/square/posts/$id/replies/$repId/pin", "POST", JSONObject().put("pinned", !pinned))
+                                                            } catch (f: Exception) {
+                                                                error = problem(f)
+                                                            } finally {
+                                                                saving = false
+                                                            }
+                                                        }
+                                                    }, enabled = !busy) { Text(if (pinned) "取消置顶" else "置顶") }
+                                                }
+                                            }
                                         }
                                     }
-                                    OutlinedTextField(
-                                        value = replyBody,
-                                        onValueChange = { if (it.length <= 1200) replyBody = it },
-                                        label = { Text("写下你的回复") },
-                                        minLines = 2,
-                                        modifier = Modifier.fillMaxWidth(),
-                                        enabled = !busy,
-                                    )
-                                    Button(
-                                        onClick = { submitReply(id) },
-                                        enabled = !busy,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) { Text("发送回复") }
                                 }
                             }
                         }

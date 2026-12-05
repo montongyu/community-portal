@@ -231,6 +231,13 @@ private fun WorkbenchDestination(api: AccountApi, href: String, onBack: () -> Un
             BillScreen(api, onBack, onExpired, initialBillId = leaf)
         path == "/resident/households" -> HouseholdScreen(api, onBack, onExpired)
         path.startsWith("/resident/calendar") -> FamilyCalendarScreen(api, onBack, onExpired)
+        path.startsWith("/resident/mutual") -> MutualScreen(api, onBack, onExpired)
+        path.startsWith("/resident/care-visits/") && leaf != null ->
+            CareVisitTrailScreen(api, leaf, carer = false, onBack, onExpired)
+        path.startsWith("/staff/carer/care-visits/") && leaf != null ->
+            CareVisitTrailScreen(api, leaf, carer = true, onBack, onExpired)
+        path == "/admin/community-map" -> AdminCommunityMapScreen(api, onBack, onExpired)
+        path.startsWith("/admin/mutual") -> AdminMutualGiftsScreen(api, onBack, onExpired)
         path == "/admin/operations" -> WorkbenchOperations(api, onBack, onExpired)
         else -> {
             val module = when {

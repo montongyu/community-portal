@@ -46,7 +46,7 @@ import org.json.JSONObject
 
 private enum class Screen {
     Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets,
-    Bills, Households, Calendar, Plans, Incidents, Staff, WorkbenchLink,
+    Bills, Households, Calendar, Plans, Incidents, Mutual, Staff, WorkbenchLink,
 }
 
 @Composable
@@ -250,6 +250,7 @@ internal fun AccountScreen(
                                                 openCalendar = { navigate(Screen.Calendar) },
                                                 openPlans = { navigate(Screen.Plans) },
                                                 openIncidents = { navigate(Screen.Incidents) },
+                                                openMutual = { navigate(Screen.Mutual) },
                                                 openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
                                                 openOperations = {
                                                     openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
@@ -274,6 +275,11 @@ internal fun AccountScreen(
                         )
                     }
                     Screen.Incidents -> IncidentScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Mutual -> MutualScreen(
                         api,
                         onBack = { navigate(Screen.Workspace) },
                         onExpired = { unbind("会话已失效，请重新登录。") },
@@ -518,6 +524,7 @@ internal fun AccountScreen(
                                         "家庭日历" -> navigate(Screen.Calendar)
                                         "周期计划" -> navigate(Screen.Plans)
                                         "异常中心" -> navigate(Screen.Incidents)
+                                        "邻里互助" -> navigate(Screen.Mutual)
                                     }
                                     "PARTNER" -> if (name == "我的派单") {
                                         staffModule = StaffModule.RepairDispatches
@@ -583,6 +590,8 @@ private fun adminModuleForName(name: String): StaffModule? = when (name) {
     "处理举报" -> StaffModule.AdminReports
     "活动管理" -> StaffModule.AdminEvents
     "愿望清单" -> StaffModule.AdminWishes
+    "楼栋服务分布" -> StaffModule.AdminCommunityMap
+    "月度互助礼品" -> StaffModule.AdminMutualGifts
     else -> null
 }
 
@@ -602,9 +611,9 @@ private fun PortalDrawerSheet(
     onOpenService: (String) -> Unit,
 ) {
     val modules: List<String> = when (role) {
-        "RESIDENT" -> listOf("报修与便民", "社区助餐", "宠物照护", "水电账单", "家庭日历", "周期计划", "异常中心")
+        "RESIDENT" -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "水电账单", "家庭日历", "周期计划", "异常中心")
         "ADMIN" -> listOf(
-            "运营概览", "水电管理", "户号关联", "报修与便民", "异常中心", "账号审核",
+            "运营概览", "楼栋服务分布", "月度互助礼品", "水电管理", "户号关联", "报修与便民", "异常中心", "账号审核",
             "宠物照护审核", "拒绝派单申请", "社区基础资料", "合作人员", "家庭业务交接",
             "家庭归属核对", "帖子审核", "处理举报", "活动管理", "愿望清单",
         )
@@ -1071,15 +1080,15 @@ private fun workspacePages(role: String) = when (role) {
 
 private fun workspaceItems(role: String, page: WorkspacePage): List<String> = when (role) {
     "RESIDENT" -> when (page) {
-        WorkspacePage.Home -> listOf("家庭日历", "异常中心", "报修与便民", "水电账单")
-        WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "水电账单", "异常中心")
+        WorkspacePage.Home -> listOf("家庭日历", "邻里互助", "社区助餐", "宠物照护")
+        WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "水电账单", "异常中心")
         WorkspacePage.Schedule -> listOf("家庭日历", "周期计划")
         else -> emptyList()
     }
     "ADMIN" -> when (page) {
-        WorkspacePage.Home -> listOf("水电管理", "报修与便民")
+        WorkspacePage.Home -> listOf("楼栋服务分布", "水电管理", "报修与便民", "月度互助礼品")
         WorkspacePage.Services -> listOf("水电管理", "户号关联", "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请")
-        WorkspacePage.Operations -> listOf("运营概览", "社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对")
+        WorkspacePage.Operations -> listOf("运营概览", "楼栋服务分布", "月度互助礼品", "社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对")
         WorkspacePage.Community -> listOf("帖子审核", "处理举报", "活动管理", "愿望清单")
         else -> emptyList()
     }
@@ -1262,6 +1271,9 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
     "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color(0xFFDCEEF5), Color(0xFF15455B))
     "异常中心" -> ServiceStyle(PortalIconKind.Incident, "服务异常跟踪与反馈", Color(0xFFFDECEC), Color(0xFFB3261E))
     "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color(0xFFE6F4F1), Color(0xFF146356))
+    "邻里互助" -> ServiceStyle(PortalIconKind.Heart, "发布 · 认领 · 月度礼品", Color(0xFFFDECEF), Color(0xFFB43C56))
+    "楼栋服务分布" -> ServiceStyle(PortalIconKind.BuildingMap, "楼栋热力与业务统计", Color(0xFFE7EEFA), Color(0xFF28559A))
+    "月度互助礼品" -> ServiceStyle(PortalIconKind.Gift, "互助排行与礼品发放", Color(0xFFFFF3E0), Color(0xFFA85400))
     "我的派单" -> ServiceStyle(PortalIconKind.Repair, "接单处理与提交结果", Color(0xFFE3F1F6), Color(0xFF1A5872))
     "助餐订单" -> ServiceStyle(PortalIconKind.Meal, "接单 · 备餐 · 分派配送", Color(0xFFFFEFE6), Color(0xFFB54D1E))
     "我的配送" -> ServiceStyle(PortalIconKind.Meal, "取餐 · 配送 · 登记送达", Color(0xFFFFEFE6), Color(0xFFB54D1E))
@@ -1297,6 +1309,7 @@ private fun Workspace(
     openCalendar: () -> Unit,
     openPlans: () -> Unit,
     openIncidents: () -> Unit,
+    openMutual: () -> Unit,
     openStaff: (StaffModule) -> Unit,
     openOperations: () -> Unit,
 ) {
@@ -1306,6 +1319,7 @@ private fun Workspace(
                 "报修与便民" -> openRepairs
                 "社区助餐" -> openMeals
                 "宠物照护" -> openPets
+                "邻里互助" -> openMutual
                 "水电账单" -> openBills
                 "家庭日历" -> openCalendar
                 "周期计划" -> openPlans
@@ -1348,6 +1362,8 @@ private fun Workspace(
                 "处理举报" -> { { openStaff(StaffModule.AdminReports) } }
                 "活动管理" -> { { openStaff(StaffModule.AdminEvents) } }
                 "愿望清单" -> { { openStaff(StaffModule.AdminWishes) } }
+                "楼栋服务分布" -> { { openStaff(StaffModule.AdminCommunityMap) } }
+                "月度互助礼品" -> { { openStaff(StaffModule.AdminMutualGifts) } }
                 else -> null
             }
             else -> null

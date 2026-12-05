@@ -23,6 +23,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+private enum class CarerListSection(val label: String) {
+    Tasks("照护需求"),
+    Visits("到场核验"),
+}
+
 private enum class CarerTab(val label: String) {
     Care("基础信息"),
     Applications("申请与沟通"),
@@ -50,6 +55,8 @@ internal fun CarerPetScreen(
     val scope = rememberCoroutineScope()
     val listScroll = rememberScrollState()
     var selectedId by remember(initialId) { mutableLongStateOf(initialId ?: 0L) }
+    var listSection by remember { mutableStateOf(CarerListSection.Tasks) }
+    var visitTaskId by remember { mutableStateOf<Long?>(null) }
     var activeTab by remember(selectedId) { mutableStateOf(CarerTab.Care) }
     var filter by remember { mutableStateOf(CarerListFilter.All) }
     var page by remember { mutableIntStateOf(1) }
@@ -165,6 +172,16 @@ internal fun CarerPetScreen(
     }
 
     val busy = loading || saving
+    visitTaskId?.let { targetTaskId ->
+        CareVisitTrailScreen(
+            api = api,
+            taskId = targetTaskId,
+            carer = true,
+            onBack = { visitTaskId = null; reload++ },
+            onExpired = onExpired,
+        )
+        return
+    }
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
             PortalTopBar(
@@ -188,6 +205,23 @@ internal fun CarerPetScreen(
                     if (notice.isNotBlank()) PortalBanner(notice, isError = false)
 
                     if (!inDetail) {
+                        PortalSegmentedTabs(
+                            options = CarerListSection.entries.map { it to it.label },
+                            selected = listSection,
+                            onSelect = { listSection = it },
+                            enabled = !busy,
+                        )
+                        PortalTabContent(listSection) { section ->
+                            if (section == CarerListSection.Visits) {
+                                CareVisitListContent(
+                                    api = api,
+                                    carer = true,
+                                    refreshTick = reload,
+                                    onOpenTask = { visitTaskId = it },
+                                    onExpired = onExpired,
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         val qualItems = qualBoard?.optJSONArray("items")?.entries().orEmpty()
                         PortalCard {
                             Row(
@@ -272,24 +306,18 @@ internal fun CarerPetScreen(
                             }
                         }
 
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            CarerListFilter.entries.forEach { item ->
-                                FilterChip(
-                                    selected = filter == item,
-                                    enabled = !busy,
-                                    onClick = {
-                                        if (filter != item) {
-                                            filter = item
-                                            page = 1
-                                        }
-                                    },
-                                    label = { Text(item.label) },
-                                )
-                            }
-                        }
+                        PortalSegmentedTabs(
+                            options = CarerListFilter.entries.map { it to it.label },
+                            selected = filter,
+                            onSelect = { item ->
+                                if (filter != item) {
+                                    filter = item
+                                    page = 1
+                                }
+                            },
+                            enabled = !busy,
+                            scrollable = true,
+                        )
 
                         val rows = listData?.optJSONArray("entries")?.entries().orEmpty()
                         if (listData != null && rows.isEmpty()) PortalEmptyCard("当前筛选下暂无宠物照护任务。")
@@ -348,6 +376,9 @@ internal fun CarerPetScreen(
                                 TextButton(onClick = { page++ }, enabled = !busy && page < lastPage) { Text("下一页") }
                             }
                         }
+                                }
+                            }
+                        }
                     } else {
                         val d = detailData
                         if (d != null) {
@@ -373,21 +404,17 @@ internal fun CarerPetScreen(
                                 )
                             }
 
-                            Row(
-                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                CarerTab.entries.forEach { tab ->
-                                    FilterChip(
-                                        selected = activeTab == tab,
-                                        enabled = !busy,
-                                        onClick = { activeTab = tab },
-                                        label = { Text(tab.label) },
-                                    )
-                                }
-                            }
+                            PortalSegmentedTabs(
+                                options = CarerTab.entries.map { it to it.label },
+                                selected = activeTab,
+                                onSelect = { activeTab = it },
+                                enabled = !busy,
+                                scrollable = true,
+                            )
 
-                            when (activeTab) {
+                            PortalTabContent(activeTab) { currentTab ->
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            when (currentTab) {
                                 CarerTab.Care -> {
                                     if (!otherSelected && d.field("progressDetail").isNotBlank()) {
                                         PortalCard {
@@ -824,6 +851,8 @@ internal fun CarerPetScreen(
                                         )
                                     }
                                 }
+                            }
+                            }
                             }
                         }
                     }

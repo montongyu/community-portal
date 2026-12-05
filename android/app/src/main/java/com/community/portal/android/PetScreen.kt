@@ -29,6 +29,7 @@ import java.time.LocalTime
 import java.util.UUID
 
 private enum class PetPage { List, Publish, Detail }
+private enum class PetListSection(val label: String) { Requests("照护需求"), Visits("到场核验") }
 private enum class PetTab(val label: String) {
     Care("照护与约定"), Applications("申请与沟通"), Visit("回执与验收"), Changes("改约与历史")
 }
@@ -57,6 +58,8 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
         )
     }
     var tab by remember { mutableStateOf(PetTab.Care) }
+    var listSection by remember { mutableStateOf(PetListSection.Requests) }
+    var visitTaskId by remember { mutableStateOf<Long?>(null) }
     var pageNumber by remember { mutableIntStateOf(1) }
     var taskId by remember { mutableLongStateOf(initialTaskId ?: 0L) }
     var revision by remember { mutableIntStateOf(0) }
@@ -207,6 +210,16 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
     }
 
     val petBusy = loading || saving
+    visitTaskId?.let { targetTaskId ->
+        CareVisitTrailScreen(
+            api = api,
+            taskId = targetTaskId,
+            carer = false,
+            onBack = { visitTaskId = null; revision++ },
+            onExpired = onExpired,
+        )
+        return
+    }
     val petTitle = when (page) {
         PetPage.List -> "宠物照护"
         PetPage.Publish -> "发布照护需求"
@@ -232,27 +245,49 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                 PetPage.List -> LazyColumn(state = scroll, contentPadding = PaddingValues(vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
-                        Button(
-                            onClick = { navigate(PetPage.Publish) },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (publishRetry == null) "＋ 发布单次宠物照护" else "打开原申请")
+                        PortalSegmentedTabs(
+                            options = PetListSection.entries.map { it to it.label },
+                            selected = listSection,
+                            onSelect = { listSection = it },
+                            enabled = !saving,
+                        )
+                    }
+                    if (listSection == PetListSection.Visits) {
+                        item {
+                            PortalTabContent(listSection) { _ ->
+                                CareVisitListContent(
+                                    api = api,
+                                    carer = false,
+                                    refreshTick = revision,
+                                    onOpenTask = { visitTaskId = it },
+                                    onExpired = onExpired,
+                                )
+                            }
                         }
-                    }
-                    val tasks = browse?.rows("entries").orEmpty()
-                    if (!loading && browse != null && tasks.isEmpty()) item { PortalEmptyCard("暂无可查看的照护需求。") }
-                    items(tasks, key = { it.getLong("id") }) { task ->
-                        PortalCard(onClick = { openTask(task.getLong("id")) }) { Summary(task) }
-                    }
-                    val current = browse?.optInt("page", 1) ?: 1
-                    val last = browse?.optInt("lastPage", 1) ?: 1
-                    if (last > 1) item {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            TextButton(onClick = { pageNumber = current - 1; scope.launch { scroll.scrollToItem(0) } },
-                                enabled = !loading && current > 1) { Text("上一页") }
-                            Text("$current / $last", Modifier.padding(top = 12.dp))
-                            TextButton(onClick = { pageNumber = current + 1; scope.launch { scroll.scrollToItem(0) } },
-                                enabled = !loading && current < last) { Text("下一页") }
+                    } else {
+                        item {
+                            Button(
+                                onClick = { navigate(PetPage.Publish) },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (publishRetry == null) "＋ 发布单次宠物照护" else "打开原申请")
+                            }
+                        }
+                        val tasks = browse?.rows("entries").orEmpty()
+                        if (!loading && browse != null && tasks.isEmpty()) item { PortalEmptyCard("暂无可查看的照护需求。") }
+                        items(tasks, key = { it.getLong("id") }) { task ->
+                            PortalCard(onClick = { openTask(task.getLong("id")) }) { Summary(task) }
+                        }
+                        val current = browse?.optInt("page", 1) ?: 1
+                        val last = browse?.optInt("lastPage", 1) ?: 1
+                        if (last > 1) item {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(onClick = { pageNumber = current - 1; scope.launch { scroll.scrollToItem(0) } },
+                                    enabled = !loading && current > 1) { Text("上一页") }
+                                Text("$current / $last", Modifier.padding(top = 12.dp))
+                                TextButton(onClick = { pageNumber = current + 1; scope.launch { scroll.scrollToItem(0) } },
+                                    enabled = !loading && current < last) { Text("下一页") }
+                            }
                         }
                     }
                 }
@@ -286,13 +321,14 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                         val st = model.getJSONObject("task").field("status")
                         StatusPill(st, statusTone(st))
                     }
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        PetTab.entries.forEach { item ->
-                            FilterChip(selected = item == tab, onClick = { tab = item }, label = { Text(item.label) })
-                        }
-                    }
-                    PortalFadeContent(tab) { activeTab ->
+                    PortalSegmentedTabs(
+                        options = PetTab.entries.map { it to it.label },
+                        selected = tab,
+                        onSelect = { tab = it },
+                        enabled = !saving,
+                        scrollable = true,
+                    )
+                    PortalTabContent(tab) { activeTab ->
                         LazyColumn(contentPadding = PaddingValues(vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             when (activeTab) {
@@ -303,8 +339,13 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                                     items(entries, key = { it.getLong("id") }) { candidate ->
                                         val id = candidate.getLong("id")
                                         val retry = messageRetry[id]
-                                        Application(candidate, messages[id].orEmpty(), !saving, retry != null,
-                                            { messages[id] = it }, {
+                                        Application(
+                                            row = candidate,
+                                            note = messages[id].orEmpty(),
+                                            enabled = !saving,
+                                            retry = retry != null,
+                                            change = { messages[id] = it },
+                                            send = {
                                                 val token = retry ?: newToken()
                                                 post("/pets/$taskId/applications/$id/message",
                                                     JSONObject().put("requestId", token).put("note", messages[id].orEmpty()),
@@ -316,7 +357,10 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                                                     revision++
                                                     notice = "沟通消息已发送。"
                                                 }
-                                            }, { prompt(PetAction("同意照护申请", "/applications/$id/select")) })
+                                            },
+                                            select = { prompt(PetAction("同意照护申请", "/applications/$id/select")) },
+                                            decline = { prompt(PetAction("拒绝照护申请", "/applications/$id/decline")) },
+                                        )
                                     }
                                 }
                                 PetTab.Visit -> item { Visit(api, model, taskId, revision, !saving, onExpired, ::prompt) }
@@ -352,6 +396,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (choice.path == "/cancel") Text("确认后预约终止，临时入户权限关闭。")
                 if (choice.path.endsWith("/select")) Text("请核对申请时段。同意后预约立即确认。")
+                if (choice.path.endsWith("/decline")) Text("确定未同意该照护申请吗？拒绝后系统将发送站内通知给对方。")
                 choice.label?.let { Field(it, actionNote, { actionNote = it }, !saving, 300, multiline = true) }
                 if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }
@@ -366,7 +411,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                     notice = when (choice.path) {
                         "/verify" -> "已验收。"
                         "/cancel" -> "已终止照护。"
-                        else -> "操作已保存。"
+                        else -> if (choice.path.endsWith("/decline")) "已拒绝该照护申请。" else "操作已保存。"
                     }
                     if (choice.path.endsWith("/select")) tab = PetTab.Care
                 }
@@ -538,15 +583,30 @@ private fun Care(data: JSONObject, enabled: Boolean, action: (PetAction) -> Unit
 }
 
 @Composable
-private fun Application(row: JSONObject, note: String, enabled: Boolean, retry: Boolean, change: (String) -> Unit,
-    send: () -> Unit, select: () -> Unit) {
+private fun Application(
+    row: JSONObject,
+    note: String,
+    enabled: Boolean,
+    retry: Boolean,
+    change: (String) -> Unit,
+    send: () -> Unit,
+    select: () -> Unit,
+    decline: () -> Unit,
+) {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(row.field("name") + "的申请", style = MaterialTheme.typography.titleMedium)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(row.field("name") + "的申请", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (row.optBoolean("selected")) StatusPill("已选定", PortalTone.Success)
+                else if (row.optBoolean("declined")) StatusPill("已未同意", PortalTone.Neutral)
+            }
             Text(petTime(row.field("start")) + " 至 " + petTime(row.field("end")))
             PetText("申请说明", row.field("note"))
             PetText("照护经验", row.field("experience"))
-            if (row.optBoolean("selected")) Text("已选定")
             if (row.field("meeting").isNotBlank()) {
                 Text("历史会面记录 · " + row.field("meeting") + " · " + petTime(row.field("meetingStart")))
                 PetText("会面备注", row.field("meetingNote"))
@@ -563,8 +623,19 @@ private fun Application(row: JSONObject, note: String, enabled: Boolean, retry: 
                 }
             }
             PetText("", row.field("selectionBlock"))
-            if (row.optBoolean("canSelect")) {
-                Button(enabled = enabled, onClick = select) { Text("同意照护申请") }
+            if (row.optBoolean("canDecline") || row.optBoolean("canSelect")) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (row.optBoolean("canDecline")) {
+                        OutlinedButton(enabled = enabled, onClick = decline) { Text("拒绝申请") }
+                    }
+                    if (row.optBoolean("canSelect")) {
+                        Button(enabled = enabled, onClick = select) { Text("同意照护申请") }
+                    }
+                }
             }
         }
     }

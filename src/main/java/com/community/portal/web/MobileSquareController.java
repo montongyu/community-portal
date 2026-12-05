@@ -182,17 +182,42 @@ public class MobileSquareController {
                       .reversed()
                       .thenComparing(PostSummary::createdAt, Comparator.reverseOrder()))
               .toList();
+    } else if ("related".equals(sort) || "relevant".equals(sort)) {
+      list =
+          list.stream()
+              .sorted(
+                  Comparator.comparingLong(
+                          (PostSummary s) -> relevanceScore(s, term) * 100L + 2L * s.votes() + s.replyCount())
+                      .reversed()
+                      .thenComparing(PostSummary::createdAt, Comparator.reverseOrder()))
+              .toList();
     }
     return new PostList(SquarePosts.CATEGORIES, list);
+  }
+
+  private static long relevanceScore(PostSummary s, String term) {
+    if (term.isEmpty()) {
+      return 0L;
+    }
+    long score = 0L;
+    if (s.title().toLowerCase(Locale.ROOT).contains(term)) score += 3L;
+    if (s.tags().stream().anyMatch(t -> t.toLowerCase(Locale.ROOT).contains(term))) score += 2L;
+    if (s.body().toLowerCase(Locale.ROOT).contains(term)) score += 1L;
+    return score;
+  }
+
+  PostDetail postDetail(long id, boolean draft, Actor actor) {
+    return postDetail(id, draft, "latest", actor);
   }
 
   @GetMapping("/posts/{id}")
   PostDetail postDetail(
       @PathVariable long id,
       @RequestParam(defaultValue = "false") boolean draft,
+      @RequestParam(defaultValue = "latest") String replySort,
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    return loadPostDetail(id, draft, actor);
+    return loadPostDetail(id, draft, replySort, actor);
   }
 
   @PostMapping("/posts")
@@ -215,7 +240,7 @@ public class MobileSquareController {
     }
     posts.revise(
         id, input.version(), input.title(), input.body(), input.category(), input.tags(), actor);
-    return loadPostDetail(id, true, actor);
+    return loadPostDetail(id, true, "latest", actor);
   }
 
   @PostMapping("/posts/{id}/vote")
@@ -236,7 +261,7 @@ public class MobileSquareController {
     if (input == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写回复内容。");
     UUID key = input.submissionKey() != null ? input.submissionKey() : UUID.randomUUID();
     activity.reply(id, input.parentId(), input.body(), key, actor);
-    return loadPostDetail(id, false, actor);
+    return loadPostDetail(id, false, "latest", actor);
   }
 
   @PostMapping("/posts/{id}/replies/{replyId}/vote")
@@ -257,7 +282,7 @@ public class MobileSquareController {
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESIDENT);
     activity.pin(id, replyId, input != null && input.pinned(), actor);
-    return loadPostDetail(id, false, actor);
+    return loadPostDetail(id, false, "latest", actor);
   }
 
   @PostMapping("/posts/{id}/report")
@@ -327,16 +352,20 @@ public class MobileSquareController {
     return loadWishDetail(id, actor);
   }
 
-  private PostDetail loadPostDetail(long id, boolean draft, Actor actor) {
+  private PostDetail loadPostDetail(long id, boolean draft, String replySort, Actor actor) {
     Snapshot snapshot = activity.snapshot(actor);
     Post post = posts.residentPost(id, draft, actor);
     var vote = snapshot.votes().stream().filter(v -> v.postId() == id).findFirst().orElse(null);
+    Comparator<Comment> replyOrder =
+        Comparator.comparing((Comment c) -> c.pinnedAt() == null);
+    if ("hot".equals(replySort)) {
+      replyOrder = replyOrder.thenComparing(Comparator.comparingLong(Comment::likes).reversed());
+    }
+    replyOrder = replyOrder.thenComparing(Comparator.comparing(Comment::createdAt).reversed());
     var replies =
         snapshot.comments().stream()
             .filter(c -> c.postId() == id)
-            .sorted(
-                Comparator.comparing((Comment c) -> c.pinnedAt() == null)
-                    .thenComparing(Comment::createdAt))
+            .sorted(replyOrder)
             .map(
                 c ->
                     new ReplyView(

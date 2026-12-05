@@ -8,11 +8,14 @@ import com.community.portal.bill.MobileIncidentController;
 import com.community.portal.bill.MobileIncidentOriginController;
 import com.community.portal.bill.MobileRepairInboxController;
 import com.community.portal.calendar.MobileCalendarController;
+import com.community.portal.careproof.MobileCareVisitController;
 import com.community.portal.household.MobileAdminHouseholdController;
 import com.community.portal.household.MobileHouseholdController;
 import com.community.portal.household.MobileUtilityLinkController;
+import com.community.portal.map.MobileCommunityMapController;
 import com.community.portal.meal.MobileMealController;
 import com.community.portal.meal.MobileStaffMealController;
+import com.community.portal.mutual.MobileMutualController;
 import com.community.portal.pet.MobileAdminPetController;
 import com.community.portal.pet.MobilePetCaseController;
 import com.community.portal.pet.MobilePetController;
@@ -64,7 +67,10 @@ import org.springframework.web.server.ResponseStatusException;
       MobileAdminPetController.class,
       MobilePetCaseController.class,
       MobileAdminPartnerController.class,
-      MobileAdminHouseholdController.class
+      MobileAdminHouseholdController.class,
+      MobileMutualController.class,
+      MobileCareVisitController.class,
+      MobileCommunityMapController.class
     })
 class MobileErrors {
   @ExceptionHandler(ResponseStatusException.class)

@@ -181,6 +181,27 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         repairPreview(request("/meals/restaurants/$restaurant/dishes/$dish/proof"))
     }
 
+    suspend fun careVisitQr(taskId: Long): Bitmap? = withContext(Dispatchers.IO) {
+        val bytes = request("/care-visits/$taskId/code.png")
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+
+    suspend fun careVisitPhoto(taskId: Long, proofId: Long, carer: Boolean): Bitmap? = withContext(Dispatchers.IO) {
+        val root = if (carer) "/staff/care-visits" else "/care-visits"
+        repairPreview(request("$root/$taskId/proofs/$proofId/photo"))
+    }
+
+    suspend fun submitCareCheckIn(taskId: Long, fields: Map<String, String>, photoUri: Uri): JSONObject =
+        withContext(Dispatchers.IO) {
+            multipart(
+                "/staff/care-visits/$taskId/check-in",
+                fields,
+                "photo",
+                "care-visit-photo",
+                readUploadImage(photoUri),
+            )
+        }
+
     suspend fun submitStaffDish(path: String, fields: Map<String, String>, photoUri: Uri?,
         snapshotUri: Uri? = null): JSONObject = withContext(Dispatchers.IO) {
         val parts = buildList {
@@ -239,7 +260,8 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         val connection = uri.resolve("/api/mobile/v1$path").toURL().openConnection() as HttpURLConnection
         try {
             val image = method == "GET" && (path.endsWith("/photo") || path.endsWith("/proof") ||
-                path == "/profile/avatar" || path.startsWith("/square/avatars/") || "/photos/" in path || "/receipts/" in path)
+                path.endsWith("/code.png") || path == "/profile/avatar" || path.startsWith("/square/avatars/") ||
+                "/photos/" in path || "/receipts/" in path)
             connection.connectTimeout = 5000
             connection.readTimeout = if (image || contentType.startsWith("multipart/")) 25_000 else 10_000
             connection.instanceFollowRedirects = false

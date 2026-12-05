@@ -136,10 +136,12 @@ public class MobilePetController {
       boolean ownerMet,
       boolean carerMet,
       boolean selected,
+      boolean declined,
       List<Message> messages,
       String selectionBlock,
       boolean canMessage,
-      boolean canSelect) {}
+      boolean canSelect,
+      boolean canDecline) {}
 
   record Agreement(
       int version,
@@ -393,6 +395,16 @@ public class MobilePetController {
     pets.select(id, candidate, actor);
   }
 
+  @PostMapping("/{id}/applications/{candidate}/decline")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  void decline(
+      @PathVariable long id,
+      @PathVariable long candidate,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    pets.decline(id, candidate, actor);
+  }
+
   @PostMapping("/{id}/verify")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   void verify(
@@ -473,6 +485,8 @@ public class MobilePetController {
   private Application application(
       PetCare.Entry entry, Long selected, boolean canMessage, boolean canSelect) {
     var row = entry.application();
+    boolean declined = row.declinedAt() != null;
+    boolean isSelected = Objects.equals(selected, row.id());
     return new Application(
         row.id(),
         row.displayName(),
@@ -485,13 +499,15 @@ public class MobilePetController {
         row.meetingNote(),
         row.ownerMet(),
         row.carerMet(),
-        Objects.equals(selected, row.id()),
+        isSelected,
+        declined,
         entry.messages().stream()
             .map(m -> new Message(m.name(), m.note(), local(m.sentAt())))
             .toList(),
         entry.selectionBlock(),
         canMessage,
-        canSelect && entry.selectionBlock() == null);
+        canSelect && !declined && entry.selectionBlock() == null,
+        canSelect && !declined && !isSelected);
   }
 
   private Agreement agreement(PetCare.Agreement row, boolean historical) {

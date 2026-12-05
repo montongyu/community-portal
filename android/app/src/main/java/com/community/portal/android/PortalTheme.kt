@@ -6,6 +6,7 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -14,13 +15,19 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -29,17 +36,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -424,6 +437,229 @@ internal fun <T> PortalFadeContent(
         label = "portal-fade",
         content = content,
     )
+}
+
+@Composable
+internal fun <T> PortalTabContent(
+    targetState: T,
+    modifier: Modifier = Modifier,
+    content: @Composable (T) -> Unit,
+) {
+    AnimatedContent(
+        targetState = targetState,
+        modifier = modifier,
+        transitionSpec = {
+            ContentTransform(
+                targetContentEnter = slideInVertically(
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                ) { height -> (height / 14).coerceIn(14, 36) } +
+                    fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)),
+                initialContentExit = slideOutVertically(
+                    animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+                ) { height -> -(height / 24).coerceIn(6, 16) } +
+                    fadeOut(animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)),
+                sizeTransform = null,
+            )
+        },
+        label = "portal-tab-content",
+    ) { state ->
+        content(state)
+    }
+}
+
+@Composable
+internal fun <T> PortalSegmentedTabs(
+    options: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    scrollable: Boolean = false,
+) {
+    if (options.isEmpty()) return
+    val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val trackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.88f else 1f)
+    val pillBg = MaterialTheme.colorScheme.surface
+    val trackBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    val pillShape = RoundedCornerShape(10.dp)
+
+    if (!scrollable) {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = trackBg,
+            border = trackBorder,
+        ) {
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(4.dp)) {
+                val count = options.size.coerceAtLeast(1)
+                val tabWidth = maxWidth / count
+                val indicatorOffset by animateDpAsState(
+                    targetValue = tabWidth * selectedIdx,
+                    animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                    label = "seg-offset",
+                )
+                Box(
+                    Modifier
+                        .offset(x = indicatorOffset)
+                        .width(tabWidth)
+                        .height(36.dp)
+                        .clip(pillShape)
+                        .background(pillBg)
+                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)), pillShape),
+                )
+                Row(Modifier.fillMaxWidth()) {
+                    options.forEachIndexed { idx, (value, label) ->
+                        val active = idx == selectedIdx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .clip(pillShape)
+                                .clickable(
+                                    enabled = enabled,
+                                    role = Role.Tab,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { if (value != selected) onSelect(value) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        val scroll = rememberScrollState()
+        val bounds = remember(options.size) { mutableStateMapOf<Int, Pair<Float, Float>>() }
+        val density = LocalDensity.current
+        LaunchedEffect(selectedIdx, bounds[selectedIdx]) {
+            val activeBounds = bounds[selectedIdx] ?: return@LaunchedEffect
+            val viewWidth = scroll.viewportSize
+            if (viewWidth > 0) {
+                val targetScroll = (activeBounds.first + activeBounds.second / 2f - viewWidth / 2f)
+                    .toInt().coerceIn(0, scroll.maxValue)
+                scroll.animateScrollTo(targetScroll)
+            }
+        }
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            color = trackBg,
+            border = trackBorder,
+        ) {
+            Box(
+                Modifier
+                    .horizontalScroll(scroll)
+                    .padding(4.dp),
+            ) {
+                val activeBounds = bounds[selectedIdx]
+                if (activeBounds != null && activeBounds.second > 0f) {
+                    val targetX = with(density) { activeBounds.first.toDp() }
+                    val targetW = with(density) { activeBounds.second.toDp() }
+                    val animX by animateDpAsState(
+                        targetValue = targetX,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                        label = "scroll-seg-x",
+                    )
+                    val animW by animateDpAsState(
+                        targetValue = targetW,
+                        animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow),
+                        label = "scroll-seg-w",
+                    )
+                    Box(
+                        Modifier
+                            .offset(x = animX)
+                            .width(animW)
+                            .height(36.dp)
+                            .clip(pillShape)
+                            .background(pillBg)
+                            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f)), pillShape),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    options.forEachIndexed { idx, (value, label) ->
+                        val active = idx == selectedIdx
+                        Box(
+                            modifier = Modifier
+                                .height(36.dp)
+                                .onGloballyPositioned { coords ->
+                                    val x = coords.positionInParent().x
+                                    val w = coords.size.width.toFloat()
+                                    if (bounds[idx]?.first != x || bounds[idx]?.second != w) {
+                                        bounds[idx] = x to w
+                                    }
+                                }
+                                .clip(pillShape)
+                                .clickable(
+                                    enabled = enabled,
+                                    role = Role.Tab,
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                ) { if (value != selected) onSelect(value) }
+                                .padding(horizontal = 13.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PortalMetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    accent: Boolean = false,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.72f else 0.58f),
+        border = BorderStroke(
+            1.dp,
+            if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.30f) else MaterialTheme.colorScheme.outlineVariant,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

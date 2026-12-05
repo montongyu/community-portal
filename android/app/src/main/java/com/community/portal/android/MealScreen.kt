@@ -2,6 +2,8 @@ package com.community.portal.android
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -19,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -296,7 +299,7 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             if (choices != null && restaurants.isEmpty()) Text("本社区暂无开放餐厅。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (choices != null && diners.isEmpty()) Text("暂无可代订的就餐人，请核对家庭档案及授权。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (restaurants.isNotEmpty()) ChoiceMenu("餐厅", restaurant, mealChoices(restaurants, "name"), !saving) {
-                                if (restaurant != it) { restaurant = it; slot = ""; menu = null }
+                                if (restaurant != it) { restaurant = it; slot = "" }
                             }
                             if (diners.isNotEmpty()) ChoiceMenu("就餐人", diner, mealChoices(diners, "name"), !saving) {
                                 if (diner != it) diner = it
@@ -322,16 +325,30 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                     val dishes = menu?.entries("dishes").orEmpty()
                     val contextBookable = !loadingMenu && !saving && !loadingDiner && dinerInfo != null &&
                         menu?.entries("slots").orEmpty().isNotEmpty()
-                    items(dishes, key = { it.getLong("id") }) { dish ->
-                        MealDishCard(
-                            api = api,
-                            restaurant = restaurant.toLongOrNull(),
-                            dish = dish,
-                            contextBookable = contextBookable,
-                            onExpired = onExpired,
-                            onOpenDetail = { detailDish = dish },
-                            onOpenBook = { bookingDish = dish },
+                    item(key = "dishes-transition-$restaurant-$slot") {
+                        val menuAlpha by animateFloatAsState(
+                            targetValue = if (loadingMenu) 0.48f else 1f,
+                            animationSpec = tween(150),
+                            label = "menu-fade",
                         )
+                        PortalTabContent(
+                            targetState = "$restaurant:$slot:${dishes.size}",
+                            modifier = Modifier.graphicsLayer { alpha = menuAlpha },
+                        ) { _ ->
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                dishes.forEach { dish ->
+                                    MealDishCard(
+                                        api = api,
+                                        restaurant = restaurant.toLongOrNull(),
+                                        dish = dish,
+                                        contextBookable = contextBookable,
+                                        onExpired = onExpired,
+                                        onOpenDetail = { detailDish = dish },
+                                        onOpenBook = { bookingDish = dish },
+                                    )
+                                }
+                            }
+                        }
                     }
                     if (menu != null && !loadingMenu && dishes.isEmpty() && slot.isNotBlank()) {
                         item { PortalEmptyCard("该时段暂无菜品。") }
