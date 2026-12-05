@@ -252,7 +252,7 @@ class SquareEvents {
   }
 
   private List<Event> list(String filter, Actor actor) {
-    return scoped(EVENTS + filter + " ORDER BY e.starts_at, e.id", actor)
+    return scoped(EVENTS + filter + " ORDER BY e.created_at DESC, e.id DESC", actor)
         .param("actor", actor.accountId())
         .query(Event.class)
         .list();

@@ -30,7 +30,8 @@ class MutualBankController {
       Model model) {
     String mutualTab =
         switch (tab) {
-          case "tasks", "gifts" -> tab;
+          case "open", "claimed", "gifts" -> tab;
+          case "tasks" -> "open";
           default -> "publish";
         };
     model.addAttribute("mutualTab", mutualTab);
@@ -70,7 +71,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.claim(id, actor);
     redirect.addFlashAttribute("operationSaved", "已认领互助，请在完成后点击标记。");
-    return "redirect:/resident/mutual?tab=tasks";
+    return "redirect:/resident/mutual?tab=claimed";
   }
 
   @PostMapping("/resident/mutual/{id}/unclaim")
@@ -80,7 +81,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.unclaim(id, actor);
     redirect.addFlashAttribute("operationSaved", "已取消认领，该互助已重新开放给邻里。");
-    return "redirect:/resident/mutual?tab=tasks";
+    return "redirect:/resident/mutual?tab=open";
   }
 
   @PostMapping("/resident/mutual/{id}/finish")
@@ -90,7 +91,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.finish(id, actor);
     redirect.addFlashAttribute("operationSaved", "已标记帮完，等待发布人确认。");
-    return "redirect:/resident/mutual?tab=tasks";
+    return "redirect:/resident/mutual?tab=claimed";
   }
 
   @PostMapping("/resident/mutual/{id}/confirm")

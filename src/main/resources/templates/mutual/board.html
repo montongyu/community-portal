@@ -37,8 +37,10 @@
       <span class="square-tab-indicator" aria-hidden="true"></span>
       <a class="button quiet" th:href="@{/resident/mutual(tab='publish')}"
          th:aria-current="${mutualTab == 'publish' ? 'page' : null}">发布互助需求</a>
-      <a class="button quiet" th:href="@{/resident/mutual(tab='tasks')}"
-         th:aria-current="${mutualTab == 'tasks' ? 'page' : null}">待/已认领的互助</a>
+      <a class="button quiet" th:href="@{/resident/mutual(tab='open')}"
+         th:aria-current="${mutualTab == 'open' ? 'page' : null}">待认领的互助</a>
+      <a class="button quiet" th:href="@{/resident/mutual(tab='claimed')}"
+         th:aria-current="${mutualTab == 'claimed' ? 'page' : null}">已认领的互助</a>
       <a class="button quiet" th:href="@{/resident/mutual(tab='gifts')}"
          th:aria-current="${mutualTab == 'gifts' ? 'page' : null}">月度互助礼品</a>
     </nav>
@@ -105,7 +107,7 @@
     </section>
   </th:block>
 
-  <th:block th:if="${mutualTab == 'tasks'}">
+  <th:block th:if="${mutualTab == 'open'}">
     <section class="panel stack">
       <h2>待认领的互助</h2>
       <p class="secondary" th:if="${board.open.empty}">当前没有待认领的互助需求。</p>
@@ -132,7 +134,9 @@
         </li>
       </ul>
     </section>
+  </th:block>
 
+  <th:block th:if="${mutualTab == 'claimed'}">
     <section class="panel stack">
       <h2>我认领的互助</h2>
       <p class="secondary" th:if="${board.claimed.empty}">你还没有认领过互助任务，上方可以挑一件顺手的帮忙。</p>

@@ -958,6 +958,12 @@
   margin-inline-start: auto;
 }
 
+/* 消除鼠标点击分段页签后残留的黑色外边框 */
+.square-tabs .button:focus:not(:focus-visible) {
+  outline: none;
+  box-shadow: none;
+}
+
 
 
 
