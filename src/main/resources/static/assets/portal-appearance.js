@@ -22,6 +22,7 @@
   const BG_IMG_KEY = `portal-bg-image-${accountKey}`;
   const BG_OPACITY_KEY = `portal-bg-opacity-${accountKey}`;
   const FONT_KEY = `portal-font-style-${accountKey}`;
+  const ELDER_KEY = `portal-elder-mode-${accountKey}`;
   const FONT_PRESETS = {
     sans: {
       label: "默认无衬线",
@@ -73,8 +74,13 @@
     root.style.setProperty("--portal-bg-opacity", String(pct / 100));
   }
 
+  function applyElderMode(enabled) {
+    root.toggleAttribute("data-elder-mode", Boolean(enabled));
+  }
+
   apply(serverTheme);
   applyFont(readLocal(FONT_KEY) || "sans");
+  applyElderMode(readLocal(ELDER_KEY) === "true");
   applyBackground(readLocal(BG_IMG_KEY), readLocal(BG_OPACITY_KEY) ?? 60);
   systemDark.addEventListener("change", () => apply(preview));
 
@@ -201,6 +207,25 @@
           writeLocal(FONT_KEY, key);
           syncFontControls(key);
         });
+      });
+    }
+
+    const elderToggle = document.querySelector("[data-elder-toggle]");
+    const elderValue = document.querySelector("#elder-mode-value");
+    function syncElderControls(enabled) {
+      applyElderMode(enabled);
+      if (elderValue) elderValue.textContent = enabled ? "大字清晰版" : "标准字号";
+      if (elderToggle) {
+        elderToggle.setAttribute("aria-pressed", String(enabled));
+        elderToggle.textContent = enabled ? "已开启长辈大字模式（点击关闭）" : "开启长辈大字模式（放大字体与按钮）";
+      }
+    }
+    if (elderToggle) {
+      syncElderControls(readLocal(ELDER_KEY) === "true");
+      elderToggle.addEventListener("click", () => {
+        const next = readLocal(ELDER_KEY) !== "true";
+        writeLocal(ELDER_KEY, String(next));
+        syncElderControls(next);
       });
     }
 

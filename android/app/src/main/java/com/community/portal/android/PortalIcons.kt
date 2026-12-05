@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 internal enum class PortalIconKind {
-    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Eye, EyeOff, ChevronRight, Menu, Image, Plus, Minus, Typeface, ThumbUp, ThumbUpFilled, Flag, Heart, Gift, ShieldCheck, BuildingMap, Default
+    Community, Repair, Message, Meal, Pet, Bill, Calendar, Recurring, Incident, Square, Envelope, Sun, Moon, Monitor, Palette, Refresh, Eye, EyeOff, ChevronRight, Menu, Image, Plus, Minus, Typeface, ThumbUp, ThumbUpFilled, Flag, Heart, Gift, ShieldCheck, BuildingMap, Health, Default
 }
 
 @Composable
@@ -492,6 +492,17 @@ internal fun PortalVectorIcon(icon: PortalIconKind, tint: Color, size: Dp = 22.d
                     strokeWidth = stroke.width, cap = StrokeCap.Round)
                 drawLine(tint, Offset(w * 0.64f, h * 0.62f), Offset(w * 0.74f, h * 0.62f),
                     strokeWidth = stroke.width, cap = StrokeCap.Round)
+            }
+            PortalIconKind.Health -> {
+                val pulse = Path().apply {
+                    moveTo(w * 0.14f, h * 0.52f)
+                    lineTo(w * 0.30f, h * 0.52f)
+                    lineTo(w * 0.40f, h * 0.25f)
+                    lineTo(w * 0.56f, h * 0.76f)
+                    lineTo(w * 0.66f, h * 0.52f)
+                    lineTo(w * 0.86f, h * 0.52f)
+                }
+                drawPath(pulse, tint, style = stroke)
             }
             PortalIconKind.Default -> {
                 val r = w * 0.11f

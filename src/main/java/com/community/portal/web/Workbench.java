@@ -4,6 +4,7 @@ import com.community.portal.bill.BillQueries;
 import com.community.portal.bill.IncidentCases;
 import com.community.portal.calendar.CalendarEntry;
 import com.community.portal.calendar.ResidentCalendar;
+import com.community.portal.health.HealthCare;
 import com.community.portal.household.UtilityLinkRequests;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.RegistrationService;
@@ -70,6 +71,7 @@ public class Workbench {
   private final ResidentCalendar calendar;
   private final PlanRepository plans;
   private final com.community.portal.household.HouseholdInvitations invitations;
+  private final HealthCare health;
   private final PortalView view;
 
   Workbench(
@@ -89,6 +91,7 @@ public class Workbench {
       ResidentCalendar calendar,
       PlanRepository plans,
       com.community.portal.household.HouseholdInvitations invitations,
+      HealthCare health,
       PortalView view) {
     this.jdbc = jdbc;
     this.zone = zone;
@@ -106,6 +109,7 @@ public class Workbench {
     this.calendar = calendar;
     this.plans = plans;
     this.invitations = invitations;
+    this.health = health;
     this.view = view;
   }
 
@@ -254,6 +258,10 @@ public class Workbench {
         new Group(
             "我的事项",
             List.of(
+                new Item(
+                    "今日待服药品",
+                    "/resident/health?tab=today",
+                    health.pendingDoseCountToday(actor)),
                 item(
                     "售罄替换待确认",
                     base + "?substitutionOnly=true",

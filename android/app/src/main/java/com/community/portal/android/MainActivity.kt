@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             ?: PortalFontStyle.Sans
         val savedBgPath = settings.getString("bgPath", "").orEmpty().takeIf { File(it).isFile }.orEmpty()
         val savedBgOpacity = settings.getInt("bgOpacity", 32).coerceIn(15, 75)
+        val savedElderMode = settings.getBoolean("elderMode", false)
         val initialAppearance = PortalAppearance(
             mode = PortalDisplayMode.entries.firstOrNull { it.name == settings.getString("displayMode", "") }
                 ?: PortalDisplayMode.System,
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
             fontStyle = savedFont,
             backgroundPath = savedBgPath,
             backgroundOpacity = savedBgOpacity,
+            elderMode = savedElderMode,
         )
         setContent {
             val scope = rememberCoroutineScope()
@@ -91,6 +93,7 @@ class MainActivity : ComponentActivity() {
                     .putString("fontStyle", next.fontStyle.name)
                     .putString("bgPath", next.backgroundPath)
                     .putInt("bgOpacity", next.backgroundOpacity)
+                    .putBoolean("elderMode", next.elderMode)
                     .apply()
             }
 
@@ -124,6 +127,7 @@ class MainActivity : ComponentActivity() {
                 hue = appearance.hue,
                 fontStyle = appearance.fontStyle,
                 hasBackground = wallpaperBitmap != null,
+                elderMode = appearance.elderMode,
             ) {
                 var endpoint by rememberSaveable { mutableStateOf(initial) }
                 var editing by rememberSaveable { mutableStateOf(initial.isEmpty()) }

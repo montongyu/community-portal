@@ -43,7 +43,7 @@ import org.json.JSONObject
 
 private enum class Screen {
     Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets,
-    Bills, Households, Calendar, Plans, Incidents, Mutual, Staff, WorkbenchLink,
+    Bills, Households, Calendar, Plans, Incidents, Mutual, Health, Staff, WorkbenchLink,
 }
 
 @Composable
@@ -248,6 +248,7 @@ internal fun AccountScreen(
                                                 openPlans = { navigate(Screen.Plans) },
                                                 openIncidents = { navigate(Screen.Incidents) },
                                                 openMutual = { navigate(Screen.Mutual) },
+                                                openHealth = { navigate(Screen.Health) },
                                                 openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
                                                 openOperations = {
                                                     openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
@@ -277,6 +278,11 @@ internal fun AccountScreen(
                         onExpired = { unbind("会话已失效，请重新登录。") },
                     )
                     Screen.Mutual -> MutualScreen(
+                        api,
+                        onBack = { navigate(Screen.Workspace) },
+                        onExpired = { unbind("会话已失效，请重新登录。") },
+                    )
+                    Screen.Health -> HealthScreen(
                         api,
                         onBack = { navigate(Screen.Workspace) },
                         onExpired = { unbind("会话已失效，请重新登录。") },
@@ -522,6 +528,7 @@ internal fun AccountScreen(
                                         "周期计划" -> navigate(Screen.Plans)
                                         "异常中心" -> navigate(Screen.Incidents)
                                         "邻里互助" -> navigate(Screen.Mutual)
+                                        "健康与用药" -> navigate(Screen.Health)
                                     }
                                     "PARTNER" -> if (name == "我的派单") {
                                         staffModule = StaffModule.RepairDispatches
@@ -608,7 +615,7 @@ private fun PortalDrawerSheet(
     onOpenService: (String) -> Unit,
 ) {
     val modules: List<String> = when (role) {
-        "RESIDENT" -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "水电账单", "家庭日历", "周期计划", "异常中心")
+        "RESIDENT" -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "健康与用药", "水电账单", "家庭日历", "周期计划", "异常中心")
         "ADMIN" -> listOf(
             "运营概览", "楼栋服务分布", "月度互助礼品", "水电管理", "户号关联", "报修与便民", "异常中心", "账号审核",
             "宠物照护审核", "拒绝派单申请", "社区基础资料", "合作人员", "家庭业务交接",
@@ -1056,8 +1063,8 @@ private fun workspacePages(role: String) = when (role) {
 
 private fun workspaceItems(role: String, page: WorkspacePage): List<String> = when (role) {
     "RESIDENT" -> when (page) {
-        WorkspacePage.Home -> listOf("家庭日历", "邻里互助", "社区助餐", "宠物照护")
-        WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "水电账单", "异常中心")
+        WorkspacePage.Home -> listOf("健康与用药", "家庭日历", "邻里互助", "社区助餐")
+        WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "健康与用药", "水电账单", "异常中心")
         WorkspacePage.Schedule -> listOf("家庭日历", "周期计划")
         else -> emptyList()
     }
@@ -1235,6 +1242,7 @@ private fun serviceStyle(name: String): ServiceStyle = when (name) {
     "异常中心" -> ServiceStyle(PortalIconKind.Incident, "服务异常跟踪与反馈", Color(0xFFFEF2F2), Color(0xFFB91C1C))
     "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color.Unspecified, Color.Unspecified)
     "邻里互助" -> ServiceStyle(PortalIconKind.Heart, "发布 · 认领 · 月度礼品", Color(0xFFFFF7ED), Color(0xFFB45309))
+    "健康与用药" -> ServiceStyle(PortalIconKind.Health, "血压血糖 · 吃药提醒", Color(0xFFECFDF5), Color(0xFF15803D))
     "楼栋服务分布" -> ServiceStyle(PortalIconKind.BuildingMap, "楼栋热力与业务统计", Color.Unspecified, Color.Unspecified)
     "月度互助礼品" -> ServiceStyle(PortalIconKind.Gift, "互助排行与礼品发放", Color(0xFFFFF7ED), Color(0xFFB45309))
     "我的派单" -> ServiceStyle(PortalIconKind.Repair, "接单处理与提交结果", Color.Unspecified, Color.Unspecified)
@@ -1273,6 +1281,7 @@ private fun Workspace(
     openPlans: () -> Unit,
     openIncidents: () -> Unit,
     openMutual: () -> Unit,
+    openHealth: () -> Unit,
     openStaff: (StaffModule) -> Unit,
     openOperations: () -> Unit,
 ) {
@@ -1283,6 +1292,7 @@ private fun Workspace(
                 "社区助餐" -> openMeals
                 "宠物照护" -> openPets
                 "邻里互助" -> openMutual
+                "健康与用药" -> openHealth
                 "水电账单" -> openBills
                 "家庭日历" -> openCalendar
                 "周期计划" -> openPlans

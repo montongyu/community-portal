@@ -35,6 +35,7 @@ public record CalendarEntry(
   }
 
   public enum Category {
+    HEALTH("健康与用药", "/resident/health#med-"),
     MEAL("社区助餐", "/resident/meals/orders/"),
     PET("宠物照护", "/resident/pets/"),
     REPAIR("报修与便民", "/resident/repairs/"),

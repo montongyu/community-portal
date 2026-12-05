@@ -35,6 +35,7 @@ internal data class PortalAppearance(
     val fontStyle: PortalFontStyle = PortalFontStyle.Sans,
     val backgroundPath: String = "",
     val backgroundOpacity: Int = 32,
+    val elderMode: Boolean = false,
 )
 
 private val huePresets: List<Pair<Int?, String>> = listOf(
@@ -171,7 +172,7 @@ internal fun PortalAppearanceButtons(
                 ) {
                     AppearanceSectionTitle("主题色")
                     Text(
-                        appearance.hue?.let { "$it°" } ?: "默认群青",
+                        appearance.hue?.let { "$it°" } ?: "默认墨黑",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -182,7 +183,7 @@ internal fun PortalAppearanceButtons(
                 ) {
                     huePresets.forEach { (presetHue, title) ->
                         val active = appearance.hue == presetHue
-                        val swatchColor = if (presetHue == null) Color(0xFF165B75)
+                        val swatchColor = if (presetHue == null) Color(0xFF18181B)
                         else Color.hsl(presetHue.toFloat(), 0.58f, 0.42f)
                         Column(
                             modifier = Modifier
@@ -280,6 +281,28 @@ internal fun PortalAppearanceButtons(
                             }
                         }
                     }
+                }
+
+                // 3.5 长辈大字关怀模式
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        AppearanceSectionTitle("长辈大字模式")
+                        Text(
+                            "整体放大文字与按钮热区，更方便长辈阅读与点击",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = appearance.elderMode,
+                        onCheckedChange = { apply(appearance.copy(elderMode = it)) },
+                    )
                 }
 
                 // 4. 自定义背景

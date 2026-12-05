@@ -964,6 +964,90 @@
   box-shadow: none;
 }
 
+/* 健康与用药守护页面及长辈大字模式 */
+.health-hero-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.health-member-form {
+  min-width: 220px;
+}
+
+.health-member-label {
+  display: grid;
+  gap: 4px;
+  font-size: .85rem;
+  color: var(--muted);
+}
+
+.health-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.health-section-head h2,
+.health-section-head h3 {
+  margin: 0;
+}
+
+.health-vitals-grid,
+.health-charts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.health-chart {
+  width: 100%;
+  min-height: 160px;
+}
+
+.health-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.health-confirm-btn {
+  min-height: 44px;
+  padding-inline: 20px;
+}
+
+.health-disclaimer {
+  margin: 6px 0 0;
+  font-size: .84rem;
+}
+
+.appearance-elder-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.appearance-elder-btn[aria-pressed="true"] {
+  background: var(--selection-bg);
+  color: var(--selection-ink);
+  font-weight: 600;
+}
+
+html[data-elder-mode="true"] {
+  font-size: 120%;
+}
+
+html[data-elder-mode="true"] :is(button, .button, input, select, textarea) {
+  min-height: 48px;
+}
+
+html[data-elder-mode="true"] body {
+  line-height: 1.65;
+}
+
 
 
 

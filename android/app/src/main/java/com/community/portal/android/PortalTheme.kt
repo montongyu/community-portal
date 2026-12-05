@@ -71,6 +71,7 @@ internal enum class PortalFontStyle(val label: String, val family: FontFamily) {
 
 internal val LocalPortalDark = compositionLocalOf { false }
 internal val LocalHasBackground = compositionLocalOf { false }
+internal val LocalElderMode = compositionLocalOf { false }
 
 private val PortalColors = lightColorScheme(
     primary = Color(0xFF18181B),
@@ -123,18 +124,18 @@ private val PortalShapes = Shapes(
     large = RoundedCornerShape(16.dp),
 )
 
-private fun portalTypography(family: FontFamily) = Typography(
-    headlineMedium = TextStyle(fontFamily = family, fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-    headlineSmall = TextStyle(fontFamily = family, fontSize = 19.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.1).sp),
-    titleLarge = TextStyle(fontFamily = family, fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
-    titleMedium = TextStyle(fontFamily = family, fontSize = 15.5.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-    titleSmall = TextStyle(fontFamily = family, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontFamily = family, fontSize = 14.5.sp, lineHeight = 21.sp, fontWeight = FontWeight.Normal),
-    bodyMedium = TextStyle(fontFamily = family, fontSize = 13.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal),
-    labelLarge = TextStyle(fontFamily = family, fontSize = 13.5.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontFamily = family, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontFamily = family, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
+private fun portalTypography(family: FontFamily, scale: Float = 1f) = Typography(
+    headlineMedium = TextStyle(fontFamily = family, fontSize = (22f * scale).sp, lineHeight = (30f * scale).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
+    headlineSmall = TextStyle(fontFamily = family, fontSize = (19f * scale).sp, lineHeight = (26f * scale).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.1).sp),
+    titleLarge = TextStyle(fontFamily = family, fontSize = (17f * scale).sp, lineHeight = (24f * scale).sp, fontWeight = FontWeight.Bold),
+    titleMedium = TextStyle(fontFamily = family, fontSize = (15.5f * scale).sp, lineHeight = (22f * scale).sp, fontWeight = FontWeight.SemiBold),
+    titleSmall = TextStyle(fontFamily = family, fontSize = (14f * scale).sp, lineHeight = (20f * scale).sp, fontWeight = FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontFamily = family, fontSize = (14.5f * scale).sp, lineHeight = (21f * scale).sp, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontFamily = family, fontSize = (13.5f * scale).sp, lineHeight = (20f * scale).sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontFamily = family, fontSize = (12f * scale).sp, lineHeight = (17f * scale).sp, fontWeight = FontWeight.Normal),
+    labelLarge = TextStyle(fontFamily = family, fontSize = (13.5f * scale).sp, lineHeight = (18f * scale).sp, fontWeight = FontWeight.Medium),
+    labelMedium = TextStyle(fontFamily = family, fontSize = (12f * scale).sp, lineHeight = (16f * scale).sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontFamily = family, fontSize = (11f * scale).sp, lineHeight = (14f * scale).sp, fontWeight = FontWeight.Medium),
 )
 
 @Composable
@@ -143,6 +144,7 @@ internal fun PortalTheme(
     hue: Int?,
     fontStyle: PortalFontStyle = PortalFontStyle.Sans,
     hasBackground: Boolean = false,
+    elderMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val base = if (dark) PortalDarkColors else PortalColors
@@ -158,10 +160,11 @@ internal fun PortalTheme(
     CompositionLocalProvider(
         LocalPortalDark provides dark,
         LocalHasBackground provides hasBackground,
+        LocalElderMode provides elderMode,
     ) {
         MaterialTheme(
             colorScheme = colors,
-            typography = portalTypography(fontStyle.family),
+            typography = portalTypography(fontStyle.family, if (elderMode) 1.24f else 1f),
             shapes = PortalShapes,
             content = content,
         )
