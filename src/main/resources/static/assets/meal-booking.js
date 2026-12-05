@@ -140,6 +140,7 @@
     const mode = form.elements.mode;
     const button = form.querySelector("[data-review-submit]");
     const close = booking.querySelector("[data-dialog-close]");
+    const syncChoice = el => el?.dispatchEvent(new Event("portal-choice-sync"));
     let dish;
     let loading = false;
     let busy = false;
@@ -150,7 +151,12 @@
     function showError(message, field) {
       error.textContent = message || "";
       error.hidden = !message;
-      if (message && field) form.elements.namedItem(field)?.focus();
+      if (message && field) {
+        const el = form.elements.namedItem(field);
+        const focusTarget = el?.nextElementSibling?.classList?.contains("portal-choice-trigger")
+          ? el.nextElementSibling : el;
+        focusTarget?.focus();
+      }
     }
 
     function render() {
@@ -224,11 +230,13 @@
       menuSlot.replaceChildren(...page.querySelector("[data-meal-context] select[name=slotId]").options);
       menuSlot.value = slot.value;
       menuSlot.dispatchEvent(new Event("input"));
+      syncChoice(menuSlot);
       const modalSlot = page.querySelector("[data-meal-review] select[name=slotId]");
       if (modalSlot?.querySelector('option[value="' + slot.value + '"]')) {
         const selected = slot.value;
         slot.replaceChildren(...modalSlot.options);
         slot.value = selected;
+        syncChoice(slot);
       }
       history.replaceState(history.state, "", url);
     }
@@ -269,6 +277,8 @@
         variant.replaceChildren(...options);
         variant.value = preserved ? wantedVariant : options[0]?.value || "";
         variant.closest("label").hidden = options.length <= 1;
+        syncChoice(slot);
+        syncChoice(variant);
         quantity.max = Math.max(1, data.maximum);
         const changedPrice = preserved && previousPrice !== undefined
           && Number(previousPrice) !== Number(variant.selectedOptions[0]?.dataset.price);
@@ -297,6 +307,9 @@
       variant.replaceChildren(...Array.from(initialVariant.options, entry => entry.cloneNode(true)));
       variant.value = initialVariant.value;
       variant.closest("label").hidden = variant.length <= 1;
+      syncChoice(mode);
+      syncChoice(slot);
+      syncChoice(variant);
       quantity.value = initialQuantity.value;
       quantity.max = initialQuantity.max;
       form.querySelector("[data-booking-dish]").textContent = card.dataset.dishName;

@@ -222,6 +222,7 @@
       if (!field.required) panel.append(button("清除", () => select("")));
     }
     sync();
+    field.addEventListener("portal-choice-sync", sync);
     field.addEventListener("input", sync);
     field.addEventListener("change", () => {
       if (field.validity.valid) feedback.hidden = true;
@@ -235,6 +236,16 @@
     });
     field.form?.addEventListener("reset", () => setTimeout(() => { feedback.hidden = true; sync(); }));
     new MutationObserver(sync).observe(field, {attributes: true, subtree: isSelect, childList: isSelect, characterData: isSelect});
+    const fieldset = field.closest("fieldset");
+    if (fieldset) {
+      new MutationObserver(sync).observe(fieldset, {attributes: true, attributeFilter: ["disabled"]});
+    }
+    const hostDialog = field.closest("dialog");
+    if (hostDialog) {
+      hostDialog.addEventListener("close", () => {
+        if (current === control) close(false);
+      });
+    }
   }
 
   function hideNow(panel) {

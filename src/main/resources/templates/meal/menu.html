@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('社区助餐', ~{::main})}">
 <main data-meal-menu>
-  <script defer th:src="@{/assets/meal-booking.js}"></script>
+  <script defer th:src="@{/assets/meal-booking.js(v='choice1')}"></script>
   <div class="meal-menu-heading">
     <h1>社区助餐</h1>
     <a class="button quiet" th:href="@{/resident/meals/orders}">查看助餐订单</a>
@@ -70,7 +70,7 @@
             <span>规格</span><strong th:text="|${choices[0].portion} · ${choices[0].texture}|"></strong>
           </div>
           <label th:hidden="${choices.size() == 1}">规格
-            <select data-card-variant data-native-choice aria-label="规格">
+            <select data-card-variant aria-label="规格">
               <option th:each="option : ${choices}" th:value="${option.id}" th:attr="data-price=${option.price}"
                       th:text="|${option.portion} · ${option.texture}|"></option>
             </select>
@@ -160,7 +160,7 @@
         </div>
         <fieldset class="meal-booking-fields" data-booking-fields>
           <label>方式
-            <select name="mode" data-native-choice>
+            <select name="mode">
               <option value="DINE_IN">到店取餐</option>
               <option value="DELIVERY">送餐到家</option>
             </select>
@@ -168,7 +168,7 @@
           <details class="meal-booking-times" data-booking-times>
             <summary>修改供餐时间</summary>
             <label>供餐时段
-              <select name="slotId" required data-native-choice>
+              <select name="slotId" required>
                 <option th:each="entry : ${slots}" th:value="${entry.id}" th:selected="${slot?.id == entry.id}"
                         th:with="active=${activeSlots.contains(entry)},future=${futureSlots.contains(entry)}"
                         th:disabled="${!active && !future}"
@@ -178,7 +178,7 @@
             </label>
           </details>
           <div class="form-grid">
-            <label data-booking-variant>规格<select name="variantId" data-native-choice required></select></label>
+            <label data-booking-variant>规格<select name="variantId" required></select></label>
             <label>购买份数<input type="number" name="quantity" min="1" step="1" required></label>
           </div>
           <label data-delivery-address hidden>配送地址

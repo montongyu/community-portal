@@ -1067,6 +1067,26 @@ html[data-elder-mode="true"] body {
   letter-spacing: 0.015em;
 }
 
+.meal-card-controls .portal-choice-trigger {
+  margin: 3px 0 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 8px;
+}
+
+.meal-card-controls .portal-choice-trigger > span,
+.meal-booking-fields .portal-choice-trigger > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.meal-booking-fields .portal-choice-trigger {
+  width: 100%;
+  min-width: 0;
+}
+
 
 
 
