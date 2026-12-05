@@ -730,11 +730,15 @@
 
 /* 邻里广场及通用分段横条页签切换与筛选结果过渡 */
 #square-tab-content,
+#square-feed-results,
+[data-square-subcontent],
 .page-tab-switching {
   transition: opacity 130ms ease, transform 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 #square-tab-content.is-switching,
+#square-feed-results.is-switching,
+[data-square-subcontent].is-switching,
 .page-tab-switching {
   opacity: .44;
   transform: translateY(4px);
@@ -742,6 +746,8 @@
 }
 
 #square-tab-content.square-swap-in,
+#square-feed-results.square-swap-in,
+[data-square-subcontent].square-swap-in,
 .page-tab-swap-in {
   animation: mutualFadeUp 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -920,6 +926,10 @@
   .meal-menu-grid > .meal-menu-card,
   #square-tab-content,
   #square-tab-content.square-swap-in,
+  #square-feed-results,
+  #square-feed-results.square-swap-in,
+  [data-square-subcontent],
+  [data-square-subcontent].square-swap-in,
   .page-tab-switching,
   .page-tab-swap-in,
   .page-tab-row > .page-tab-action,

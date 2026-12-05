@@ -44,9 +44,15 @@
       const updated = next.elements.namedItem(field.name);
       if (!updated) continue;
       const value = updated.value;
-      if (field instanceof HTMLSelectElement) field.replaceChildren(...updated.children);
-      field.value = value;
-      field.dispatchEvent(new Event("input", { bubbles: true }));
+      if (field instanceof HTMLSelectElement) {
+        const curSig = [...field.options].map(o => `${o.value}\0${o.textContent}`).join("\n");
+        const nextSig = [...updated.options].map(o => `${o.value}\0${o.textContent}`).join("\n");
+        if (curSig !== nextSig) field.replaceChildren(...updated.children);
+      }
+      if (field.value !== value) {
+        field.value = value;
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      }
     }
   }
 
@@ -109,18 +115,26 @@
 
     const request = new AbortController();
     pending = request;
+    const sameSection = url.pathname === new URL(renderedUrl).pathname;
+    const animTarget = (sameSection &&
+      (content.querySelector("#square-feed-results") || content.querySelector("[data-square-subcontent]"))) ||
+      content;
+    if (!refresh) {
+      animTarget.classList.remove("square-swap-in");
+      animTarget.classList.add("is-switching");
+    }
     content.setAttribute("aria-busy", "true");
-    content.classList.add("is-switching");
     try {
       const response = await fetch(url, {signal: request.signal, cache: "no-store"});
       if (!response.ok || response.redirected) throw new Error("Square requires a full page");
       const page = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request.signal.aborted) return;
-      content.classList.remove("square-swap-in");
       render(page, url, anchor);
-      content.classList.remove("is-switching");
-      void content.offsetWidth;
-      content.classList.add("square-swap-in");
+      animTarget.classList.remove("is-switching");
+      if (!refresh) {
+        void animTarget.offsetWidth;
+        animTarget.classList.add("square-swap-in");
+      }
       if (refresh) {
         const ranking = page.querySelector("[data-square-ranking]");
         if (ranking) document.querySelector("[data-square-ranking]")?.replaceWith(ranking);
@@ -137,7 +151,7 @@
       if (pending === request) {
         pending = undefined;
         content.removeAttribute("aria-busy");
-        content.classList.remove("is-switching");
+        animTarget.classList.remove("is-switching");
       }
     }
   }
