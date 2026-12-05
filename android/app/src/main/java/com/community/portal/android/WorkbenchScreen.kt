@@ -233,7 +233,7 @@ private fun WorkbenchDestination(api: AccountApi, href: String, onBack: () -> Un
         path.startsWith("/resident/calendar") -> FamilyCalendarScreen(api, onBack, onExpired)
         path.startsWith("/resident/mutual") -> MutualScreen(api, onBack, onExpired)
         path.startsWith("/resident/health") -> {
-            val tab = if (path.contains("tab=vitals")) "vitals" else if (path.contains("tab=history")) "history" else "today"
+            val tab = if (path.contains("tab=plan")) "plan" else if (path.contains("tab=vitals")) "vitals" else if (path.contains("tab=history")) "history" else "today"
             HealthScreen(api, onBack, onExpired, initialTab = tab)
         }
         path.startsWith("/resident/care-visits/") && leaf != null ->

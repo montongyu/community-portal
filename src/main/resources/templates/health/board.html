@@ -48,6 +48,8 @@
       <span class="square-tab-indicator" aria-hidden="true"></span>
       <a class="button quiet" th:href="@{/resident/health(tab='today',member=${board.selectedMemberId})}"
          th:aria-current="${healthTab == 'today' ? 'page' : null}">今日用药</a>
+      <a class="button quiet" th:href="@{/resident/health(tab='plan',member=${board.selectedMemberId})}"
+         th:aria-current="${healthTab == 'plan' ? 'page' : null}">新增用药计划</a>
       <a class="button quiet" th:href="@{/resident/health(tab='vitals',member=${board.selectedMemberId})}"
          th:aria-current="${healthTab == 'vitals' ? 'page' : null}">血压与血糖</a>
       <a class="button quiet" th:href="@{/resident/health(tab='history',member=${board.selectedMemberId})}"
@@ -63,7 +65,9 @@
           语音播报今日用药
         </button>
       </div>
-      <p class="secondary" th:if="${board.todayDoses.empty}">当前尚未添加每日用药计划，可在下方添加药品与提醒时间。</p>
+      <p class="secondary" th:if="${board.todayDoses.empty}">
+        当前尚未添加每日用药计划，请切换到「<a th:href="@{/resident/health(tab='plan',member=${board.selectedMemberId})}">新增用药计划</a>」添加药品与提醒时间。
+      </p>
       <ul class="record-list mutual-task-list" th:unless="${board.todayDoses.empty}">
         <li class="mutual-task-card health-dose-card"
             th:each="dose, iter : ${board.todayDoses}"
@@ -91,9 +95,11 @@
         </li>
       </ul>
     </section>
+  </th:block>
 
-    <details class="panel stack health-plan-drawer" th:open="${board.todayDoses.empty}">
-      <summary>添加每日用药提醒计划</summary>
+  <th:block th:if="${healthTab == 'plan'}">
+    <section class="panel stack">
+      <h2>添加每日用药提醒计划</h2>
       <form class="stack" method="post" th:action="@{/resident/health/medications}">
         <input type="hidden" name="memberItemId" th:value="${board.selectedMemberId}">
         <div class="form-grid">
@@ -108,7 +114,7 @@
         </div>
         <div class="action-row"><button type="submit">保存用药计划</button></div>
       </form>
-    </details>
+    </section>
   </th:block>
 
   <th:block th:if="${healthTab == 'vitals'}">

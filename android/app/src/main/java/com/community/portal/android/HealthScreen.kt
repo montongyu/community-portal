@@ -70,6 +70,7 @@ import java.util.Locale
 
 private enum class HealthTab(val label: String) {
     Today("今日用药"),
+    Plan("新增用药计划"),
     Vitals("血压与血糖"),
     History("历史与计划"),
 }
@@ -89,6 +90,7 @@ internal fun HealthScreen(
     var activeTab by rememberSaveable(initialTab) {
         mutableStateOf(
             when (initialTab.lowercase(Locale.ROOT)) {
+                "plan" -> HealthTab.Plan
                 "vitals" -> HealthTab.Vitals
                 "history" -> HealthTab.History
                 else -> HealthTab.Today
@@ -104,7 +106,6 @@ internal fun HealthScreen(
     var notice by remember { mutableStateOf("") }
 
     // Medication plan form state
-    var showAddPlan by rememberSaveable { mutableStateOf(false) }
     var medicineName by rememberSaveable { mutableStateOf("") }
     var dosage by rememberSaveable { mutableStateOf("") }
     var mealTiming by rememberSaveable { mutableStateOf("AFTER_MEAL") }
@@ -277,7 +278,7 @@ internal fun HealthScreen(
                 dosage = ""
                 planNote = ""
                 endDate = ""
-                showAddPlan = false
+                activeTab = HealthTab.Today
                 notice = updated.field("message").ifBlank { "已新增每日服药提醒计划。" }
             } catch (failure: Exception) {
                 error = problem(failure)
@@ -623,81 +624,72 @@ internal fun HealthScreen(
                                             }
                                         }
                                     }
+                                }
 
+                                HealthTab.Plan -> {
                                     PortalCard {
-                                        Row(
+                                        Text(
+                                            "添加每日用药提醒计划",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        OutlinedTextField(
+                                            value = medicineName,
+                                            onValueChange = { medicineName = it },
+                                            label = { Text("药品名称（例如 苯磺酸氨氯地平片）") },
+                                            singleLine = true,
+                                            enabled = !saving,
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                "新增每日用药计划",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            TextButton(onClick = { showAddPlan = !showAddPlan }) {
-                                                Text(if (showAddPlan) "收起" else "展开填写")
+                                        )
+                                        OutlinedTextField(
+                                            value = dosage,
+                                            onValueChange = { dosage = it },
+                                            label = { Text("每次剂量（例如 1片（5mg））") },
+                                            singleLine = true,
+                                            enabled = !saving,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        if (mealTimingChoices.isNotEmpty()) {
+                                            ChoiceMenu(
+                                                label = "服用时段",
+                                                selected = mealTiming,
+                                                choices = mealTimingChoices,
+                                                enabled = !saving,
+                                            ) { mealTiming = it }
+                                        }
+                                        PortalTimeChoice(
+                                            label = "每日提醒时间",
+                                            value = remindTime,
+                                            enabled = !saving,
+                                        ) { remindTime = it }
+                                        PortalDateChoice(
+                                            label = "结束日期（长期服用可不选）",
+                                            value = endDate,
+                                            enabled = !saving,
+                                            earliest = portalToday(),
+                                        ) { endDate = it }
+                                        if (endDate.isNotBlank()) {
+                                            TextButton(
+                                                onClick = { endDate = "" },
+                                                contentPadding = PaddingValues(0.dp),
+                                            ) {
+                                                Text("清除结束日期（改为长期每日提醒）")
                                             }
                                         }
-                                        if (showAddPlan) {
-                                            OutlinedTextField(
-                                                value = medicineName,
-                                                onValueChange = { medicineName = it },
-                                                label = { Text("药品名称（例如 苯磺酸氨氯地平片）") },
-                                                singleLine = true,
-                                                enabled = !saving,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                            OutlinedTextField(
-                                                value = dosage,
-                                                onValueChange = { dosage = it },
-                                                label = { Text("每次剂量（例如 1片（5mg））") },
-                                                singleLine = true,
-                                                enabled = !saving,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                            if (mealTimingChoices.isNotEmpty()) {
-                                                ChoiceMenu(
-                                                    label = "服用时段",
-                                                    selected = mealTiming,
-                                                    choices = mealTimingChoices,
-                                                    enabled = !saving,
-                                                ) { mealTiming = it }
-                                            }
-                                            PortalTimeChoice(
-                                                label = "每日提醒时间",
-                                                value = remindTime,
-                                                enabled = !saving,
-                                            ) { remindTime = it }
-                                            PortalDateChoice(
-                                                label = "结束日期（长期服用可不选）",
-                                                value = endDate,
-                                                enabled = !saving,
-                                                earliest = portalToday(),
-                                            ) { endDate = it }
-                                            if (endDate.isNotBlank()) {
-                                                TextButton(
-                                                    onClick = { endDate = "" },
-                                                    contentPadding = PaddingValues(0.dp),
-                                                ) {
-                                                    Text("清除结束日期（改为长期每日提醒）")
-                                                }
-                                            }
-                                            OutlinedTextField(
-                                                value = planNote,
-                                                onValueChange = { planNote = it },
-                                                label = { Text("服用注意事项（选填）") },
-                                                enabled = !saving,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                            Button(
-                                                onClick = { submitPlan() },
-                                                enabled = !saving,
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
-                                                shape = RoundedCornerShape(12.dp),
-                                            ) {
-                                                Text("保存用药计划并开启提醒", fontWeight = FontWeight.SemiBold)
-                                            }
+                                        OutlinedTextField(
+                                            value = planNote,
+                                            onValueChange = { planNote = it },
+                                            label = { Text("服用注意事项（选填）") },
+                                            enabled = !saving,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        Button(
+                                            onClick = { submitPlan() },
+                                            enabled = !saving,
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                            shape = RoundedCornerShape(12.dp),
+                                        ) {
+                                            Text("保存用药计划并开启提醒", fontWeight = FontWeight.SemiBold)
                                         }
                                     }
                                 }

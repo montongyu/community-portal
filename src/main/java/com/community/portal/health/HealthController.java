@@ -34,7 +34,7 @@ class HealthController {
       throws JsonProcessingException {
     String healthTab =
         switch (tab) {
-          case "vitals", "history" -> tab;
+          case "plan", "vitals", "history" -> tab;
           default -> "today";
         };
     var board = health.board(actor, member);
