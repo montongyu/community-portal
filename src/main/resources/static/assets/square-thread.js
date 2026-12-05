@@ -6,6 +6,7 @@
   const slider = window.portalTabSlider(nav);
   const sortLinks = [...nav.querySelectorAll("a[data-sort]")];
   const sortError = panel.querySelector("[data-reply-sort-error]");
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let pendingSort;
 
   async function readPanel(url, signal) {
@@ -28,11 +29,17 @@
     });
   }
 
-  function replaceList(next) {
+  function replaceList(next, animate = false) {
     const y = scrollY;
     list.replaceChildren(...next.querySelector("#reply-list").childNodes);
     updateCount(next);
     window.scrollTo({top: y, behavior: "instant"});
+    list.classList.remove("page-tab-switching");
+    if (animate && !reduced.matches) {
+      list.classList.remove("page-tab-swap-in");
+      void list.offsetWidth;
+      list.classList.add("page-tab-swap-in");
+    }
   }
 
   window.portalSquareThread = {
@@ -72,12 +79,15 @@
     pendingSort = request;
     sortError.hidden = true;
     slider?.select(link);
+    list.classList.remove("page-tab-swap-in");
+    list.classList.add("page-tab-switching");
+    list.setAttribute("aria-busy", "true");
     try {
       const url = new URL(location.href);
       url.searchParams.set("replySort", link.dataset.sort);
       const next = await readPanel(url, request.signal);
       if (request.signal.aborted) return;
-      replaceList(next);
+      replaceList(next, true);
       document.querySelectorAll('input[name="replySort"]').forEach(field => {
         field.value = link.dataset.sort;
       });
@@ -93,7 +103,11 @@
         slider?.select(nav.querySelector('[aria-current="page"]'));
       }
     } finally {
-      if (pendingSort === request) pendingSort = undefined;
+      if (pendingSort === request) {
+        pendingSort = undefined;
+        list.classList.remove("page-tab-switching");
+        list.removeAttribute("aria-busy");
+      }
     }
   });
 

@@ -760,13 +760,14 @@
   margin-bottom: 0;
 }
 
-.mutual-page.has-motion > .panel {
+.mutual-page.has-motion > .panel:not(.page-tab-swap-in) {
   opacity: 0;
   transform: translateY(10px);
 }
 
-.mutual-page.has-motion > .panel.is-visible {
-  animation: mutualFadeUp 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.mutual-page.has-motion > .panel.is-visible,
+.mutual-page .panel.page-tab-swap-in {
+  animation: mutualFadeUp 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .time-bank-summary > div {
@@ -816,14 +817,15 @@
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 180ms ease;
 }
 
-.mutual-page.has-motion .mutual-task-card {
+.mutual-page.has-motion .panel:not(.page-tab-swap-in) .mutual-task-card {
   opacity: 0;
   transform: translateY(10px);
 }
 
-.mutual-page.has-motion .mutual-task-card.is-visible {
-  animation: mutualFadeUp 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  animation-delay: calc(var(--stagger, 0) * 40ms);
+.mutual-page.has-motion .mutual-task-card.is-visible,
+.mutual-page .page-tab-swap-in .mutual-task-card {
+  animation: mutualFadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--stagger, 0) * 38ms);
 }
 
 .mutual-task-card:hover {
@@ -921,8 +923,10 @@
   .page-tab-switching,
   .page-tab-swap-in,
   .page-tab-row > .page-tab-action,
-  .mutual-page.has-motion > .panel,
-  .mutual-page.has-motion .mutual-task-card,
+  .mutual-page.has-motion > .panel:not(.page-tab-swap-in),
+  .mutual-page.has-motion .panel:not(.page-tab-swap-in) .mutual-task-card,
+  .mutual-page .panel.page-tab-swap-in,
+  .mutual-page .page-tab-swap-in .mutual-task-card,
   .time-bank-summary > div,
   .mutual-task-card,
   .mutual-task-card button,

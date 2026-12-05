@@ -24,7 +24,16 @@ class MutualBankController {
   }
 
   @GetMapping("/resident/mutual")
-  String board(@ModelAttribute("currentActor") Actor actor, Model model) {
+  String board(
+      @RequestParam(defaultValue = "publish") String tab,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
+    String mutualTab =
+        switch (tab) {
+          case "tasks", "gifts" -> tab;
+          default -> "publish";
+        };
+    model.addAttribute("mutualTab", mutualTab);
     model.addAttribute("board", bank.board(actor));
     model.addAttribute("gifts", gifts.resident(actor));
     model.addAttribute("contactDefaults", bank.defaultContact(actor));
@@ -51,7 +60,7 @@ class MutualBankController {
             title, description, category, hours, location, neededBefore, contactName, contactPhone),
         actor);
     redirect.addFlashAttribute("operationSaved", "已发布互助需求。");
-    return "redirect:/resident/mutual";
+    return "redirect:/resident/mutual?tab=publish";
   }
 
   @PostMapping("/resident/mutual/{id}/claim")
@@ -61,7 +70,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.claim(id, actor);
     redirect.addFlashAttribute("operationSaved", "已认领互助，请在完成后点击标记。");
-    return "redirect:/resident/mutual";
+    return "redirect:/resident/mutual?tab=tasks";
   }
 
   @PostMapping("/resident/mutual/{id}/unclaim")
@@ -71,7 +80,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.unclaim(id, actor);
     redirect.addFlashAttribute("operationSaved", "已取消认领，该互助已重新开放给邻里。");
-    return "redirect:/resident/mutual";
+    return "redirect:/resident/mutual?tab=tasks";
   }
 
   @PostMapping("/resident/mutual/{id}/finish")
@@ -81,7 +90,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.finish(id, actor);
     redirect.addFlashAttribute("operationSaved", "已标记帮完，等待发布人确认。");
-    return "redirect:/resident/mutual";
+    return "redirect:/resident/mutual?tab=tasks";
   }
 
   @PostMapping("/resident/mutual/{id}/confirm")
@@ -91,7 +100,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.confirm(id, actor);
     redirect.addFlashAttribute("operationSaved", "已确认互助完成，时长已记入对方账户。");
-    return "redirect:/resident/mutual";
+    return "redirect:/resident/mutual?tab=publish";
   }
 
   @PostMapping("/resident/mutual/{id}/cancel")
@@ -101,7 +110,7 @@ class MutualBankController {
       RedirectAttributes redirect) {
     bank.cancel(id, actor);
     redirect.addFlashAttribute("operationSaved", "已撤销发布的互助需求。");
-    return "redirect:/resident/mutual";
+    return "redirect:/resident/mutual?tab=publish";
   }
 
   @PostMapping("/resident/mutual/redeem")

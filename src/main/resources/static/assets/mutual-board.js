@@ -3,11 +3,14 @@
   if (!root) return;
 
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const animatedCounters = new WeakSet();
 
-  function animateCounts() {
+  function animateCounts(scope = root) {
     if (reduced) return;
-    const counters = [...root.querySelectorAll("[data-count-to]")];
+    const counters = [...(scope || root).querySelectorAll("[data-count-to]")];
     for (const el of counters) {
+      if (animatedCounters.has(el)) continue;
+      animatedCounters.add(el);
       const target = Number.parseFloat(el.dataset.countTo || "0");
       const decimals = Number.parseInt(el.dataset.countDecimals || "0", 10);
       const suffix = el.dataset.countSuffix || "";
@@ -27,7 +30,9 @@
   }
 
   function revealElements() {
-    const items = [...root.querySelectorAll(".panel, .mutual-task-card")];
+    const items = [...root.querySelectorAll(".panel, .mutual-task-card")].filter(
+      el => !el.classList.contains("page-tab-swap-in") && !el.closest(".page-tab-swap-in")
+    );
     if (reduced || !("IntersectionObserver" in window)) {
       for (const item of items) item.classList.add("is-visible");
       return;
@@ -44,7 +49,6 @@
       { threshold: 0.04, rootMargin: "0px 0px -12px 0px" }
     );
     for (const item of items) observer.observe(item);
-    // Fallback so elements inside short viewports never stay hidden
     setTimeout(() => {
       for (const item of items) item.classList.add("is-visible");
     }, 650);
@@ -57,6 +61,16 @@
     if (btn) btn.classList.add("is-submitting");
   });
 
+  if (typeof MutationObserver === "function") {
+    new MutationObserver(records => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element) animateCounts(node);
+        }
+      }
+    }).observe(root, { childList: true, subtree: false });
+  }
+
   revealElements();
-  animateCounts();
+  animateCounts(root);
 })();
