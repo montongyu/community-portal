@@ -15,11 +15,11 @@
       }
     } catch {}
   </script>
-  <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js}"></script>
+  <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js(v='elder2')}"></script>
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css}">
   <link rel="stylesheet" th:href="@{/assets/portal-operations.css}">
-  <link rel="stylesheet" th:href="@{/assets/portal-modules.css}">
+  <link rel="stylesheet" th:href="@{/assets/portal-modules.css(v='elder2')}">
   <script defer th:src="@{/assets/portal-choices.js}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
   <script th:if="${signedIn}" defer th:src="@{/assets/portal-tab-slider.js}"></script>

@@ -5,6 +5,13 @@
     <p class="eyebrow" th:text="${currentActor.communityName}"></p>
     <h1 th:text="|${currentActor.role.identityName}工作台|"></h1>
     <p class="secondary">待办事项、异常跟进与近期办理记录集中在此，可逐项跳转处理。</p>
+    <div class="action-row dashboard-actions">
+      <button class="button quiet workbench-elder-toggle" type="button"
+              data-elder-toggle
+              data-elder-label-off="开启长辈模式"
+              data-elder-label-on="已开启长辈模式"
+              aria-pressed="false">开启长辈模式</button>
+    </div>
   </header>
   <th:block th:if="${currentActor.role.name() == 'ADMIN'}"
             th:with="pending=${#aggregates.sum(board.groups.![active().size()])}">

@@ -75,7 +75,8 @@
   }
 
   function applyElderMode(enabled) {
-    root.toggleAttribute("data-elder-mode", Boolean(enabled));
+    if (enabled) root.dataset.elderMode = "true";
+    else delete root.dataset.elderMode;
   }
 
   apply(serverTheme);
@@ -210,24 +211,25 @@
       });
     }
 
-    const elderToggle = document.querySelector("[data-elder-toggle]");
-    const elderValue = document.querySelector("#elder-mode-value");
     function syncElderControls(enabled) {
       applyElderMode(enabled);
+      const elderValue = document.querySelector("#elder-mode-value");
       if (elderValue) elderValue.textContent = enabled ? "大字清晰版" : "标准字号";
-      if (elderToggle) {
-        elderToggle.setAttribute("aria-pressed", String(enabled));
-        elderToggle.textContent = enabled ? "已开启长辈大字模式（点击关闭）" : "开启长辈大字模式（放大字体与按钮）";
-      }
-    }
-    if (elderToggle) {
-      syncElderControls(readLocal(ELDER_KEY) === "true");
-      elderToggle.addEventListener("click", () => {
-        const next = readLocal(ELDER_KEY) !== "true";
-        writeLocal(ELDER_KEY, String(next));
-        syncElderControls(next);
+      document.querySelectorAll("[data-elder-toggle]").forEach(toggle => {
+        toggle.setAttribute("aria-pressed", String(enabled));
+        const labelOn = toggle.dataset.elderLabelOn || "已开启长辈大字模式（点击关闭）";
+        const labelOff = toggle.dataset.elderLabelOff || "开启长辈大字模式（放大字体与按钮）";
+        toggle.textContent = enabled ? labelOn : labelOff;
       });
     }
+    syncElderControls(readLocal(ELDER_KEY) === "true");
+    document.addEventListener("click", event => {
+      const toggle = event.target?.closest?.("[data-elder-toggle]");
+      if (!toggle) return;
+      const next = readLocal(ELDER_KEY) !== "true";
+      writeLocal(ELDER_KEY, String(next));
+      syncElderControls(next);
+    });
 
     // Custom background image & opacity controls
     const bgInput = document.querySelector("#bg-image-input");

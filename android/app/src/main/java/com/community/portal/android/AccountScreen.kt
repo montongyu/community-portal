@@ -230,6 +230,12 @@ internal fun AccountScreen(
                                                     onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
                                                     onOpenMessages = openMessages,
                                                 )
+                                                WorkbenchElderModeCard(
+                                                    enabled = appearance.elderMode,
+                                                    onToggle = { enabled ->
+                                                        onAppearanceChange(appearance.copy(elderMode = enabled))
+                                                    },
+                                                )
                                             }
                                             val section = when (activePage) {
                                                 WorkspacePage.Home -> WorkbenchSection.Tasks
@@ -768,6 +774,49 @@ private fun DrawerItemRow(
                 overflow = TextOverflow.Ellipsis,
             )
             if (badgeCount > 0) UnreadBadge(badgeCount)
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchElderModeCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        onClick = { onToggle(!enabled) },
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = if (enabled) colors.primaryContainer.copy(alpha = 0.45f) else colors.surface,
+        border = BorderStroke(
+            if (enabled) 1.25.dp else 0.75.dp,
+            if (enabled) colors.primary else colors.outlineVariant,
+        ),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = if (enabled) "长辈模式已开启" else "开启长辈模式",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onSurface,
+                )
+                Text(
+                    text = if (enabled) "全站字号与按钮热区已放大，点击可切回标准" else "一键放大字体与点击区域，阅读更清晰",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+            )
         }
     }
 }

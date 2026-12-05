@@ -936,13 +936,6 @@ internal fun HealthScreen(
                                     }
                                 }
                             }
-
-                            Text(
-                                text = "温馨提示：社区健康档案仅作日常居家记录与服药提醒，不替代专业医师诊疗建议；如血压、血糖持续异常或身体不适，请及时就医。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
-                            )
                         }
                     }
                 }

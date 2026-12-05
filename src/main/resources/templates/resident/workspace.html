@@ -12,6 +12,11 @@
         站内消息 <span class="status" th:text="|${unreadMessages} 条未读|">0 条未读</span>
       </a>
       <a class="button quiet" th:href="@{/resident/incidents}">异常查询</a>
+      <button class="button quiet workbench-elder-toggle" type="button"
+              data-elder-toggle
+              data-elder-label-off="开启长辈模式"
+              data-elder-label-on="已开启长辈模式"
+              aria-pressed="false">开启长辈模式</button>
     </div>
   </header>
 

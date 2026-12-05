@@ -1036,16 +1036,35 @@
   font-weight: 600;
 }
 
+.workbench-elder-toggle[aria-pressed="true"] {
+  background: #ecfdf5;
+  border-color: #15803d;
+  color: #166534;
+  font-weight: 700;
+}
+
+:root[data-color-mode="dark"] .workbench-elder-toggle[aria-pressed="true"] {
+  background: #132d21;
+  border-color: #34d399;
+  color: #6ee7b7;
+}
+
 html[data-elder-mode="true"] {
-  font-size: 120%;
+  font-size: 125%;
+  --muted: #3f3f46;
+}
+
+html[data-elder-mode="true"][data-color-mode="dark"] {
+  --muted: #d4d4d8;
 }
 
 html[data-elder-mode="true"] :is(button, .button, input, select, textarea) {
-  min-height: 48px;
+  min-height: 50px;
 }
 
 html[data-elder-mode="true"] body {
-  line-height: 1.65;
+  line-height: 1.7;
+  letter-spacing: 0.015em;
 }
 
 
