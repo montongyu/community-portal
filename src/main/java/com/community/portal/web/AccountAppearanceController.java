@@ -41,7 +41,7 @@ class AccountAppearanceController {
       long accountId, String mode, Integer hue, String avatarId, String displayName) {}
 
   private static final String EDIT_AVATAR =
-      "redirect:/account/profile?edit=true#profile-avatar-settings";
+      "redirect:/account/profile?edit=true&tab=avatar";
 
   static final List<Avatar> AVATARS =
       List.of(
@@ -70,14 +70,37 @@ class AccountAppearanceController {
   String profile(
       @RequestParam(defaultValue = "false") boolean editName,
       @RequestParam(defaultValue = "false") boolean edit,
+      @RequestParam(defaultValue = "false") boolean avatar,
+      @RequestParam(required = false) String tab,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
     requireActive(actor);
     model.addAttribute("profile", profiles.profile(actor));
     model.addAttribute("avatars", AVATARS);
-    model.addAttribute("editing", edit || editName);
+    model.addAttribute(
+        "editing", edit || editName || avatar || (tab != null && !tab.isBlank()));
+    model.addAttribute("editTab", resolveEditTab(tab, avatar, model));
     model.addAttribute("displayNameLength", IdentityService.DISPLAY_NAME_LENGTH);
     return "resident/profile";
+  }
+
+  private String resolveEditTab(String tab, boolean avatar, Model model) {
+    if (model.containsAttribute("passwordError")) {
+      return "password";
+    }
+    if (model.containsAttribute("avatarSaved") || model.containsAttribute("avatarError")) {
+      return "avatar";
+    }
+    if (model.containsAttribute("profileError")) {
+      return "basic";
+    }
+    if (tab != null) {
+      String clean = tab.strip().toLowerCase();
+      if ("password".equals(clean) || "avatar".equals(clean) || "basic".equals(clean)) {
+        return clean;
+      }
+    }
+    return avatar ? "avatar" : "basic";
   }
 
   @PostMapping({"/account/profile", "/resident/profile/name"})
@@ -104,7 +127,7 @@ class AccountAppearanceController {
       model.addAttribute("nameInput", displayName);
       model.addAttribute("phoneInput", phone == null ? "" : phone);
       model.addAttribute("emailInput", email == null ? "" : email);
-      return profile(true, true, actor, model);
+      return profile(true, true, false, "basic", actor, model);
     }
     redirect.addFlashAttribute("nameSaved", "个人资料已保存。");
     return "redirect:/account/profile";
@@ -126,7 +149,7 @@ class AccountAppearanceController {
     } catch (ResponseStatusException failure) {
       response.setStatus(failure.getStatusCode().value());
       model.addAttribute("passwordError", failure.getReason());
-      return profile(false, true, actor, model);
+      return profile(false, true, false, "password", actor, model);
     }
     new org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler()
         .logout(request, response, authentication);

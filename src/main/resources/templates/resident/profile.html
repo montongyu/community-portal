@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org" th:replace="~{layout :: frame('个人信息', ~{::main})}">
 <main>
-  <section class="panel">
-    <h1 th:text="${editing ? '编辑个人资料' : '个人信息'}">个人信息</h1>
-    <a class="profile-avatar" th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'" aria-label="编辑头像">
+  <section class="panel" th:unless="${editing}">
+    <h1>个人信息</h1>
+    <a class="profile-avatar" th:href="@{/account/profile(edit=true,tab='avatar')}" aria-label="更换头像">
       <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span><span>更换头像</span>
     </a>
     <p data-operation-result="success" class="notice" role="status" th:if="${nameSaved}" th:text="${nameSaved}"></p>
@@ -12,50 +12,123 @@
       <dt>身份</dt><dd th:text="${currentActor.role.identityName}"></dd>
       <dt>所属社区</dt><dd th:text="${currentActor.communityName}"></dd>
       <dt>审核状态</dt><dd th:text="${profile.accountStatus == 'ENABLED' ? '已启用' : profile.accountStatus}"></dd>
-      <th:block th:unless="${editing}">
-        <dt>显示姓名</dt><dd th:text="${currentActor.displayName}"></dd>
-        <dt>手机号</dt><dd th:text="${profile.phone ?: '未填写'}"></dd>
-        <dt>邮箱</dt><dd th:text="${profile.email ?: '未填写'}"></dd>
-      </th:block>
+      <dt>显示姓名</dt><dd th:text="${currentActor.displayName}"></dd>
+      <dt>手机号</dt><dd th:text="${profile.phone ?: '未填写'}"></dd>
+      <dt>邮箱</dt><dd th:text="${profile.email ?: '未填写'}"></dd>
     </dl>
-    <form th:if="${editing}" method="post" class="stack" th:action="@{/account/profile}">
-      <label>显示姓名<input name="displayName" autocomplete="name" required th:maxlength="${displayNameLength}"
-         th:value="${nameInput == null ? currentActor.displayName : nameInput}"></label>
-      <label>手机号<input name="phone" type="tel" autocomplete="tel" maxlength="32"
-         th:value="${phoneInput == null ? profile.phone : phoneInput}"></label>
-      <label>邮箱（选填）<input name="email" type="email" autocomplete="email" maxlength="254"
-         th:value="${emailInput == null ? profile.email : emailInput}"></label>
-      <p class="notice error" role="alert" th:if="${profileError}" th:text="${profileError}"></p>
-      <div class="action-row">
-        <button type="submit">保存资料</button>
-        <a class="button quiet" th:href="@{/account/profile}">取消</a>
+    <div class="action-row">
+      <a class="button" th:href="@{/account/profile(edit=true,tab='basic')}">编辑个人资料</a>
+      <a class="button quiet" th:if="${currentActor.role.name() == 'CARER'}" th:href="@{/staff/carer/qualification}">照护接单资格</a>
+      <form method="post" th:action="@{/logout}"><button class="quiet" type="submit">退出登录</button></form>
+    </div>
+  </section>
+
+  <section class="panel stack" th:if="${editing}">
+    <script defer th:src="@{/assets/portal-profile-editor.js(v='prof1')}"></script>
+    <div class="profile-edit-header">
+      <h1>编辑个人资料</h1>
+      <a class="button quiet" th:href="@{/account/profile}">返回个人信息</a>
+    </div>
+
+    <nav class="square-tabs profile-edit-tabs" data-profile-tabs aria-label="编辑个人资料分组">
+      <a class="button" data-profile-tab="basic"
+         th:href="@{/account/profile(edit=true,tab='basic')}"
+         th:aria-current="${editTab == 'basic' ? 'page' : null}">基本资料</a>
+      <a class="button" data-profile-tab="password"
+         th:href="@{/account/profile(edit=true,tab='password')}"
+         th:aria-current="${editTab == 'password' ? 'page' : null}">修改密码</a>
+      <a class="button" data-profile-tab="avatar"
+         th:href="@{/account/profile(edit=true,tab='avatar')}"
+         th:aria-current="${editTab == 'avatar' ? 'page' : null}">更改头像</a>
+    </nav>
+
+    <p data-operation-result="success" class="notice" role="status" th:if="${nameSaved}" th:text="${nameSaved}"></p>
+
+    <div class="profile-edit-panel stack" data-profile-panel="basic" th:hidden="${editTab != 'basic'}">
+      <dl class="details profile-readonly-summary">
+        <dt>用户名</dt><dd th:text="${profile.username}"></dd>
+        <dt>身份</dt><dd th:text="${currentActor.role.identityName}"></dd>
+        <dt>所属社区</dt><dd th:text="${currentActor.communityName}"></dd>
+        <dt>审核状态</dt><dd th:text="${profile.accountStatus == 'ENABLED' ? '已启用' : profile.accountStatus}"></dd>
+      </dl>
+      <form method="post" class="stack" th:action="@{/account/profile}" data-dirty-track="basic">
+        <label>显示姓名<input name="displayName" autocomplete="name" required th:maxlength="${displayNameLength}"
+           th:value="${nameInput == null ? currentActor.displayName : nameInput}"></label>
+        <label>手机号<input name="phone" type="tel" autocomplete="tel" maxlength="32"
+           th:value="${phoneInput == null ? profile.phone : phoneInput}"></label>
+        <label>邮箱（选填）<input name="email" type="email" autocomplete="email" maxlength="254"
+           th:value="${emailInput == null ? profile.email : emailInput}"></label>
+        <p class="notice error" role="alert" th:if="${profileError}" th:text="${profileError}"></p>
+        <div class="action-row">
+          <button type="submit">保存资料</button>
+          <a class="button quiet" th:href="@{/account/profile}">取消</a>
+        </div>
+      </form>
+    </div>
+
+    <div class="profile-edit-panel stack" data-profile-panel="password" th:hidden="${editTab != 'password'}">
+      <p class="secondary">为保障账号安全，修改密码后将自动退出当前登录，请使用新密码重新登录。</p>
+      <form class="stack" method="post" th:action="@{/account/profile/password}" data-password-form data-dirty-track="password">
+        <label>当前密码
+          <span class="password-field">
+            <input type="password" name="currentPassword" autocomplete="current-password" required>
+            <button type="button" class="quiet password-toggle-btn" data-password-toggle aria-pressed="false">显示</button>
+          </span>
+        </label>
+        <label>新密码
+          <span class="password-field">
+            <input type="password" name="newPassword" autocomplete="new-password" minlength="8" required>
+            <button type="button" class="quiet password-toggle-btn" data-password-toggle aria-pressed="false">显示</button>
+          </span>
+        </label>
+        <label>确认新密码
+          <span class="password-field">
+            <input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required>
+            <button type="button" class="quiet password-toggle-btn" data-password-toggle aria-pressed="false">显示</button>
+          </span>
+        </label>
+        <ul class="password-checklist" aria-live="polite">
+          <li data-pw-rule="length">新密码至少 8 位字符</li>
+          <li data-pw-rule="match">两次输入的新密码一致</li>
+          <li data-pw-rule="different">新密码与当前密码不同</li>
+        </ul>
+        <p class="notice error" role="alert" th:if="${passwordError}" th:text="${passwordError}"></p>
+        <div class="action-row">
+          <button type="submit">确认修改密码</button>
+          <a class="button quiet" th:href="@{/account/profile}">取消</a>
+        </div>
+      </form>
+    </div>
+
+    <div class="profile-edit-panel stack" data-profile-panel="avatar" th:hidden="${editTab != 'avatar'}">
+      <div class="profile-avatar-hero">
+        <div class="profile-avatar-preview" data-avatar-preview>
+          <span th:replace="~{appearance :: avatar(${currentActor.avatarId})}"></span>
+        </div>
+        <div class="stack" style="gap: 4px;">
+          <strong>当前头像预览</strong>
+          <small class="secondary">上传照片或点击下方系统头像时，上方圆形预览会同步更新。</small>
+        </div>
       </div>
-    </form>
-    <div class="profile-edit-options stack" th:if="${editing}">
-      <details id="profile-password" th:open="${passwordError != null}">
-        <summary>修改密码</summary>
-        <form class="stack" method="post" th:action="@{/account/profile/password}">
-          <label>当前密码<input type="password" name="currentPassword" autocomplete="current-password" required></label>
-          <label>新密码<input type="password" name="newPassword" autocomplete="new-password" minlength="8" required></label>
-          <label>确认新密码<input type="password" name="confirmPassword" autocomplete="new-password" minlength="8" required></label>
-          <p class="notice error" role="alert" th:if="${passwordError}" th:text="${passwordError}"></p>
-          <button type="submit">修改密码</button>
-        </form>
-      </details>
-      <details id="profile-avatar-settings" class="avatar-settings"
-               th:open="${param.avatar != null || avatarSaved != null || avatarError != null}">
-        <summary>更改头像</summary>
-        <p data-operation-result="success" class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
-        <p data-operation-result="error" class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
+
+      <p data-operation-result="success" class="notice" role="status" th:if="${avatarSaved}" th:text="${avatarSaved}"></p>
+      <p data-operation-result="error" class="notice error" role="alert" th:if="${avatarError}" th:text="${avatarError}"></p>
+
+      <div class="profile-avatar-card stack">
+        <h2>上传自定义头像</h2>
+        <p class="secondary">支持 JPG、PNG、WebP 格式，建议正方形图片，大小不超过 5MB。</p>
         <form method="post" enctype="multipart/form-data"
-              th:action="@{/account/avatar/upload}" class="stack" data-avatar-upload>
-          <label>上传图片<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
+              th:action="@{/account/avatar/upload}" class="stack" data-avatar-upload data-dirty-track="avatar-upload">
+          <label>选择本地图片<input type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
           <div class="action-row">
-            <span class="account-avatar upload-preview" hidden><img alt="所选头像预览"></span>
             <button type="submit">保存上传头像</button>
           </div>
         </form>
-        <form method="post" th:action="@{/account/avatar}" class="stack" data-avatar-form>
+      </div>
+
+      <div class="profile-avatar-card stack">
+        <h2>选择系统预设头像</h2>
+        <form method="post" th:action="@{/account/avatar}" class="stack" data-avatar-form data-dirty-track="avatar-preset">
           <fieldset class="avatar-choices">
             <legend class="sr-only">头像预览</legend>
             <label th:each="choice : ${avatars}">
@@ -67,16 +140,11 @@
             </label>
           </fieldset>
           <div class="action-row">
-            <button type="submit">保存头像</button>
+            <button type="submit">保存系统头像</button>
             <button class="quiet" type="button" data-reset-avatar>恢复姓名首字</button>
           </div>
         </form>
-      </details>
-    </div>
-    <div class="action-row">
-      <a class="button quiet" th:unless="${editing}" th:href="@{/account/profile(edit=true)}">编辑个人资料</a>
-      <a class="button" th:if="${currentActor.role.name() == 'CARER'}" th:href="@{/staff/carer/qualification}">照护接单资格</a>
-      <form method="post" th:action="@{/logout}"><button class="quiet" type="submit">退出登录</button></form>
+      </div>
     </div>
   </section>
 </main>

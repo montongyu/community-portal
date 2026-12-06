@@ -15,11 +15,11 @@
       }
     } catch {}
   </script>
-  <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js(v='hue2')}"></script>
+  <script th:if="${currentActor != null}" th:src="@{/assets/portal-appearance.js(v='hue3')}"></script>
   <script th:if="${currentActor != null}" th:src="@{/assets/portal-navigation.js}"></script>
   <link rel="stylesheet" th:href="@{/assets/portal.css(v='hue2')}">
   <link rel="stylesheet" th:href="@{/assets/portal-operations.css(v='cal2')}">
-  <link rel="stylesheet" th:href="@{/assets/portal-modules.css(v='hh1')}">
+  <link rel="stylesheet" th:href="@{/assets/portal-modules.css(v='prof1')}">
   <script defer th:src="@{/assets/portal-choices.js(v='choice1')}"></script>
   <script defer th:src="@{/assets/portal-lightbox.js(v='lb1')}"></script>
   <link th:if="${currentActor != null}" rel="stylesheet" th:href="@{/assets/portal-navigation.css}">
@@ -74,7 +74,7 @@
             <a th:href="@{/help(module=${portalPath})}">帮助</a>
             <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
                th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
-            <a th:href="@{/account/profile(edit=true,avatar=true)} + '#profile-avatar-settings'">更换头像</a>
+            <a th:href="@{/account/profile(edit=true,tab='avatar')}">更换头像</a>
             <form class="sidebar-account-logout" method="post" th:action="@{/logout}">
               <button type="submit">退出登录</button>
             </form>

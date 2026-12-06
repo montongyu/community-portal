@@ -340,35 +340,44 @@
       });
     }
 
-    const avatarForm = document.querySelector("[data-avatar-form]");
+    const profileEditorManaged = Boolean(document.querySelector("[data-profile-tabs]"));
+    const avatarForm = profileEditorManaged ? null : document.querySelector("[data-avatar-form]");
     if (avatarForm) {
       const updateAvatarPreview = () => {
-        const choice = avatarForm.querySelector("input:checked").nextElementSibling;
-        document.querySelector(".profile-avatar .account-avatar")
-          .replaceWith(choice.querySelector(".account-avatar").cloneNode(true));
+        const choice = avatarForm.querySelector("input:checked")?.nextElementSibling;
+        const preview = document.querySelector(".profile-avatar .account-avatar");
+        const nextAvatar = choice?.querySelector(".account-avatar");
+        if (preview && nextAvatar) {
+          preview.replaceWith(nextAvatar.cloneNode(true));
+        }
       };
       avatarForm.addEventListener("change", updateAvatarPreview);
-      avatarForm.querySelector("[data-reset-avatar]").addEventListener("click", () => {
-        avatarForm.querySelector('input[value="initial"]').checked = true;
-        updateAvatarPreview();
-      });
-    }
-    const upload = document.querySelector("[data-avatar-upload]");
-    if (upload) {
-      const input = upload.elements.image;
-      const preview = upload.querySelector(".upload-preview");
-      const image = preview.querySelector("img");
-      let previewUrl;
-      input.addEventListener("change", () => {
-        if (previewUrl) URL.revokeObjectURL(previewUrl);
-        preview.hidden = !input.files.length;
-        if (input.files.length) {
-          previewUrl = URL.createObjectURL(input.files[0]);
-          image.src = previewUrl;
-        } else {
-          image.removeAttribute("src");
+      avatarForm.querySelector("[data-reset-avatar]")?.addEventListener("click", () => {
+        const initialInput = avatarForm.querySelector('input[value="initial"]');
+        if (initialInput) {
+          initialInput.checked = true;
+          updateAvatarPreview();
         }
       });
+    }
+    const upload = profileEditorManaged ? null : document.querySelector("[data-avatar-upload]");
+    if (upload) {
+      const input = upload.elements?.image;
+      const preview = upload.querySelector(".upload-preview");
+      const image = preview?.querySelector("img");
+      let previewUrl;
+      if (input && preview && image) {
+        input.addEventListener("change", () => {
+          if (previewUrl) URL.revokeObjectURL(previewUrl);
+          preview.hidden = !input.files.length;
+          if (input.files.length) {
+            previewUrl = URL.createObjectURL(input.files[0]);
+            image.src = previewUrl;
+          } else {
+            image.removeAttribute("src");
+          }
+        });
+      }
     }
 
     // A browser may restore the previous document and its old account settings from history.
