@@ -91,7 +91,7 @@ class HealthController {
             memberItemId, medicineName, dosage, mealTiming, remindTime, endDate, note),
         actor);
     redirect.addFlashAttribute("operationSaved", "已添加每日服药提醒计划。");
-    return "redirect:/resident/health?tab=today" + memberSuffix(memberItemId);
+    return "redirect:/resident/health?tab=plan" + memberSuffix(memberItemId);
   }
 
   @PostMapping("/resident/health/medications/{id}/toggle-active")
@@ -102,7 +102,7 @@ class HealthController {
       RedirectAttributes redirect) {
     health.togglePlan(id, actor);
     redirect.addFlashAttribute("operationSaved", "已更新用药计划状态。");
-    return "redirect:/resident/health?tab=history" + memberSuffix(memberItemId);
+    return "redirect:/resident/health?tab=plan" + memberSuffix(memberItemId);
   }
 
   @PostMapping("/resident/health/medications/{id}/dose")

@@ -2,7 +2,7 @@
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
       th:replace="~{layout :: frame('健康与用药守护', ~{::main})}">
 <main class="mutual-page health-page">
-  <script defer th:src="@{/assets/health-board.js}"></script>
+  <script defer th:src="@{/assets/health-board.js(v='plan1')}"></script>
 
   <header class="mutual-hero health-hero-row">
     <div>
@@ -49,11 +49,11 @@
       <a class="button quiet" th:href="@{/resident/health(tab='today',member=${board.selectedMemberId})}"
          th:aria-current="${healthTab == 'today' ? 'page' : null}">今日用药</a>
       <a class="button quiet" th:href="@{/resident/health(tab='plan',member=${board.selectedMemberId})}"
-         th:aria-current="${healthTab == 'plan' ? 'page' : null}">新增用药计划</a>
+         th:aria-current="${healthTab == 'plan' ? 'page' : null}">用药计划</a>
       <a class="button quiet" th:href="@{/resident/health(tab='vitals',member=${board.selectedMemberId})}"
          th:aria-current="${healthTab == 'vitals' ? 'page' : null}">血压与血糖</a>
       <a class="button quiet" th:href="@{/resident/health(tab='history',member=${board.selectedMemberId})}"
-         th:aria-current="${healthTab == 'history' ? 'page' : null}">历史与计划</a>
+         th:aria-current="${healthTab == 'history' ? 'page' : null}">体征记录</a>
     </nav>
   </div>
 
@@ -66,7 +66,7 @@
         </button>
       </div>
       <p class="secondary" th:if="${board.todayDoses.empty}">
-        当前尚未添加每日用药计划，请切换到「<a th:href="@{/resident/health(tab='plan',member=${board.selectedMemberId})}">新增用药计划</a>」添加药品与提醒时间。
+        当前尚未添加每日用药计划，请切换到「<a th:href="@{/resident/health(tab='plan',member=${board.selectedMemberId})}">用药计划</a>」添加药品与提醒时间。
       </p>
       <ul class="record-list mutual-task-list" th:unless="${board.todayDoses.empty}">
         <li class="mutual-task-card health-dose-card"
@@ -98,23 +98,50 @@
   </th:block>
 
   <th:block th:if="${healthTab == 'plan'}">
-    <section class="panel stack">
-      <h2>添加每日用药提醒计划</h2>
-      <form class="stack" method="post" th:action="@{/resident/health/medications}">
-        <input type="hidden" name="memberItemId" th:value="${board.selectedMemberId}">
-        <div class="form-grid">
-          <label>药品名称<input name="medicineName" required maxlength="80" placeholder="例如：苯磺酸氨氯地平片"></label>
-          <label>每次用量<input name="dosage" required maxlength="60" placeholder="例如：1 片（5mg）"></label>
-          <label>服用方式<select name="mealTiming">
-            <option th:each="item : ${mealTimings}" th:value="${item}" th:text="${item.label}"></option>
-          </select></label>
-          <label>每日提醒时间<input name="remindTime" type="time" value="08:00" required></label>
-          <label>结束日期（长期服用可留空）<input name="endDate" type="date"></label>
-          <label>补充嘱咐<input name="note" maxlength="200" placeholder="例如：温水送服"></label>
-        </div>
-        <div class="action-row"><button type="submit">保存用药计划</button></div>
-      </form>
-    </section>
+    <div class="health-plan-grid">
+      <section class="panel stack">
+        <h2>每日用药计划管理</h2>
+        <p class="secondary" th:if="${board.plans.empty}">尚未配置任何用药计划，可在右侧添加常见药品提醒。</p>
+        <ul class="record-list mutual-task-list" th:unless="${board.plans.empty}">
+          <li class="mutual-task-card" th:each="plan : ${board.plans}">
+            <div class="mutual-task-head">
+              <strong th:text="|${plan.medicineName} · ${plan.dosage}|"></strong>
+              <span class="status" th:text="${plan.active ? '生效中' : '已停用'}"></span>
+            </div>
+            <div class="mutual-task-meta">
+              <span th:text="|每日 ${plan.remindTime}|"></span>
+              <span th:text="${plan.mealTiming.label}"></span>
+              <span th:if="${plan.endDate != null}" th:text="|截至 ${plan.endDate}|"></span>
+              <span th:if="${plan.note != ''}" th:text="${plan.note}"></span>
+            </div>
+            <div class="action-row">
+              <form method="post" th:action="@{/resident/health/medications/{id}/toggle-active(id=${plan.id})}">
+                <input type="hidden" name="memberItemId" th:value="${board.selectedMemberId}">
+                <button type="submit" class="quiet" th:text="${plan.active ? '暂停此提醒' : '重新启用'}"></button>
+              </form>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel stack">
+        <h2>添加每日用药提醒计划</h2>
+        <form class="stack" method="post" th:action="@{/resident/health/medications}">
+          <input type="hidden" name="memberItemId" th:value="${board.selectedMemberId}">
+          <div class="form-grid">
+            <label>药品名称<input name="medicineName" required maxlength="80" placeholder="例如：苯磺酸氨氯地平片"></label>
+            <label>每次用量<input name="dosage" required maxlength="60" placeholder="例如：1 片（5mg）"></label>
+            <label>服用方式<select name="mealTiming">
+              <option th:each="item : ${mealTimings}" th:value="${item}" th:text="${item.label}"></option>
+            </select></label>
+            <label>每日提醒时间<input name="remindTime" type="time" value="08:00" required></label>
+            <label>结束日期（长期服用可留空）<input name="endDate" type="date"></label>
+            <label>补充嘱咐<input name="note" maxlength="200" placeholder="例如：温水送服"></label>
+          </div>
+          <div class="action-row"><button type="submit">保存用药计划</button></div>
+        </form>
+      </section>
+    </div>
   </th:block>
 
   <th:block th:if="${healthTab == 'vitals'}">
@@ -172,10 +199,18 @@
 
   <th:block th:if="${healthTab == 'history'}">
     <section class="panel stack">
-      <h2>近期血压与血糖记录</h2>
+      <div class="health-section-head">
+        <h2>近期血压与血糖记录</h2>
+        <div class="health-filter-pills" role="group" aria-label="按体征类型筛选" th:unless="${board.vitals.empty}">
+          <button type="button" class="quiet" data-vital-filter="ALL" aria-pressed="true">全部</button>
+          <button type="button" class="quiet" data-vital-filter="BLOOD_PRESSURE" aria-pressed="false">仅血压</button>
+          <button type="button" class="quiet" data-vital-filter="BLOOD_GLUCOSE" aria-pressed="false">仅血糖</button>
+        </div>
+      </div>
       <p class="secondary" th:if="${board.vitals.empty}">暂无血压或血糖测量记录。</p>
+      <p class="secondary" data-vital-empty hidden>当前筛选条件下暂无测量记录。</p>
       <ul class="record-list mutual-task-list" th:unless="${board.vitals.empty}">
-        <li class="mutual-task-card" th:each="item : ${board.vitals}">
+        <li class="mutual-task-card" th:each="item : ${board.vitals}" th:attr="data-vital-kind=${item.kind.name()}">
           <div class="mutual-task-head">
             <strong th:text="|${item.kind.label} · ${item.summaryText}|"></strong>
             <span class="status" th:text="${item.level.label}"></span>
@@ -185,31 +220,6 @@
             <span th:if="${item.note != ''}" th:text="${item.note}"></span>
           </div>
           <p class="secondary mutual-task-desc" th:text="${item.adviceText}"></p>
-        </li>
-      </ul>
-    </section>
-
-    <section class="panel stack">
-      <h2>每日用药计划管理</h2>
-      <p class="secondary" th:if="${board.plans.empty}">尚未配置任何用药计划。</p>
-      <ul class="record-list mutual-task-list" th:unless="${board.plans.empty}">
-        <li class="mutual-task-card" th:each="plan : ${board.plans}">
-          <div class="mutual-task-head">
-            <strong th:text="|${plan.medicineName} · ${plan.dosage}|"></strong>
-            <span class="status" th:text="${plan.active ? '生效中' : '已停用'}"></span>
-          </div>
-          <div class="mutual-task-meta">
-            <span th:text="|每日 ${plan.remindTime}|"></span>
-            <span th:text="${plan.mealTiming.label}"></span>
-            <span th:if="${plan.endDate != null}" th:text="|截至 ${plan.endDate}|"></span>
-            <span th:if="${plan.note != ''}" th:text="${plan.note}"></span>
-          </div>
-          <div class="action-row">
-            <form method="post" th:action="@{/resident/health/medications/{id}/toggle-active(id=${plan.id})}">
-              <input type="hidden" name="memberItemId" th:value="${board.selectedMemberId}">
-              <button type="submit" class="quiet" th:text="${plan.active ? '暂停此提醒' : '重新启用'}"></button>
-            </form>
-          </div>
         </li>
       </ul>
     </section>

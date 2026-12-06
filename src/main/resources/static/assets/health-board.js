@@ -121,6 +121,23 @@
   }
 
   root.addEventListener("click", event => {
+    const filterBtn = event.target.closest("[data-vital-filter]");
+    if (filterBtn) {
+      const kind = filterBtn.dataset.vitalFilter;
+      root.querySelectorAll("[data-vital-filter]").forEach(b => {
+        b.setAttribute("aria-pressed", String(b === filterBtn));
+      });
+      let visibleCount = 0;
+      root.querySelectorAll("[data-vital-kind]").forEach(card => {
+        const show = kind === "ALL" || card.dataset.vitalKind === kind;
+        card.hidden = !show;
+        if (show) visibleCount++;
+      });
+      const emptyHint = root.querySelector("[data-vital-empty]");
+      if (emptyHint) emptyHint.hidden = visibleCount > 0;
+      return;
+    }
+
     const btn = event.target.closest("[data-speak-meds]");
     if (!btn) return;
     if (!("speechSynthesis" in window)) {

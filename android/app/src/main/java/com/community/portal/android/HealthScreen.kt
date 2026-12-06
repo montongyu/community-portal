@@ -70,9 +70,9 @@ import java.util.Locale
 
 private enum class HealthTab(val label: String) {
     Today("今日用药"),
-    Plan("新增用药计划"),
+    Plan("用药计划"),
     Vitals("血压与血糖"),
-    History("历史与计划"),
+    History("体征记录"),
 }
 
 @Composable
@@ -113,7 +113,8 @@ internal fun HealthScreen(
     var endDate by rememberSaveable { mutableStateOf("") }
     var planNote by rememberSaveable { mutableStateOf("") }
 
-    // Vitals form state
+    // Vitals form & history filter state
+    var historyFilter by rememberSaveable { mutableStateOf("ALL") }
     var systolicText by rememberSaveable { mutableStateOf("") }
     var diastolicText by rememberSaveable { mutableStateOf("") }
     var heartRateText by rememberSaveable { mutableStateOf("") }
@@ -278,7 +279,6 @@ internal fun HealthScreen(
                 dosage = ""
                 planNote = ""
                 endDate = ""
-                activeTab = HealthTab.Today
                 notice = updated.field("message").ifBlank { "已新增每日服药提醒计划。" }
             } catch (failure: Exception) {
                 error = problem(failure)
@@ -627,6 +627,65 @@ internal fun HealthScreen(
                                 }
 
                                 HealthTab.Plan -> {
+                                    Text(
+                                        "每日用药计划管理",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    if (plans.isEmpty()) {
+                                        PortalEmptyCard("暂无每日用药计划，可在下方表单添加常用药提醒。")
+                                    } else {
+                                        plans.forEach { plan ->
+                                            val planId = plan.optLong("id", 0L)
+                                            val active = plan.optBoolean("active", true)
+                                            PortalCard {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                ) {
+                                                    Text(
+                                                        text = plan.field("medicineName"),
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
+                                                    StatusPill(
+                                                        text = if (active) "提醒中" else "已停用",
+                                                        tone = if (active) PortalTone.Primary else PortalTone.Neutral,
+                                                    )
+                                                }
+                                                Text(
+                                                    text = "${plan.field("remindTime")} · ${plan.field("mealTimingLabel")} · ${plan.field("dosage")}",
+                                                    style = MaterialTheme.typography.bodyLarge,
+                                                )
+                                                val until = plan.field("endDate")
+                                                if (until.isNotBlank()) {
+                                                    Text(
+                                                        text = "截止日期：$until",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                val noteText = plan.field("note")
+                                                if (noteText.isNotBlank()) {
+                                                    Text(
+                                                        text = "备注：$noteText",
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                OutlinedButton(
+                                                    onClick = { togglePlanActive(planId) },
+                                                    enabled = !saving,
+                                                    modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                ) {
+                                                    Text(if (active) "暂停该用药提醒" else "重新启用提醒")
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     PortalCard {
                                         Text(
                                             "添加每日用药提醒计划",
@@ -814,10 +873,33 @@ internal fun HealthScreen(
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
-                                    if (vitals.isEmpty()) {
-                                        PortalEmptyCard("还没有血压或血糖记录，请切换到「血压与血糖」页签登记。")
+                                    val filteredVitals = if (historyFilter == "ALL") {
+                                        vitals
                                     } else {
-                                        vitals.forEach { vital ->
+                                        vitals.filter { it.field("kind") == historyFilter }
+                                    }
+                                    if (vitals.isNotEmpty()) {
+                                        PortalSegmentedTabs(
+                                            options = listOf(
+                                                "ALL" to "全部",
+                                                "BLOOD_PRESSURE" to "仅血压",
+                                                "BLOOD_GLUCOSE" to "仅血糖",
+                                            ),
+                                            selected = historyFilter,
+                                            onSelect = { historyFilter = it },
+                                            enabled = !saving,
+                                        )
+                                    }
+                                    if (filteredVitals.isEmpty()) {
+                                        PortalEmptyCard(
+                                            if (vitals.isEmpty()) {
+                                                "还没有血压或血糖记录，请切换到「血压与血糖」页签登记。"
+                                            } else {
+                                                "当前筛选条件下暂无测量记录。"
+                                            },
+                                        )
+                                    } else {
+                                        filteredVitals.forEach { vital ->
                                             val isBp = vital.field("kind") == "BLOOD_PRESSURE"
                                             PortalCard {
                                                 Row(
@@ -863,65 +945,6 @@ internal fun HealthScreen(
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    Text(
-                                        "全部每日用药计划",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    if (plans.isEmpty()) {
-                                        PortalEmptyCard("暂无每日用药计划。")
-                                    } else {
-                                        plans.forEach { plan ->
-                                            val planId = plan.optLong("id", 0L)
-                                            val active = plan.optBoolean("active", true)
-                                            PortalCard {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Text(
-                                                        text = plan.field("medicineName"),
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                    )
-                                                    StatusPill(
-                                                        text = if (active) "提醒中" else "已停用",
-                                                        tone = if (active) PortalTone.Primary else PortalTone.Neutral,
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "${plan.field("remindTime")} · ${plan.field("mealTimingLabel")} · ${plan.field("dosage")}",
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                )
-                                                val until = plan.field("endDate")
-                                                if (until.isNotBlank()) {
-                                                    Text(
-                                                        text = "截止日期：$until",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                                val noteText = plan.field("note")
-                                                if (noteText.isNotBlank()) {
-                                                    Text(
-                                                        text = "备注：$noteText",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                                OutlinedButton(
-                                                    onClick = { togglePlanActive(planId) },
-                                                    enabled = !saving,
-                                                    modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
-                                                    shape = RoundedCornerShape(12.dp),
-                                                ) {
-                                                    Text(if (active) "暂停该用药提醒" else "重新启用提醒")
                                                 }
                                             }
                                         }
