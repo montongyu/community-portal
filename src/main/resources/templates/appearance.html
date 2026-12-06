@@ -38,6 +38,26 @@
         </div>
         <input id="theme-hue" type="range" min="0" max="360" step="1"
                th:value="${currentActor.themeHue == null ? 220 : currentActor.themeHue}">
+        <div class="appearance-hue-presets" role="group" aria-label="快捷主题色">
+          <button class="quiet hue-preset-chip" type="button" data-hue-preset="">
+            <span class="hue-preset-dot" style="--preset-dot:#18181b" aria-hidden="true"></span>默认墨黑
+          </button>
+          <button class="quiet hue-preset-chip" type="button" data-hue-preset="162">
+            <span class="hue-preset-dot" style="--preset-dot:#1f6e58" aria-hidden="true"></span>暖居松绿
+          </button>
+          <button class="quiet hue-preset-chip" type="button" data-hue-preset="212">
+            <span class="hue-preset-dot" style="--preset-dot:#1d4ed8" aria-hidden="true"></span>深海蓝
+          </button>
+          <button class="quiet hue-preset-chip" type="button" data-hue-preset="28">
+            <span class="hue-preset-dot" style="--preset-dot:#c2410c" aria-hidden="true"></span>琥珀橙
+          </button>
+          <button class="quiet hue-preset-chip" type="button" data-hue-preset="262">
+            <span class="hue-preset-dot" style="--preset-dot:#6d28d9" aria-hidden="true"></span>鸢尾紫
+          </button>
+          <button class="quiet hue-preset-chip" type="button" data-hue-preset="348">
+            <span class="hue-preset-dot" style="--preset-dot:#be123c" aria-hidden="true"></span>山茶红
+          </button>
+        </div>
         <div class="appearance-footer">
           <button class="quiet" type="button" data-reset-appearance>恢复默认色</button>
           <span role="status" data-appearance-status></span>

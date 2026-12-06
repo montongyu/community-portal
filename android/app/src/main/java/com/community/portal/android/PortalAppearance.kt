@@ -39,7 +39,7 @@ internal data class PortalAppearance(
 )
 
 private val huePresets: List<Pair<Int?, String>> = listOf(
-    null to "默认墨黑",
+    null to "暖居松绿",
     205 to "深海蓝",
     155 to "翡翠绿",
     32 to "琥珀橙",
@@ -172,7 +172,7 @@ internal fun PortalAppearanceButtons(
                 ) {
                     AppearanceSectionTitle("主题色")
                     Text(
-                        appearance.hue?.let { "$it°" } ?: "默认墨黑",
+                        appearance.hue?.let { "$it°" } ?: "暖居松绿",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -183,7 +183,7 @@ internal fun PortalAppearanceButtons(
                 ) {
                     huePresets.forEach { (presetHue, title) ->
                         val active = appearance.hue == presetHue
-                        val swatchColor = if (presetHue == null) Color(0xFF18181B)
+                        val swatchColor = if (presetHue == null) Color(0xFF1F6E58)
                         else Color.hsl(presetHue.toFloat(), 0.58f, 0.42f)
                         Column(
                             modifier = Modifier
@@ -217,7 +217,7 @@ internal fun PortalAppearanceButtons(
                     }
                 }
                 Slider(
-                    value = (appearance.hue ?: 205).toFloat(),
+                    value = (appearance.hue ?: 162).toFloat(),
                     onValueChange = { apply(appearance.copy(hue = it.roundToInt())) },
                     valueRange = 0f..360f,
                     modifier = Modifier.semantics { contentDescription = "主题色" },

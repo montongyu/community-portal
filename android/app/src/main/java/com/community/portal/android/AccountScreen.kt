@@ -12,6 +12,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -75,6 +78,7 @@ internal fun AccountScreen(
     var error by remember { mutableStateOf(false) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var activeDueDose by remember { mutableStateOf<JSONObject?>(null) }
+    var latestHealthBoard by remember { mutableStateOf<JSONObject?>(null) }
     var requestedNotif by remember { mutableStateOf(false) }
 
     fun navigate(target: Screen) {
@@ -92,6 +96,7 @@ internal fun AccountScreen(
         bitmap = null
         profile = null
         activeDueDose = null
+        latestHealthBoard = null
         workspacePage = WorkspacePage.Home
         unreadCount = 0
         navigate(Screen.Login)
@@ -188,6 +193,7 @@ internal fun AccountScreen(
         while (true) {
             try {
                 val healthBoard = api.get("/health")
+                latestHealthBoard = healthBoard
                 val plans = healthBoard.optJSONArray("plans")?.entries().orEmpty()
                 scheduleMedicationReminders(context, plans)
                 val todayDoses = healthBoard.optJSONArray("todayDoses")?.entries().orEmpty()
@@ -274,19 +280,60 @@ internal fun AccountScreen(
                                         ) {
                                             if (message.isNotBlank()) PortalBanner(message, isError = error)
                                             if (activePage == WorkspacePage.Home) {
-                                                QuickOverviewStrip(
-                                                    feedData = workbench.data,
-                                                    unreadCount = unreadCount,
-                                                    canOpenSchedule = WorkspacePage.Schedule in workspacePages,
-                                                    onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
-                                                    onOpenMessages = openMessages,
-                                                )
-                                                WorkbenchElderModeCard(
-                                                    enabled = appearance.elderMode,
-                                                    onToggle = { enabled ->
-                                                        onAppearanceChange(appearance.copy(elderMode = enabled))
-                                                    },
-                                                )
+                                                if (role == "RESIDENT") {
+                                                    WarmHomeGreeting(
+                                                        profile = current,
+                                                        elderMode = appearance.elderMode,
+                                                        onToggleElder = { enabled ->
+                                                            onAppearanceChange(appearance.copy(elderMode = enabled))
+                                                        },
+                                                    )
+                                                    WarmMedicationHeroCard(
+                                                        healthBoard = latestHealthBoard,
+                                                        busy = busy,
+                                                        onTakeDose = { planId, medicineName ->
+                                                            call {
+                                                                api.send(
+                                                                    "/health/medications/$planId/dose",
+                                                                    "POST",
+                                                                    JSONObject().put("taken", true),
+                                                                )
+                                                                latestHealthBoard = api.get("/health")
+                                                                message = "已记录「$medicineName」今日服药完成。"
+                                                            }
+                                                        },
+                                                        onOpenHealth = { navigate(Screen.Health) },
+                                                    )
+                                                    WarmQuickDock(
+                                                        busy = busy,
+                                                        onOpenHealth = { navigate(Screen.Health) },
+                                                        onOpenMeals = { navigate(Screen.Meals) },
+                                                        onOpenCalendar = { navigate(Screen.Calendar) },
+                                                        onOpenMutual = { navigate(Screen.Mutual) },
+                                                        onOpenRepairs = { navigate(Screen.Repairs) },
+                                                    )
+                                                    QuickOverviewStrip(
+                                                        feedData = workbench.data,
+                                                        unreadCount = unreadCount,
+                                                        canOpenSchedule = WorkspacePage.Schedule in workspacePages,
+                                                        onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
+                                                        onOpenMessages = openMessages,
+                                                    )
+                                                } else {
+                                                    QuickOverviewStrip(
+                                                        feedData = workbench.data,
+                                                        unreadCount = unreadCount,
+                                                        canOpenSchedule = WorkspacePage.Schedule in workspacePages,
+                                                        onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
+                                                        onOpenMessages = openMessages,
+                                                    )
+                                                    WorkbenchElderModeCard(
+                                                        enabled = appearance.elderMode,
+                                                        onToggle = { enabled ->
+                                                            onAppearanceChange(appearance.copy(elderMode = enabled))
+                                                        },
+                                                    )
+                                                }
                                             }
                                             val section = when (activePage) {
                                                 WorkspacePage.Home -> WorkbenchSection.Tasks
@@ -295,22 +342,24 @@ internal fun AccountScreen(
                                                 else -> null
                                             }
                                             if (section != null) WorkbenchContent(workbench, section, ::openWorkbenchLink)
-                                            Workspace(
-                                                role, activePage, busy,
-                                                openRepairs = { navigate(Screen.Repairs) },
-                                                openMeals = { navigate(Screen.Meals) },
-                                                openPets = { navigate(Screen.Pets) },
-                                                openBills = { navigate(Screen.Bills) },
-                                                openCalendar = { navigate(Screen.Calendar) },
-                                                openPlans = { navigate(Screen.Plans) },
-                                                openIncidents = { navigate(Screen.Incidents) },
-                                                openMutual = { navigate(Screen.Mutual) },
-                                                openHealth = { navigate(Screen.Health) },
-                                                openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
-                                                openOperations = {
-                                                    openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
-                                                },
-                                            )
+                                            if (!(role == "RESIDENT" && activePage == WorkspacePage.Home)) {
+                                                Workspace(
+                                                    role, activePage, busy,
+                                                    openRepairs = { navigate(Screen.Repairs) },
+                                                    openMeals = { navigate(Screen.Meals) },
+                                                    openPets = { navigate(Screen.Pets) },
+                                                    openBills = { navigate(Screen.Bills) },
+                                                    openCalendar = { navigate(Screen.Calendar) },
+                                                    openPlans = { navigate(Screen.Plans) },
+                                                    openIncidents = { navigate(Screen.Incidents) },
+                                                    openMutual = { navigate(Screen.Mutual) },
+                                                    openHealth = { navigate(Screen.Health) },
+                                                    openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
+                                                    openOperations = {
+                                                        openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -877,21 +926,238 @@ private fun DrawerItemRow(
 }
 
 @Composable
+private fun WarmHomeGreeting(
+    profile: JSONObject,
+    elderMode: Boolean,
+    onToggleElder: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val displayName = profile.field("displayName").ifBlank { "居民" }
+    val community = profile.field("communityName").ifBlank { "桂雨苑社区" }
+    Row(
+        modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = "$community · 欢迎回来",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "${displayName}的家",
+                style = MaterialTheme.typography.headlineMedium,
+                color = colors.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Surface(
+            onClick = { onToggleElder(!elderMode) },
+            shape = RoundedCornerShape(999.dp),
+            color = if (elderMode) colors.primaryContainer else colors.surface,
+            border = if (LocalPortalDark.current) {
+                BorderStroke(0.5.dp, if (elderMode) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant)
+            } else null,
+            modifier = Modifier.shadow(if (LocalPortalDark.current || LocalHasBackground.current) 0.dp else 1.dp, RoundedCornerShape(999.dp)),
+        ) {
+            Text(
+                text = if (elderMode) "大字版 ✓" else "长辈大字",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = if (elderMode) colors.primary else colors.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WarmMedicationHeroCard(
+    healthBoard: JSONObject?,
+    busy: Boolean,
+    onTakeDose: (Long, String) -> Unit,
+    onOpenHealth: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val doses = healthBoard?.optJSONArray("todayDoses")?.entries().orEmpty()
+    val takenCount = healthBoard?.optInt("takenToday") ?: doses.count { it.optBoolean("taken", false) }
+    val totalCount = healthBoard?.optInt("totalToday") ?: doses.size
+    val nextDose = doses.firstOrNull { !it.optBoolean("taken", false) }
+    val latestBp = healthBoard?.optJSONObject("latestBp")
+
+    PortalCard(modifier = modifier, onClick = onOpenHealth) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = colors.primaryContainer,
+            ) {
+                Text(
+                    text = if (totalCount > 0) "今日服药 · $takenCount/$totalCount" else "每日健康守护",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+            }
+            if (latestBp != null) {
+                val sys = latestBp.optInt("systolic")
+                val dia = latestBp.optInt("diastolic")
+                val level = latestBp.field("levelLabel").ifBlank { "血压" }
+                val bpTone = if (level.contains("正常")) PortalTone.Success else PortalTone.Warning
+                StatusPill("血压 $sys/$dia · $level", bpTone)
+            } else {
+                Text(
+                    text = "健康中心 ›",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+
+        if (nextDose != null) {
+            val planId = nextDose.optLong("planId", 0L)
+            val medName = nextDose.field("medicineName")
+            val dosage = nextDose.field("dosage")
+            val remindTime = nextDose.field("remindTime")
+            val timing = nextDose.field("mealTimingLabel")
+            Text(
+                text = listOf(medName, dosage).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.onSurface,
+            )
+            Text(
+                text = listOf(remindTime, timing).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(2.dp))
+            Button(
+                onClick = { if (planId > 0L) onTakeDose(planId, medName) else onOpenHealth() },
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+            ) {
+                Text("我已服药", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+        } else if (totalCount > 0) {
+            Text(
+                text = "今日 $totalCount 项用药均已完成",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface,
+            )
+            Text(
+                text = "继续保持规律作息，随时可在健康中心查看 7 天趋势",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = onOpenHealth,
+                enabled = !busy,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(42.dp),
+            ) { Text("查看用药与血压曲线") }
+        } else {
+            Text(
+                text = if (healthBoard == null) "正在同步今日用药与体征…" else "今天还没有设置每日服药计划",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurface,
+            )
+            Text(
+                text = "支持按餐前后设置定时吃药提醒与 7 天血压血糖曲线",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WarmQuickDock(
+    busy: Boolean,
+    onOpenHealth: () -> Unit,
+    onOpenMeals: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenMutual: () -> Unit,
+    onOpenRepairs: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entries = listOf(
+        Triple("健康用药", serviceStyle("健康与用药"), onOpenHealth),
+        Triple("社区助餐", serviceStyle("社区助餐"), onOpenMeals),
+        Triple("家庭日历", serviceStyle("家庭日历"), onOpenCalendar),
+        Triple("邻里互助", serviceStyle("邻里互助"), onOpenMutual),
+        Triple("报修便民", serviceStyle("报修与便民"), onOpenRepairs),
+    )
+    Row(
+        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        entries.forEach { (label, style, action) ->
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable(enabled = !busy, onClick = action)
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PortalIconBadge(
+                    icon = style.icon,
+                    background = style.bg,
+                    foreground = style.fg,
+                    sizeDp = 46,
+                    cornerDp = 15,
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WorkbenchElderModeCard(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val dark = LocalPortalDark.current
+    val hasBg = LocalHasBackground.current
     Surface(
         onClick = { onToggle(!enabled) },
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = if (enabled) colors.primaryContainer.copy(alpha = 0.45f) else colors.surface,
-        border = BorderStroke(
-            if (enabled) 1.25.dp else 0.75.dp,
-            if (enabled) colors.primary else colors.outlineVariant,
-        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(if (dark || hasBg) 0.dp else 1.dp, RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp),
+        color = if (enabled) colors.primaryContainer.copy(alpha = 0.55f) else colors.surface,
+        border = if (dark || hasBg || enabled) {
+            BorderStroke(
+                if (enabled) 1.dp else 0.5.dp,
+                if (enabled) colors.primary.copy(alpha = 0.55f) else colors.outlineVariant,
+            )
+        } else null,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -935,13 +1201,16 @@ private fun QuickOverviewStrip(
     val upcomingCount = remember(feedData) {
         feedData?.optJSONArray("upcoming")?.length() ?: 0
     }
+    val dark = LocalPortalDark.current
     val hasBg = LocalHasBackground.current
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(if (dark || hasBg) 0.dp else 1.dp, RoundedCornerShape(18.dp)),
+        shape = RoundedCornerShape(18.dp),
         color = surfaceColor,
-        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = if (dark || hasBg) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant) else null,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -1247,7 +1516,10 @@ private fun WorkspaceHeading(
 ) {
     val hasBg = LocalHasBackground.current
     val hasUnread = unreadCount > 0
-    Surface(color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.90f else 1f)) {
+    Surface(
+        color = if (hasBg) MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+        else MaterialTheme.colorScheme.background,
+    ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
@@ -1332,7 +1604,6 @@ private fun WorkspaceHeading(
                     }
                 }
             }
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
@@ -1345,15 +1616,16 @@ private fun WorkspaceNavigation(
     select: (WorkspacePage) -> Unit,
 ) {
     val hasBg = LocalHasBackground.current
+    val colors = MaterialTheme.colorScheme
     Column {
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
         NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.94f else 1f),
+            containerColor = colors.surface.copy(alpha = if (hasBg) 0.94f else 1f),
             tonalElevation = 0.dp,
         ) {
             pages.forEach { page ->
                 val selected = activePage == page
-                val ink = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                val ink = if (selected) colors.primary else colors.onSurfaceVariant
                 NavigationBarItem(
                     selected = selected,
                     onClick = { if (page != activePage) select(page) },
@@ -1368,7 +1640,7 @@ private fun WorkspaceNavigation(
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = Color.Transparent,
+                        indicatorColor = colors.primaryContainer.copy(alpha = 0.72f),
                     ),
                 )
             }
@@ -1379,17 +1651,17 @@ private fun WorkspaceNavigation(
 private data class ServiceStyle(val icon: PortalIconKind, val subtitle: String, val bg: Color, val fg: Color)
 
 private fun serviceStyle(name: String): ServiceStyle = when (name) {
-    "报修与便民" -> ServiceStyle(PortalIconKind.Repair, "报修 · 送水 · 疏通", Color.Unspecified, Color.Unspecified)
-    "站内消息" -> ServiceStyle(PortalIconKind.Message, "工单进度与提醒", Color.Unspecified, Color.Unspecified)
-    "社区助餐" -> ServiceStyle(PortalIconKind.Meal, "订餐 · 配送 · 到店", Color.Unspecified, Color.Unspecified)
-    "宠物照护" -> ServiceStyle(PortalIconKind.Pet, "上门喂养 · 到场核验", Color.Unspecified, Color.Unspecified)
-    "水电账单" -> ServiceStyle(PortalIconKind.Bill, "缴费反馈与凭证", Color.Unspecified, Color.Unspecified)
-    "家庭日历" -> ServiceStyle(PortalIconKind.Calendar, "月历议程 · 备忘录", Color.Unspecified, Color.Unspecified)
-    "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color.Unspecified, Color.Unspecified)
+    "报修与便民" -> ServiceStyle(PortalIconKind.Repair, "报修 · 送水 · 疏通", Color(0xFFEBF5FE), Color(0xFF1D4ED8))
+    "站内消息" -> ServiceStyle(PortalIconKind.Message, "工单进度与提醒", Color(0xFFEEF6F3), Color(0xFF1F6E58))
+    "社区助餐" -> ServiceStyle(PortalIconKind.Meal, "订餐 · 配送 · 到店", Color(0xFFFFF4E6), Color(0xFFC86432))
+    "宠物照护" -> ServiceStyle(PortalIconKind.Pet, "上门喂养 · 到场核验", Color(0xFFFEF6E8), Color(0xFFB45309))
+    "水电账单" -> ServiceStyle(PortalIconKind.Bill, "缴费反馈与凭证", Color(0xFFF0F6EC), Color(0xFF3F6212))
+    "家庭日历" -> ServiceStyle(PortalIconKind.Calendar, "月历议程 · 备忘录", Color(0xFFF4F0FB), Color(0xFF6D28D9))
+    "周期计划" -> ServiceStyle(PortalIconKind.Recurring, "定期助餐与照护", Color(0xFFEEF6F3), Color(0xFF1F6E58))
     "异常中心" -> ServiceStyle(PortalIconKind.Incident, "服务异常跟踪与反馈", Color(0xFFFEF2F2), Color(0xFFB91C1C))
-    "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color.Unspecified, Color.Unspecified)
-    "邻里互助" -> ServiceStyle(PortalIconKind.Heart, "发布 · 认领 · 月度礼品", Color(0xFFFFF7ED), Color(0xFFB45309))
-    "健康与用药" -> ServiceStyle(PortalIconKind.Health, "血压血糖 · 吃药提醒", Color(0xFFECFDF5), Color(0xFF15803D))
+    "邻里广场" -> ServiceStyle(PortalIconKind.Square, "话题 · 活动 · 愿望清单", Color(0xFFEBF5FE), Color(0xFF1D4ED8))
+    "邻里互助" -> ServiceStyle(PortalIconKind.Heart, "发布 · 认领 · 月度礼品", Color(0xFFFDF2F8), Color(0xFFBE185D))
+    "健康与用药" -> ServiceStyle(PortalIconKind.Health, "血压血糖 · 吃药提醒", Color(0xFFE8F3EE), Color(0xFF1F6E58))
     "楼栋服务分布" -> ServiceStyle(PortalIconKind.BuildingMap, "楼栋热力与业务统计", Color.Unspecified, Color.Unspecified)
     "月度互助礼品" -> ServiceStyle(PortalIconKind.Gift, "互助排行与礼品发放", Color(0xFFFFF7ED), Color(0xFFB45309))
     "我的派单" -> ServiceStyle(PortalIconKind.Repair, "接单处理与提交结果", Color.Unspecified, Color.Unspecified)
@@ -1493,6 +1765,7 @@ private fun Workspace(
     if (page == WorkspacePage.Home && items.isNotEmpty()) {
         Text("常用入口", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
+    val dark = LocalPortalDark.current
     val hasBg = LocalHasBackground.current
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1512,10 +1785,10 @@ private fun Workspace(
                         enabled = !busy,
                         interactionSource = interaction,
                         modifier = Modifier.weight(1f).graphicsLayer { scaleX = scale; scaleY = scale },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = surfaceColor),
-                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                        border = if (dark || hasBg) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+                        elevation = CardDefaults.cardElevation(defaultElevation = if (dark || hasBg) 0.dp else 1.dp),
                     ) {
                         Column(
                             Modifier.padding(14.dp),

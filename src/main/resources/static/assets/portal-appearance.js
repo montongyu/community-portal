@@ -93,6 +93,7 @@
     }));
     const slider = document.querySelector("#theme-hue");
     const value = document.querySelector("#theme-value");
+    const huePresets = [...form.querySelectorAll("[data-hue-preset]")];
     let opened;
 
     function syncControls() {
@@ -103,6 +104,11 @@
       slider.value = preview.hue ?? 220;
       value.textContent = preview.hue === null ? "默认" : `${preview.hue}°`;
       slider.setAttribute("aria-valuetext", preview.hue === null ? "默认色" : `${preview.hue} 度`);
+      huePresets.forEach(chip => {
+        const raw = chip.dataset.huePreset ?? "";
+        const target = raw === "" ? null : Number(raw);
+        chip.setAttribute("aria-pressed", String(preview.hue === target));
+      });
     }
 
     function closePanel(restoreFocus = false) {
@@ -186,6 +192,15 @@
       apply({ ...preview, hue: null });
       syncControls();
       void save(preview);
+    });
+    huePresets.forEach(chip => {
+      chip.addEventListener("click", () => {
+        const raw = chip.dataset.huePreset ?? "";
+        const hue = raw === "" ? null : Number(raw);
+        apply({ ...preview, hue });
+        syncControls();
+        void save(preview);
+      });
     });
 
     // Font style selector controls

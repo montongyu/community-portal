@@ -74,22 +74,22 @@ internal val LocalHasBackground = compositionLocalOf { false }
 internal val LocalElderMode = compositionLocalOf { false }
 
 private val PortalColors = lightColorScheme(
-    primary = Color(0xFF18181B),
-    onPrimary = Color(0xFFFAFAFA),
-    primaryContainer = Color(0xFFF1F1EF),
-    onPrimaryContainer = Color(0xFF18181B),
-    secondary = Color(0xFF52525B),
+    primary = Color(0xFF1F6E58),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE8F3EE),
+    onPrimaryContainer = Color(0xFF165242),
+    secondary = Color(0xFFC86432),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF4F4F5),
-    onSecondaryContainer = Color(0xFF27272A),
-    background = Color(0xFFF7F7F5),
-    onBackground = Color(0xFF18181B),
+    secondaryContainer = Color(0xFFFDF1EB),
+    onSecondaryContainer = Color(0xFF8B3E18),
+    background = Color(0xFFF6F4EF),
+    onBackground = Color(0xFF1F2421),
     surface = Color.White,
-    onSurface = Color(0xFF18181B),
-    surfaceVariant = Color(0xFFF1F1EF),
-    onSurfaceVariant = Color(0xFF71717A),
-    outline = Color(0xFFD4D4D8),
-    outlineVariant = Color(0xFFE8E8E4),
+    onSurface = Color(0xFF1F2421),
+    surfaceVariant = Color(0xFFEAE6DD),
+    onSurfaceVariant = Color(0xFF6B7069),
+    outline = Color(0xFFD6D0C4),
+    outlineVariant = Color(0xFFECE8DF),
     error = Color(0xFFDC2626),
     onError = Color.White,
     errorContainer = Color(0xFFFEF2F2),
@@ -97,31 +97,31 @@ private val PortalColors = lightColorScheme(
 )
 
 private val PortalDarkColors = darkColorScheme(
-    primary = Color(0xFFFAFAFA),
-    onPrimary = Color(0xFF111113),
-    primaryContainer = Color(0xFF27272A),
-    onPrimaryContainer = Color(0xFFFAFAFA),
-    secondary = Color(0xFFA1A1AA),
-    onSecondary = Color(0xFF18181B),
-    secondaryContainer = Color(0xFF27272A),
-    onSecondaryContainer = Color(0xFFE4E4E7),
-    background = Color(0xFF0E0E10),
-    onBackground = Color(0xFFF4F4F5),
-    surface = Color(0xFF18181B),
-    onSurface = Color(0xFFF4F4F5),
-    surfaceVariant = Color(0xFF232327),
-    onSurfaceVariant = Color(0xFFA1A1AA),
-    outline = Color(0xFF3F3F46),
-    outlineVariant = Color(0xFF27272A),
+    primary = Color(0xFF6EE7B7),
+    onPrimary = Color(0xFF0A241C),
+    primaryContainer = Color(0xFF16382E),
+    onPrimaryContainer = Color(0xFFD1FAE5),
+    secondary = Color(0xFFFDBA74),
+    onSecondary = Color(0xFF331808),
+    secondaryContainer = Color(0xFF3B2418),
+    onSecondaryContainer = Color(0xFFFFEDD5),
+    background = Color(0xFF131514),
+    onBackground = Color(0xFFF2F1ED),
+    surface = Color(0xFF1C201E),
+    onSurface = Color(0xFFF2F1ED),
+    surfaceVariant = Color(0xFF262B28),
+    onSurfaceVariant = Color(0xFFA3AAA4),
+    outline = Color(0xFF3A413D),
+    outlineVariant = Color(0xFF2B312E),
     error = Color(0xFFF87171),
     errorContainer = Color(0xFF3F1A1A),
     onErrorContainer = Color(0xFFFECACA),
 )
 
 private val PortalShapes = Shapes(
-    small = RoundedCornerShape(8.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(20.dp),
 )
 
 private fun portalTypography(family: FontFamily, scale: Float = 1f) = Typography(
@@ -151,10 +151,14 @@ internal fun PortalTheme(
     val colors = if (hue == null) base else {
         val angle = hue.toFloat()
         base.copy(
-            primary = if (dark) Color.hsl(angle, 0.67f, 0.76f) else Color.hsl(angle, 0.53f, 0.28f),
-            onPrimary = if (dark) Color(0xFF0D2C3A) else Color.White,
-            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.25f) else Color.hsl(angle, 0.51f, 0.92f),
-            onPrimaryContainer = if (dark) Color.hsl(angle, 0.57f, 0.94f) else Color.hsl(angle, 0.54f, 0.22f),
+            primary = if (dark) Color.hsl(angle, 0.67f, 0.72f) else Color.hsl(angle, 0.58f, 0.32f),
+            onPrimary = if (dark) Color.hsl(angle, 0.45f, 0.10f) else Color.White,
+            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.22f) else Color.hsl(angle, 0.48f, 0.91f),
+            onPrimaryContainer = if (dark) Color.hsl(angle, 0.65f, 0.90f) else Color.hsl(angle, 0.56f, 0.22f),
+            background = if (dark) Color.hsl(angle, 0.22f, 0.08f) else Color.hsl(angle, 0.28f, 0.95f),
+            surface = if (dark) Color.hsl(angle, 0.20f, 0.12f) else Color.hsl(angle, 0.22f, 0.992f),
+            surfaceVariant = if (dark) Color.hsl(angle, 0.22f, 0.17f) else Color.hsl(angle, 0.26f, 0.90f),
+            outlineVariant = if (dark) Color.hsl(angle, 0.20f, 0.21f) else Color.hsl(angle, 0.22f, 0.89f),
         )
     }
     CompositionLocalProvider(
@@ -289,7 +293,8 @@ internal fun PortalTopBar(
         label = "back-press",
     )
     Surface(
-        color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f),
+        color = if (hasBg) MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
+        else MaterialTheme.colorScheme.background,
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
@@ -368,11 +373,6 @@ internal fun PortalTopBar(
                 }
             }
             Box(Modifier.fillMaxWidth().height(2.dp)) {
-                HorizontalDivider(
-                    thickness = 0.5.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
                 if (showProgress) {
                     LinearProgressIndicator(Modifier.fillMaxSize())
                 }
@@ -486,15 +486,15 @@ internal fun <T> PortalSegmentedTabs(
     if (options.isEmpty()) return
     val selectedIdx = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
     val dark = LocalPortalDark.current
-    val trackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.90f else 1f)
+    val trackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.88f else 0.92f)
     val pillBg = MaterialTheme.colorScheme.surface
-    val trackBorder = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
-    val pillShape = RoundedCornerShape(8.dp)
+    val trackBorder = if (dark) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant) else null
+    val pillShape = RoundedCornerShape(11.dp)
 
     if (!scrollable) {
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(14.dp),
             color = trackBg,
             border = trackBorder,
         ) {
@@ -511,10 +511,9 @@ internal fun <T> PortalSegmentedTabs(
                         .offset(x = indicatorOffset)
                         .width(tabWidth)
                         .height(34.dp)
-                        .shadow(if (dark) 0.dp else 1.dp, pillShape)
+                        .shadow(if (dark) 0.dp else 1.5.dp, pillShape)
                         .clip(pillShape)
-                        .background(pillBg)
-                        .border(BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)), pillShape),
+                        .background(pillBg),
                 )
                 Row(Modifier.fillMaxWidth()) {
                     options.forEachIndexed { idx, (value, label) ->
@@ -536,7 +535,7 @@ internal fun <T> PortalSegmentedTabs(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -561,7 +560,7 @@ internal fun <T> PortalSegmentedTabs(
         }
         Surface(
             modifier = modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(14.dp),
             color = trackBg,
             border = trackBorder,
         ) {
@@ -589,10 +588,9 @@ internal fun <T> PortalSegmentedTabs(
                             .offset(x = animX)
                             .width(animW)
                             .height(34.dp)
-                            .shadow(if (dark) 0.dp else 1.dp, pillShape)
+                            .shadow(if (dark) 0.dp else 1.5.dp, pillShape)
                             .clip(pillShape)
-                            .background(pillBg)
-                            .border(BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)), pillShape),
+                            .background(pillBg),
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -622,7 +620,7 @@ internal fun <T> PortalSegmentedTabs(
                                 text = label,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                             )
                         }
@@ -642,12 +640,18 @@ internal fun PortalMetricTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.78f else 0.55f),
-        border = BorderStroke(
-            0.75.dp,
-            if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.24f) else MaterialTheme.colorScheme.outlineVariant,
-        ),
+        shape = RoundedCornerShape(14.dp),
+        color = if (accent) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (LocalHasBackground.current) 0.86f else 0.72f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (LocalHasBackground.current) 0.78f else 0.60f)
+        },
+        border = if (LocalPortalDark.current) {
+            BorderStroke(
+                0.5.dp,
+                if (accent) MaterialTheme.colorScheme.primary.copy(alpha = 0.28f) else MaterialTheme.colorScheme.outlineVariant,
+            )
+        } else null,
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -694,12 +698,13 @@ internal fun PortalCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(18.dp)
+    val dark = LocalPortalDark.current
     val hasBg = LocalHasBackground.current
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
-    val border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant)
+    val border = if (dark || hasBg) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant) else null
     val colors = CardDefaults.cardColors(containerColor = surfaceColor)
-    val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    val elevation = CardDefaults.cardElevation(defaultElevation = if (dark || hasBg) 0.dp else 1.dp)
     if (onClick != null) {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
@@ -717,7 +722,7 @@ internal fun PortalCard(
             border = border,
             elevation = elevation,
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     } else {
         Card(
@@ -727,7 +732,7 @@ internal fun PortalCard(
             border = border,
             elevation = elevation,
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
         }
     }
 }

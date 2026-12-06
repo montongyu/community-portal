@@ -103,15 +103,66 @@
   --panel-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.3);
 }
 :root[data-custom-hue] {
-  --accent: hsl(var(--theme-hue) 53% 28%);
-  --primary-hover: hsl(var(--theme-hue) 53% 22%);
-  --focus: var(--accent);
-  --selection-ink: var(--accent);
-  --selection-bg: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  --accent: hsl(var(--theme-hue) 62% 34%);
+  --on-accent: #ffffff;
+  --primary-hover: hsl(var(--theme-hue) 64% 27%);
+  --focus: hsl(var(--theme-hue) 62% 40%);
+  --brand-ink: hsl(var(--theme-hue) 52% 22%);
+  --ink: hsl(var(--theme-hue) 26% 12%);
+  --subtle-ink: hsl(var(--theme-hue) 22% 28%);
+  --muted: hsl(var(--theme-hue) 14% 46%);
+  --canvas: hsl(var(--theme-hue) 36% 96%);
+  --sidebar: hsl(var(--theme-hue) 40% 91%);
+  --sidebar-foreground: hsl(var(--theme-hue) 32% 18%);
+  --sidebar-accent: hsl(var(--theme-hue) 48% 86%);
+  --sidebar-accent-foreground: hsl(var(--theme-hue) 58% 22%);
+  --sidebar-border: hsl(var(--theme-hue) 26% 84%);
+  --surface: hsl(var(--theme-hue) 30% 99.2%);
+  --surface-soft: hsl(var(--theme-hue) 36% 94%);
+  --search-surface: #ffffff;
+  --soft-fill: hsl(var(--theme-hue) 36% 91%);
+  --nav-hover: hsl(var(--theme-hue) 42% 89%);
+  --selection-ink: hsl(var(--theme-hue) 58% 26%);
+  --selection-bg: hsl(var(--theme-hue) 55% 90%);
+  --border: hsl(var(--theme-hue) 24% 85%);
+  --field-border: hsl(var(--theme-hue) 26% 76%);
+  --control-border: hsl(var(--theme-hue) 24% 84%);
+  --badge-bg: hsl(var(--theme-hue) 48% 90%);
+  --badge-ink: hsl(var(--theme-hue) 56% 24%);
+  --initial-bg: hsl(var(--theme-hue) 45% 86%);
+  --calendar-grid: hsl(var(--theme-hue) 24% 86%);
+  --panel-shadow: 0 2px 8px -2px hsl(var(--theme-hue) 40% 25% / 0.08);
 }
 :root[data-color-mode="dark"][data-custom-hue] {
-  --accent: hsl(var(--theme-hue) 67% 76%);
-  --primary-hover: hsl(var(--theme-hue) 63% 83%);
+  --accent: hsl(var(--theme-hue) 72% 72%);
+  --on-accent: hsl(var(--theme-hue) 45% 10%);
+  --primary-hover: hsl(var(--theme-hue) 75% 80%);
+  --focus: hsl(var(--theme-hue) 72% 72%);
+  --brand-ink: hsl(var(--theme-hue) 65% 88%);
+  --ink: hsl(var(--theme-hue) 18% 96%);
+  --subtle-ink: hsl(var(--theme-hue) 14% 82%);
+  --muted: hsl(var(--theme-hue) 12% 66%);
+  --canvas: hsl(var(--theme-hue) 26% 8%);
+  --sidebar: hsl(var(--theme-hue) 28% 10%);
+  --sidebar-foreground: hsl(var(--theme-hue) 20% 92%);
+  --sidebar-accent: hsl(var(--theme-hue) 36% 21%);
+  --sidebar-accent-foreground: hsl(var(--theme-hue) 75% 84%);
+  --sidebar-border: hsl(var(--theme-hue) 24% 20%);
+  --surface: hsl(var(--theme-hue) 24% 13%);
+  --surface-soft: hsl(var(--theme-hue) 24% 17%);
+  --search-surface: hsl(var(--theme-hue) 24% 15%);
+  --soft-fill: hsl(var(--theme-hue) 26% 20%);
+  --nav-hover: hsl(var(--theme-hue) 30% 21%);
+  --selection-ink: hsl(var(--theme-hue) 78% 84%);
+  --selection-bg: hsl(var(--theme-hue) 38% 23%);
+  --border: hsl(var(--theme-hue) 22% 23%);
+  --field-border: hsl(var(--theme-hue) 24% 33%);
+  --control-border: hsl(var(--theme-hue) 22% 24%);
+  --badge-bg: hsl(var(--theme-hue) 38% 22%);
+  --badge-ink: hsl(var(--theme-hue) 75% 84%);
+  --initial-bg: hsl(var(--theme-hue) 32% 24%);
+  --calendar-grid: hsl(var(--theme-hue) 22% 24%);
+  --panel-shadow: 0 2px 10px 0 hsl(var(--theme-hue) 40% 4% / 0.42);
 }
 * { box-sizing: border-box; }
 body { margin: 0; }
@@ -682,6 +733,74 @@ a.topic-tag {
 #theme-hue::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid #fff; background: var(--accent); box-shadow: 0 0 0 1px #252a35; }
 #theme-hue::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; background: var(--accent); box-shadow: 0 0 0 1px #252a35; }
 .appearance-footer [role="status"] { font-size: .83rem; color: var(--muted); }
+.appearance-hue-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 0 12px;
+}
+.appearance-hue-presets .hue-preset-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  padding: 5px 6px;
+  font-size: .8rem;
+  border-radius: 8px;
+  background: var(--surface-soft);
+  color: var(--subtle-ink);
+  border-color: var(--control-border);
+  white-space: nowrap;
+}
+.appearance-hue-presets .hue-preset-chip[aria-pressed="true"] {
+  background: var(--selection-bg);
+  color: var(--selection-ink);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.hue-preset-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--preset-dot, var(--accent));
+  border: 1px solid rgb(0 0 0 / 0.14);
+  flex: none;
+}
+:root[data-custom-hue]:not([data-custom-bg]) .portal-inset {
+  background: var(--canvas);
+}
+:root[data-custom-hue] .portal-inset-header {
+  background: color-mix(in srgb, var(--surface) 78%, var(--sidebar));
+  border-bottom-color: var(--border);
+}
+:root[data-custom-hue] .portal-sidebar .portal-nav-link[aria-current="page"] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-custom-hue] .portal-sidebar .portal-nav-link[aria-current="page"] .line-icon {
+  color: var(--accent);
+}
+:root[data-custom-hue] .service-card:hover,
+:root[data-custom-hue] .stat-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--border));
+}
+:root[data-custom-hue] .service-enter,
+:root[data-custom-hue] .breadcrumb-current,
+:root[data-custom-hue] .stat-body strong {
+  color: var(--brand-ink);
+}
+:root[data-custom-hue] .service-card:hover .service-enter {
+  color: var(--accent);
+}
+:root[data-custom-hue] .square-tabs .button[aria-current="page"],
+:root[data-custom-hue] .square-tabs-enhanced .button:hover,
+:root[data-custom-hue] .square-tabs [data-tab-preview] {
+  color: var(--accent);
+}
+:root[data-custom-hue] .square-tab-indicator {
+  background: var(--selection-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent), 0 1px 2px rgb(0 0 0 / 0.06);
+}
 .profile-avatar .account-avatar, .avatar-choice .account-avatar { width: 52px; height: 52px; font-size: 1.3rem; }
 .avatar-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(83px, 1fr)); gap: 9px; }
 .avatar-choice { flex-direction: column; gap: 5px; min-height: 90px; }

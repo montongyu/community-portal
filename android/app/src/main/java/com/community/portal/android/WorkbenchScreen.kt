@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +64,7 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
                 val items = group.optJSONArray("items")?.entries().orEmpty()
                 if (items.isEmpty()) Text("暂无待办。", style = MaterialTheme.typography.bodySmall)
                 items.forEachIndexed { index, task ->
-                    if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                     val href = task.field("href")
                     val target = task.field("target")
                     val title = task.field("label")
@@ -83,7 +84,7 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
                 WorkbenchRow("近期异常", count = data.optJSONArray("incidents")?.length()?.toLong()) {
                     openLink(WorkbenchLink("近期异常", recentIncidentsPath))
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 WorkbenchRow("最近办理记录", count = data.optJSONArray("history")?.length()?.toLong()) {
                     openLink(WorkbenchLink("最近办理记录", recentHistoryPath))
                 }
@@ -110,7 +111,7 @@ private fun WorkbenchRows(title: String, empty: String, data: JSONObject, key: S
         val items = data.optJSONArray(key)?.entries().orEmpty()
         if (items.isEmpty()) Text(empty, style = MaterialTheme.typography.bodySmall)
         items.forEachIndexed { index, row ->
-            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             WorkbenchRow(row.field("title"), row.field("context")) {
                 openLink(WorkbenchLink(row.field("title"), row.field("href")))
             }
@@ -123,7 +124,7 @@ private fun WorkbenchRow(title: String, context: String = "", count: Long? = nul
     open: () -> Unit) {
     Surface(
         onClick = open,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = if (LocalHasBackground.current) 0.92f else 1f),
+        color = Color.Transparent,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
