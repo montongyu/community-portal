@@ -68,26 +68,5 @@
     </table>
   </section>
 
-  <details class="panel" th:if="${gifts.pendingRedemptions > 0 || !redemptions.empty}">
-    <summary th:text="|历史兑换申请（待核对 ${gifts.pendingRedemptions} 条）|"></summary>
-    <p class="secondary">兑换申请为上月度礼品制之前的办理方式，此处仅用于处理遗留申请。</p>
-    <ul class="record-list" th:unless="${redemptions.empty}">
-      <li th:each="item : ${redemptions}">
-        <strong th:text="${item.reward}"></strong>
-        <span class="secondary" th:text="|${#numbers.formatDecimal(item.hours,1,1)} 小时|"></span>
-        <p class="secondary"
-           th:text="|申请人 ${item.accountName} · ${#temporals.format(item.requestedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')} · ${item.status == 'PENDING' ? '待核对' : (item.status == 'APPROVED' ? '已通过' : '未通过')}|"></p>
-        <p class="secondary" th:if="${item.decidedNote != ''}" th:text="|处理说明：${item.decidedNote}|"></p>
-        <form class="stack" method="post" th:action="@{/admin/mutual/{id}/decide(id=${item.id})}"
-              th:if="${item.status == 'PENDING'}">
-          <label>处理说明<input name="note" maxlength="200" placeholder="通过时可留空，未通过时写明原因"></label>
-          <div class="action-row">
-            <button type="submit" name="approve" value="true">通过并扣减</button>
-            <button type="submit" name="approve" value="false" class="quiet">不通过</button>
-          </div>
-        </form>
-      </li>
-    </ul>
-  </details>
 </main>
 </html>

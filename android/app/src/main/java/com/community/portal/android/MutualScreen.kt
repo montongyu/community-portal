@@ -189,23 +189,16 @@ internal fun MutualScreen(
                 board?.let { data ->
                     PortalCard {
                         Text(
-                            "本栏目仅累积个人帮助邻居获得的互助时长，帮助邻居累积的时长将计入当月社区互助礼品排名。",
+                            "本栏目仅累积个人帮助邻居获得的互助时长，每月 1 日自动清零并计入当月社区互助礼品排名，不再支持时长兑换。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PortalMetricTile(
-                                label = "时长余额",
-                                value = "${data.optDouble("balance", 0.0).let { String.format(java.util.Locale.ROOT, "%.1f", it) }} 小时",
-                                modifier = Modifier.weight(1f),
-                                accent = true,
-                            )
-                            PortalMetricTile(
-                                label = "累计帮忙时长",
-                                value = "${data.optDouble("earnedHours", 0.0).let { String.format(java.util.Locale.ROOT, "%.1f", it) }} 小时",
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        PortalMetricTile(
+                            label = "本月累计时长",
+                            value = "${data.optDouble("earnedHours", 0.0).let { String.format(java.util.Locale.ROOT, "%.1f", it) }} 小时",
+                            modifier = Modifier.fillMaxWidth(),
+                            accent = true,
+                        )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             PortalMetricTile(
                                 label = "完成互助",

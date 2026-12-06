@@ -6,6 +6,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.List;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.access.AccessDeniedException;
@@ -57,9 +59,11 @@ public class MutualBank {
       """;
 
   private final JdbcClient jdbc;
+  private final ZoneId portalZone;
 
-  MutualBank(JdbcClient jdbc) {
+  MutualBank(JdbcClient jdbc, ZoneId portalZone) {
     this.jdbc = jdbc;
+    this.portalZone = portalZone;
   }
 
   public record Task(
@@ -120,8 +124,8 @@ public class MutualBank {
   @Transactional(readOnly = true)
   public Board board(Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    BigDecimal balance = balance(actor.communityId(), actor.accountId());
     BigDecimal earned = earnedHours(actor.communityId(), actor.accountId());
+    BigDecimal balance = earned;
     int completed = completedCount(actor.communityId(), actor.accountId());
     int score = Math.min(100, 60 + completed * 4);
     List<Task> open =
@@ -149,7 +153,7 @@ public class MutualBank {
                 """
                 SELECT l.id, l.created_at, l.hours, l.kind, l.note, a.display_name
                 FROM mutual_ledger l JOIN portal_account a ON a.id = l.account_id
-                WHERE l.community_id = :community AND l.account_id = :account AND l.kind <> 'SPEND'
+                WHERE l.community_id = :community AND l.account_id = :account AND l.kind = 'EARN'
                 ORDER BY l.id DESC LIMIT 12
                 """)
             .param("community", actor.communityId())
@@ -164,28 +168,7 @@ public class MutualBank {
                         rs.getString("note"),
                         rs.getString("display_name")))
             .list();
-    List<Redemption> redemptions =
-        jdbc.sql(
-                """
-                SELECT r.id, a.display_name, r.reward, r.hours, r.status, r.requested_at, r.note
-                FROM mutual_redemption r JOIN portal_account a ON a.id = r.account_id
-                WHERE r.community_id = :community AND r.account_id = :account
-                ORDER BY r.id DESC LIMIT 8
-                """)
-            .param("community", actor.communityId())
-            .param("account", actor.accountId())
-            .query(
-                (rs, rowNum) ->
-                    new Redemption(
-                        rs.getLong("id"),
-                        rs.getString("display_name"),
-                        rs.getString("reward"),
-                        rs.getBigDecimal("hours"),
-                        rs.getString("status"),
-                        rs.getObject("requested_at", OffsetDateTime.class),
-                        rs.getString("note")))
-            .list();
-    return new Board(balance, earned, completed, score, open, mine, claimed, entries, redemptions);
+    return new Board(balance, earned, completed, score, open, mine, claimed, entries, List.of());
   }
 
   @Transactional(readOnly = true)
@@ -412,27 +395,8 @@ public class MutualBank {
   @Transactional
   public void redeem(RedeemForm form, Actor actor) {
     actor.requireRole(Role.RESIDENT);
-    if (form.reward() == null || form.reward().isBlank()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写兑换内容。");
-    }
-    BigDecimal hours = form.hours() == null ? null : form.hours().setScale(1, RoundingMode.HALF_UP);
-    if (hours == null || hours.compareTo(new BigDecimal("0.5")) < 0) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "兑换时长至少 0.5 小时。");
-    }
-    BigDecimal balance = balance(actor.communityId(), actor.accountId());
-    if (balance.compareTo(hours) < 0) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "可兑换时长不足。");
-    }
-    jdbc.sql(
-            """
-            INSERT INTO mutual_redemption (community_id, account_id, reward, hours)
-            VALUES (:community, :account, :reward, :hours)
-            """)
-        .param("community", actor.communityId())
-        .param("account", actor.accountId())
-        .param("reward", form.reward().strip())
-        .param("hours", hours)
-        .update();
+    throw new ResponseStatusException(
+        HttpStatus.BAD_REQUEST, "已停用时长兑换，本月累计时长每月 1 日自动清零并计入当月社区互助礼品排名。");
   }
 
   @Transactional(readOnly = true)
@@ -512,13 +476,20 @@ public class MutualBank {
   }
 
   private BigDecimal earnedHours(long communityId, long accountId) {
+    OffsetDateTime from =
+        YearMonth.now(portalZone).atDay(1).atStartOfDay(portalZone).toOffsetDateTime();
+    OffsetDateTime to = from.plusMonths(1);
     return jdbc.sql(
             """
             SELECT coalesce(sum(hours), 0) FROM mutual_ledger
-            WHERE community_id = :community AND account_id = :account AND hours > 0
+            WHERE community_id = :community AND account_id = :account
+              AND kind = 'EARN' AND hours > 0
+              AND created_at >= :from AND created_at < :to
             """)
         .param("community", communityId)
         .param("account", accountId)
+        .param("from", from)
+        .param("to", to)
         .query(BigDecimal.class)
         .single();
   }

@@ -114,21 +114,11 @@ class MutualBankController {
     return "redirect:/resident/mutual?tab=publish";
   }
 
-  @PostMapping("/resident/mutual/redeem")
-  String redeem(
-      @RequestParam String reward,
-      @RequestParam BigDecimal hours,
-      @ModelAttribute("currentActor") Actor actor) {
-    bank.redeem(new MutualBank.RedeemForm(reward, hours), actor);
-    return "redirect:/resident/mutual";
-  }
-
   @GetMapping("/admin/mutual")
   String admin(
       @RequestParam(required = false) String period,
       @ModelAttribute("currentActor") Actor actor,
       Model model) {
-    model.addAttribute("redemptions", bank.pending(actor));
     model.addAttribute("gifts", gifts.admin(actor, period));
     return "mutual/admin";
   }
@@ -152,13 +142,4 @@ class MutualBankController {
     return "redirect:/admin/mutual?period=" + (period == null || period.isBlank() ? gifts.currentPeriod() : period);
   }
 
-  @PostMapping("/admin/mutual/{id}/decide")
-  String decide(
-      @PathVariable long id,
-      @RequestParam boolean approve,
-      @RequestParam(required = false) String note,
-      @ModelAttribute("currentActor") Actor actor) {
-    bank.decide(id, approve, note, actor);
-    return "redirect:/admin/mutual";
-  }
 }

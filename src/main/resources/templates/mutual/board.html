@@ -6,17 +6,12 @@
 
   <header class="mutual-hero">
     <h1>邻里互助时间银行</h1>
-    <p class="secondary">说明：本栏目仅累积个人帮助邻居获得的互助时长，有需要时可直接发布互助需求。帮助邻居累积的时长将计入当月社区互助礼品排名。</p>
+    <p class="secondary">说明：本栏目仅累积个人帮助邻居获得的互助时长，每月 1 日自动清零，有需要时可直接发布互助需求。当月累计时长将计入当月社区互助礼品排名，不再支持时长兑换。</p>
   </header>
 
   <section class="panel time-bank-summary" aria-label="我的互助统计">
     <div>
-      <small class="secondary">时长余额</small>
-      <strong th:text="|${#numbers.formatDecimal(board.balance,1,1)} 小时|"
-              th:attr="data-count-to=${board.balance},data-count-decimals='1',data-count-suffix=' 小时'"></strong>
-    </div>
-    <div>
-      <small class="secondary">累计帮忙时长</small>
+      <small class="secondary">本月累计时长</small>
       <strong th:text="|${#numbers.formatDecimal(board.earnedHours,1,1)} 小时|"
               th:attr="data-count-to=${board.earnedHours},data-count-decimals='1',data-count-suffix=' 小时'"></strong>
     </div>
@@ -195,19 +190,6 @@
         </li>
       </ul>
     </section>
-
-    <details class="panel" th:unless="${board.redemptions.empty}">
-      <summary>历史兑换申请</summary>
-      <ul class="record-list">
-        <li th:each="item : ${board.redemptions}">
-          <strong th:text="${item.reward}"></strong>
-          <span class="status" th:text="|${#numbers.formatDecimal(item.hours,1,1)} 小时|"></span>
-          <p class="secondary"
-             th:text="|${item.status == 'PENDING' ? '待社区核对' : (item.status == 'APPROVED' ? '已通过' : '未通过')} · ${#temporals.format(item.requestedAt.atZoneSameInstant(@portalZone),'MM-dd HH:mm')}|"></p>
-          <p class="secondary" th:if="${item.decidedNote != ''}" th:text="${item.decidedNote}"></p>
-        </li>
-      </ul>
-    </details>
 
     <section class="panel stack" th:unless="${board.entries.empty}">
       <h2>时长账本</h2>

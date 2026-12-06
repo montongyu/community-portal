@@ -1,7 +1,7 @@
 /* 新增模块：到场核验、邻里互助时间银行、社区服务热力驾驶舱 */
 .time-bank-summary {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
