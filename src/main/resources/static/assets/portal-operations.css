@@ -85,15 +85,116 @@
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 .calendar-day-link { display: flex; align-items: center; justify-content: space-between; gap: 2px; min-height: 26px; text-decoration: none; }
-.calendar-day-link time { min-width: 1.35em; text-align: center; }
-.calendar-day-link .today { border-radius: 4px; background: var(--accent); color: var(--on-accent); }
-.agenda-layout .calendar-items { gap: 3px; }
-.agenda-layout .compact-calendar-item { display: flex; align-items: baseline; gap: 4px; padding: 2px 4px; white-space: nowrap; font-size: .73rem; }
-.compact-calendar-item span:first-child { flex: none; }
-.compact-calendar-item span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.calendar-item.calendar-health { background: #ecfdf5; border-left-color: #16a34a; color: #14532d; }
-:root[data-color-mode="dark"] .calendar-item.calendar-health { background: #132d21; border-left-color: #34d399; color: #a7f3d0; }
-.calendar-overflow { font-size: .72rem; }
+.calendar-day-link time { min-width: 1.5em; text-align: center; font-weight: 600; font-size: .88rem; }
+.calendar-day-link .today {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+}
+.calendar-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.calendar-legend-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--subtle-ink);
+  font-size: .8rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.calendar-legend-pill:hover {
+  background: var(--nav-hover);
+}
+.calendar-legend-pill[aria-current="true"] {
+  background: var(--selection-bg);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.calendar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--muted);
+}
+.calendar-dot-health { background: #16a34a; }
+.calendar-dot-meal { background: #71717a; }
+.calendar-dot-pet { background: #ca8a04; }
+.calendar-dot-repair { background: #2563eb; }
+.calendar-dot-bill { background: #9333ea; }
+.calendar-dot-memo { background: #64748b; }
+.agenda-layout .calendar-day {
+  min-width: 0;
+  overflow: hidden;
+}
+.agenda-layout .calendar-items {
+  gap: 4px;
+  min-width: 0;
+}
+.agenda-layout .calendar-items > li {
+  min-width: 0;
+  overflow: hidden;
+}
+.agenda-layout .compact-calendar-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 3px 7px;
+  border: 0;
+  border-left: 0;
+  border-radius: 6px;
+  font-size: .74rem;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.agenda-layout .compact-calendar-item::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--calendar-dot, var(--calendar-meal-edge));
+}
+.compact-item-time {
+  flex: none;
+  opacity: .75;
+  font-variant-numeric: tabular-nums;
+}
+.compact-item-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.calendar-item.calendar-health { --calendar-dot: #16a34a; background: #ecfdf5; color: #14532d; }
+.calendar-item.calendar-meal { --calendar-dot: #71717a; }
+.calendar-item.calendar-pet { --calendar-dot: #ca8a04; }
+.calendar-item.calendar-repair { --calendar-dot: #2563eb; }
+.calendar-item.calendar-bill { --calendar-dot: #9333ea; }
+.calendar-item.calendar-memo { --calendar-dot: #64748b; }
+:root[data-color-mode="dark"] .calendar-item.calendar-health { --calendar-dot: #34d399; background: #132d21; color: #a7f3d0; }
+.calendar-overflow { display: inline-block; margin-top: 3px; font-size: .72rem; font-weight: 500; }
 .calendar-mobile-count { display: none; }
 .agenda-title { display: block; overflow-wrap: anywhere; }
 .day-agenda { scroll-margin-block-start: 12px; }

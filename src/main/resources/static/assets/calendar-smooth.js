@@ -48,6 +48,12 @@ document.addEventListener("DOMContentLoaded", () => {
       curMemoBtn.href = nextMemoBtn.getAttribute("href");
     }
 
+    const curLegend = rootMain.querySelector(".calendar-legend");
+    const nextLegend = nextMain.querySelector(".calendar-legend");
+    if (curLegend && nextLegend) {
+      curLegend.innerHTML = nextLegend.innerHTML;
+    }
+
     const curForm = rootMain.querySelector('form[action*="/resident/calendar"]');
     const nextForm = nextMain.querySelector('form[action*="/resident/calendar"]');
     if (curForm && nextForm) {

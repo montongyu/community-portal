@@ -1821,9 +1821,12 @@ details:not(.portal-menu):not(.header-account) > summary {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: color 150ms ease;
 }
-.schedule-title:hover {
-  text-decoration: underline;
+.schedule-title:hover,
+.schedule-title:focus-visible {
+  color: var(--accent);
+  text-decoration: none;
 }
 /* 计数标记：零条为灰色，有条目为纯红圆点配白色数字 */
 .count-badge {

@@ -50,12 +50,25 @@
         <h2 id="calendar-month" th:text="|${month.year} 年 ${month.monthValue} 月|"></h2>
         <span class="secondary" th:text="|${monthView.count} 项|"></span>
       </div>
+      <nav class="calendar-legend" aria-label="按类别快速筛选">
+        <a class="calendar-legend-pill"
+           th:href="@{/resident/calendar(month=${month},date=${selectedDate},subject=${filters.subject},status=${filters.status})}"
+           th:aria-current="${filters.category == null ? 'true' : null}">全部</a>
+        <a class="calendar-legend-pill"
+           th:each="cat : ${monthView.categories}"
+           th:href="@{/resident/calendar(month=${month},date=${selectedDate},category=${cat},subject=${filters.subject},status=${filters.status})}"
+           th:aria-current="${cat == filters.category ? 'true' : null}">
+          <span class="calendar-dot" th:classappend="|calendar-dot-${cat.name().toLowerCase()}|" aria-hidden="true"></span>
+          <span th:text="${cat.label}"></span>
+        </a>
+      </nav>
       <div class="calendar-grid">
         <div class="calendar-weekday" th:each="weekday : ${ {'一','二','三','四','五','六','日'} }"
              th:text="|周${weekday}|"></div>
         <th:block th:each="day : ${monthView.days}">
           <div th:unless="${day.inMonth}" class="calendar-day outside" aria-hidden="true"></div>
           <div th:if="${day.inMonth}" th:id="|day-${day.date}|" class="calendar-day"
+               th:with="previews=${day.previews()}"
                th:classappend="${day.date == selectedDate ? 'selected-day' : ''}">
             <a class="calendar-day-link"
                th:href="@{/resident/calendar(month=${month},date=${day.date},category=${filters.category},subject=${filters.subject},status=${filters.status})} + '#agenda'"
@@ -64,16 +77,16 @@
               <time th:datetime="${day.date}" th:classappend="${day.date == today ? 'today' : ''}" th:text="${day.date.dayOfMonth}"></time>
               <span class="calendar-mobile-count" th:if="${!day.entries.empty}" th:text="${day.entries.size()}"></span>
             </a>
-            <ul class="calendar-items" th:unless="${day.entries.empty}" aria-hidden="true">
-              <li th:each="entry, index : ${day.entries}" th:if="${index.index < 2}">
-                <span class="calendar-item compact-calendar-item" th:classappend="|calendar-${entry.category.name().toLowerCase()}|"
-                      th:title="|${entry.category.label} · ${entry.title}|">
-                  <span th:text="${entry.cellTime()}"></span>
-                  <span th:text="${entry.title}"></span>
+            <ul class="calendar-items" th:unless="${previews.empty}" aria-hidden="true">
+              <li th:each="item, index : ${previews}" th:if="${index.index < 2}">
+                <span class="calendar-item compact-calendar-item" th:classappend="|calendar-${item.categoryClass}|"
+                      th:title="${item.tooltip}">
+                  <span class="compact-item-time" th:if="${!#strings.isEmpty(item.timeLabel)}" th:text="${item.timeLabel}"></span>
+                  <span class="compact-item-title" th:text="${item.title}"></span>
                 </span>
               </li>
             </ul>
-            <span class="calendar-overflow secondary" th:if="${day.entries.size() > 2}" th:text="|还有 ${day.entries.size() - 2} 项|"></span>
+            <span class="calendar-overflow secondary" th:if="${previews.size() > 2}" th:text="|+${previews.size() - 2} 项|"></span>
           </div>
         </th:block>
       </div>
@@ -95,6 +108,6 @@
       </ul>
     </section>
   </div>
-  <script defer th:src="@{/assets/calendar-smooth.js(v='cal1')}"></script>
+  <script defer th:src="@{/assets/calendar-smooth.js(v='cal2')}"></script>
 </main>
 </html>

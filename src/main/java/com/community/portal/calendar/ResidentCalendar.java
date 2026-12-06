@@ -5,6 +5,7 @@ import com.community.portal.calendar.CalendarEntry.Subject;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.TreeMap;
@@ -30,7 +31,47 @@ public class ResidentCalendar {
     }
   }
 
-  public record Day(LocalDate date, boolean inMonth, List<CalendarEntry> entries) {}
+  public record CellPreview(String categoryClass, String timeLabel, String title, String tooltip) {}
+
+  public record Day(LocalDate date, boolean inMonth, List<CalendarEntry> entries) {
+    public List<CellPreview> previews() {
+      if (entries == null || entries.isEmpty()) {
+        return List.of();
+      }
+      List<CellPreview> out = new ArrayList<>();
+      List<CalendarEntry> health = new ArrayList<>();
+      for (CalendarEntry entry : entries) {
+        if (entry.category() == Category.HEALTH) {
+          health.add(entry);
+        } else {
+          out.add(
+              new CellPreview(
+                  entry.category().name().toLowerCase(),
+                  entry.cellTime(),
+                  entry.title(),
+                  entry.category().label + " · " + entry.cellTime() + " " + entry.title()));
+        }
+      }
+      if (!health.isEmpty()) {
+        String tooltip =
+            health.stream()
+                .map(e -> e.cellTime() + " " + e.title() + "（" + e.status() + "）")
+                .collect(Collectors.joining("；"));
+        boolean hasTodayStatus =
+            health.stream().anyMatch(e -> "已服药".equals(e.status()) || "待服药".equals(e.status()));
+        if (hasTodayStatus) {
+          long taken = health.stream().filter(e -> "已服药".equals(e.status())).count();
+          out.add(new CellPreview("health", "", "用药 " + taken + "/" + health.size(), tooltip));
+        } else if (health.size() > 1) {
+          out.add(new CellPreview("health", "", "用药 · " + health.size() + " 项", tooltip));
+        } else {
+          CalendarEntry sole = health.getFirst();
+          out.add(new CellPreview("health", sole.cellTime(), sole.title(), tooltip));
+        }
+      }
+      return out;
+    }
+  }
 
   public record MonthView(
       List<Day> days,
