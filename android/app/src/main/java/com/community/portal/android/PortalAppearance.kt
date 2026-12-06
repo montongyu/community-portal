@@ -56,38 +56,13 @@ internal fun PortalAppearanceButtons(
     onClearBackground: (() -> Unit)? = null,
 ) {
     var sheetOpen by remember { mutableStateOf(false) }
-    var modeOpen by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Box {
-        IconButton(
-            onClick = { sheetOpen = true },
-            modifier = Modifier.semantics { contentDescription = "调色盘" },
-        ) {
-            PortalVectorIcon(PortalIconKind.Palette, ink)
-        }
-    }
-
-    Box {
-        IconButton(
-            onClick = { modeOpen = true },
-            modifier = Modifier.semantics { contentDescription = "显示模式" },
-        ) {
-            PortalVectorIcon(appearance.mode.icon, ink)
-        }
-        PortalSelectMenu(expanded = modeOpen, onDismissRequest = { modeOpen = false }) {
-            PortalDisplayMode.entries.forEach { mode ->
-                PortalSelectOption(
-                    title = mode.label,
-                    selected = appearance.mode == mode,
-                    onClick = {
-                        apply(appearance.copy(mode = mode))
-                        modeOpen = false
-                    },
-                    icon = { PortalVectorIcon(mode.icon, ink) },
-                )
-            }
-        }
+    IconButton(
+        onClick = { sheetOpen = true },
+        modifier = Modifier.semantics { contentDescription = "外观与调色盘" },
+    ) {
+        PortalVectorIcon(PortalIconKind.Palette, ink)
     }
 
     if (sheetOpen) {

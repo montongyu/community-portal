@@ -130,8 +130,8 @@ private fun portalTypography(family: FontFamily, scale: Float = 1f) = Typography
     titleLarge = TextStyle(fontFamily = family, fontSize = (17f * scale).sp, lineHeight = (24f * scale).sp, fontWeight = FontWeight.Bold),
     titleMedium = TextStyle(fontFamily = family, fontSize = (15.5f * scale).sp, lineHeight = (22f * scale).sp, fontWeight = FontWeight.SemiBold),
     titleSmall = TextStyle(fontFamily = family, fontSize = (14f * scale).sp, lineHeight = (20f * scale).sp, fontWeight = FontWeight.SemiBold),
-    bodyLarge = TextStyle(fontFamily = family, fontSize = (14.5f * scale).sp, lineHeight = (21f * scale).sp, fontWeight = FontWeight.Normal),
-    bodyMedium = TextStyle(fontFamily = family, fontSize = (13.5f * scale).sp, lineHeight = (20f * scale).sp, fontWeight = FontWeight.Normal),
+    bodyLarge = TextStyle(fontFamily = family, fontSize = (15f * scale).sp, lineHeight = (23f * scale).sp, fontWeight = FontWeight.Normal),
+    bodyMedium = TextStyle(fontFamily = family, fontSize = (13.5f * scale).sp, lineHeight = (21f * scale).sp, fontWeight = FontWeight.Normal),
     bodySmall = TextStyle(fontFamily = family, fontSize = (12f * scale).sp, lineHeight = (17f * scale).sp, fontWeight = FontWeight.Normal),
     labelLarge = TextStyle(fontFamily = family, fontSize = (13.5f * scale).sp, lineHeight = (18f * scale).sp, fontWeight = FontWeight.Medium),
     labelMedium = TextStyle(fontFamily = family, fontSize = (12f * scale).sp, lineHeight = (16f * scale).sp, fontWeight = FontWeight.Medium),
@@ -151,14 +151,14 @@ internal fun PortalTheme(
     val colors = if (hue == null) base else {
         val angle = hue.toFloat()
         base.copy(
-            primary = if (dark) Color.hsl(angle, 0.67f, 0.72f) else Color.hsl(angle, 0.58f, 0.32f),
+            primary = if (dark) Color.hsl(angle, 0.67f, 0.72f) else Color.hsl(angle, 0.58f, 0.34f),
             onPrimary = if (dark) Color.hsl(angle, 0.45f, 0.10f) else Color.White,
-            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.22f) else Color.hsl(angle, 0.48f, 0.91f),
-            onPrimaryContainer = if (dark) Color.hsl(angle, 0.65f, 0.90f) else Color.hsl(angle, 0.56f, 0.22f),
-            background = if (dark) Color.hsl(angle, 0.22f, 0.08f) else Color.hsl(angle, 0.28f, 0.95f),
-            surface = if (dark) Color.hsl(angle, 0.20f, 0.12f) else Color.hsl(angle, 0.22f, 0.992f),
-            surfaceVariant = if (dark) Color.hsl(angle, 0.22f, 0.17f) else Color.hsl(angle, 0.26f, 0.90f),
-            outlineVariant = if (dark) Color.hsl(angle, 0.20f, 0.21f) else Color.hsl(angle, 0.22f, 0.89f),
+            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.22f) else Color.hsl(angle, 0.46f, 0.92f),
+            onPrimaryContainer = if (dark) Color.hsl(angle, 0.65f, 0.90f) else Color.hsl(angle, 0.56f, 0.24f),
+            background = if (dark) Color.hsl(angle, 0.14f, 0.08f) else Color.hsl(angle, 0.09f, 0.965f),
+            surface = if (dark) Color.hsl(angle, 0.14f, 0.12f) else Color.White,
+            surfaceVariant = if (dark) Color.hsl(angle, 0.15f, 0.17f) else Color.hsl(angle, 0.13f, 0.92f),
+            outlineVariant = if (dark) Color.hsl(angle, 0.16f, 0.21f) else Color.hsl(angle, 0.10f, 0.90f),
         )
     }
     CompositionLocalProvider(
@@ -248,7 +248,7 @@ internal fun StatusPill(text: String, tone: PortalTone, modifier: Modifier = Mod
     val dark = LocalPortalDark.current
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
+        shape = RoundedCornerShape(999.dp),
         color = bg,
         border = if (dark) BorderStroke(0.5.dp, fg.copy(alpha = 0.22f)) else null,
     ) {
@@ -259,7 +259,7 @@ internal fun StatusPill(text: String, tone: PortalTone, modifier: Modifier = Mod
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
         )
     }
 }

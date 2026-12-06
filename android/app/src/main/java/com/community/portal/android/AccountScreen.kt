@@ -254,14 +254,12 @@ internal fun AccountScreen(
                         PortalFadeContent(workspacePage, Modifier.fillMaxSize()) { activePage ->
                             workspaceState.SaveableStateProvider(activePage.name) {
                                 if (activePage == WorkspacePage.Square) {
-                                    SquareScreen(api, feed = squareFeed, onExpired = expired) { refreshing, refresh ->
+                                    SquareScreen(api, feed = squareFeed, onExpired = expired) { _, _ ->
                                         WorkspaceHeading(
                                             current, bitmap, busy, appearance, onAppearanceChange,
                                             unreadCount, onOpenDrawer, openProfile, openMessages,
                                             onPickBackground = onPickBackground,
                                             onClearBackground = onClearBackground,
-                                            refresh = refresh,
-                                            refreshEnabled = !refreshing,
                                         )
                                     }
                                 } else {
@@ -1522,7 +1520,7 @@ private fun WorkspaceHeading(
     ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(
