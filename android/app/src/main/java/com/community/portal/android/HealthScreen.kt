@@ -148,6 +148,7 @@ internal fun HealthScreen(
     }
 
     var notificationGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    var pendingTestNotice by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -155,12 +156,19 @@ internal fun HealthScreen(
         if (notificationGranted) {
             val plans = board?.optJSONArray("plans")?.entries().orEmpty()
             val count = scheduleMedicationReminders(context, plans)
-            notice = if (count > 0) {
-                "已开启手机通知权限，并同步 $count 项每日服药提醒。"
+            if (pendingTestNotice) {
+                pendingTestNotice = false
+                showMedicationNotificationNow(context, 99999L, "测试提醒药品", "1 片", "餐后服用", "现在")
+                notice = "已发送测试服药通知（请查看手机顶部通知栏），并同步 $count 项每日提醒。"
             } else {
-                "已开启手机通知权限。"
+                notice = if (count > 0) {
+                    "已开启手机通知权限，并同步 $count 项每日服药提醒。"
+                } else {
+                    "已开启手机通知权限。"
+                }
             }
         } else {
+            pendingTestNotice = false
             error = "未授予通知权限，无法在锁屏或后台弹出吃药提醒。"
         }
     }
@@ -547,6 +555,45 @@ internal fun HealthScreen(
                                             ) {
                                                 Text("已启用本机到点通知（已同步 $activeCount 项）")
                                             }
+                                        }
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canScheduleExactMedicationAlarms(context)) {
+                                            OutlinedButton(
+                                                onClick = { openExactAlarmSettings(context) },
+                                                enabled = !saving,
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) {
+                                                Text("开启准点闹钟权限（防系统延迟）")
+                                            }
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                if (!hasNotificationPermission(context)) {
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                        pendingTestNotice = true
+                                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                    }
+                                                } else {
+                                                    val posted = showMedicationNotificationNow(
+                                                        context,
+                                                        99999L,
+                                                        "测试提醒药品",
+                                                        "1 片",
+                                                        "餐后服用",
+                                                        "现在",
+                                                    )
+                                                    if (posted) {
+                                                        notice = "已发送一条测试服药通知，请下拉或查看手机顶部通知栏。"
+                                                    } else {
+                                                        error = "当前系统拦截了应用通知，请在系统设置中允许本应用通知。"
+                                                    }
+                                                }
+                                            },
+                                            enabled = !saving,
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                            shape = RoundedCornerShape(12.dp),
+                                        ) {
+                                            Text("发送一条测试服药通知")
                                         }
                                     }
 

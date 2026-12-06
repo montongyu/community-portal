@@ -1,6 +1,8 @@
 package com.community.portal.android
 
+import android.Manifest
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,6 +60,7 @@ internal fun AccountScreen(
     connectionScreen: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val workspaceState = rememberSaveableStateHolder()
     var screen by remember { mutableStateOf(Screen.Loading) }
@@ -70,6 +74,8 @@ internal fun AccountScreen(
     var message by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var activeDueDose by remember { mutableStateOf<JSONObject?>(null) }
+    var requestedNotif by remember { mutableStateOf(false) }
 
     fun navigate(target: Screen) {
         screen = target
@@ -85,6 +91,7 @@ internal fun AccountScreen(
         workbenchLink = null
         bitmap = null
         profile = null
+        activeDueDose = null
         workspacePage = WorkspacePage.Home
         unreadCount = 0
         navigate(Screen.Login)
@@ -164,6 +171,50 @@ internal fun AccountScreen(
             } catch (_: Exception) {
                 // Continue showing the account initial until its picture is available.
             }
+        }
+    }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(current?.optLong("accountId"), role) {
+        if (current == null || role != "RESIDENT") return@LaunchedEffect
+        ensureMedicationChannel(context)
+        if (!requestedNotif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission(context)) {
+            requestedNotif = true
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+    LaunchedEffect(current?.optLong("accountId"), role, resume) {
+        if (current == null || role != "RESIDENT") return@LaunchedEffect
+        while (true) {
+            try {
+                val healthBoard = api.get("/health")
+                val plans = healthBoard.optJSONArray("plans")?.entries().orEmpty()
+                scheduleMedicationReminders(context, plans)
+                val todayDoses = healthBoard.optJSONArray("todayDoses")?.entries().orEmpty()
+                val due = findFirstDueUntakenDose(context, todayDoses)
+                if (due != null) {
+                    val planId = due.optLong("planId", 0L)
+                    if (planId > 0L) {
+                        markDoseAlerted(context, planId)
+                        showMedicationNotificationNow(
+                            context = context,
+                            planId = planId,
+                            medicine = due.field("medicineName"),
+                            dosage = due.field("dosage"),
+                            timing = due.field("mealTimingLabel"),
+                            remindTime = due.field("remindTime"),
+                        )
+                        if (activeDueDose?.optLong("planId") != planId) {
+                            activeDueDose = due
+                        }
+                    }
+                }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // Keep polling quietly while offline.
+            }
+            delay(20_000)
         }
     }
 
@@ -581,6 +632,53 @@ internal fun AccountScreen(
             if (!busy) navigate(Screen.Login)
         }
         MainContent(onOpenDrawer = {})
+    }
+
+    activeDueDose?.let { due ->
+        val planId = due.optLong("planId", 0L)
+        AlertDialog(
+            onDismissRequest = { activeDueDose = null },
+            title = { Text("该吃药了 · ${due.field("remindTime")}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "${due.field("medicineName")} · ${due.field("dosage")}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = listOf(due.field("periodLabel"), due.field("mealTimingLabel"), due.field("note"))
+                            .filter { it.isNotBlank() }
+                            .joinToString(" · "),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    activeDueDose = null
+                    call {
+                        api.send("/health/medications/$planId/dose", "POST", JSONObject().put("taken", true))
+                        message = "已记录「${due.field("medicineName")}」今日服药完成。"
+                    }
+                }) {
+                    Text("我已服药")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = {
+                        snoozeDoseAlert(context, planId, 10L)
+                        activeDueDose = null
+                    }) {
+                        Text("10 分钟后再提醒")
+                    }
+                    TextButton(onClick = { activeDueDose = null }) {
+                        Text("关闭")
+                    }
+                }
+            },
+        )
     }
 }
 

@@ -61,9 +61,17 @@
     <section class="panel stack">
       <div class="health-section-head">
         <h2 th:text="|${board.selectedMemberName} · 今日服药清单|">今日服药清单</h2>
-        <button type="button" class="quiet health-speak-btn" data-speak-meds>
-          语音播报今日用药
-        </button>
+        <div class="action-row">
+          <button type="button" class="quiet health-speak-btn" data-speak-meds>
+            语音播报今日用药
+          </button>
+          <button type="button" class="quiet" data-test-med-reminder>
+            测试提醒弹窗
+          </button>
+          <button type="button" class="quiet" data-enable-browser-notify hidden>
+            开启浏览器桌面通知
+          </button>
+        </div>
       </div>
       <p class="secondary" th:if="${board.todayDoses.empty}">
         当前尚未添加每日用药计划，请切换到「<a th:href="@{/resident/health(tab='plan',member=${board.selectedMemberId})}">用药计划</a>」添加药品与提醒时间。

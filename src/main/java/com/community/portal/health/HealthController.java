@@ -5,6 +5,10 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -13,17 +17,34 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 @Controller
 class HealthController {
   private final HealthCare health;
   private final ObjectMapper json;
+  private final ZoneId portalZone;
 
-  HealthController(HealthCare health, ObjectMapper json) {
+  HealthController(HealthCare health, ObjectMapper json, ZoneId portalZone) {
     this.health = health;
     this.json = json;
+    this.portalZone = portalZone;
   }
+
+  record ReminderDoseJson(
+      long planId,
+      String medicineName,
+      String dosage,
+      String mealTimingLabel,
+      String periodLabel,
+      String remindTime,
+      String note,
+      boolean taken) {}
+
+  record DueRemindersResponse(String today, String serverTime, List<ReminderDoseJson> items) {}
+
+  record DoseToggleJson(boolean ok, long planId, boolean taken, String message) {}
 
   @GetMapping("/resident/health")
   String board(
@@ -115,6 +136,41 @@ class HealthController {
     health.markDose(id, taken, actor);
     redirect.addFlashAttribute("operationSaved", taken ? "已标记今日服药完成。" : "已撤销今日服药打卡。");
     return "redirect:/resident/health?tab=today" + memberSuffix(memberItemId);
+  }
+
+  @GetMapping("/resident/health/due-reminders")
+  @ResponseBody
+  DueRemindersResponse dueReminders(@ModelAttribute("currentActor") Actor actor) {
+    var board = health.board(actor, null);
+    var items =
+        board.todayDoses().stream()
+            .map(
+                d ->
+                    new ReminderDoseJson(
+                        d.planId(),
+                        d.medicineName(),
+                        d.dosage(),
+                        d.mealTiming().label,
+                        d.periodLabel(),
+                        d.remindTime(),
+                        d.note(),
+                        d.taken()))
+            .toList();
+    return new DueRemindersResponse(
+        LocalDate.now(portalZone).toString(),
+        LocalTime.now(portalZone).format(DateTimeFormatter.ofPattern("HH:mm")),
+        items);
+  }
+
+  @PostMapping("/resident/health/medications/{id}/dose-json")
+  @ResponseBody
+  DoseToggleJson markDoseJson(
+      @PathVariable long id,
+      @RequestParam(defaultValue = "true") boolean taken,
+      @ModelAttribute("currentActor") Actor actor) {
+    health.markDose(id, taken, actor);
+    String msg = taken ? "已标记今日服药完成。" : "已撤销今日服药打卡。";
+    return new DoseToggleJson(true, id, taken, msg);
   }
 
   private static String memberSuffix(Long memberItemId) {

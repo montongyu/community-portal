@@ -10,7 +10,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.time.LocalDate
@@ -18,7 +20,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-internal const val MEDICATION_CHANNEL_ID = "health_med_reminders"
+internal const val MEDICATION_CHANNEL_ID = "health_med_reminders_v2"
 private const val REMINDER_PREFS = "health_med_reminder_prefs"
 private const val KEY_REMINDER_IDS = "scheduled_ids"
 private const val EXTRA_PLAN_ID = "plan_id"
@@ -36,34 +38,7 @@ internal class MedicationReminderReceiver : BroadcastReceiver() {
         val timing = intent.getStringExtra(EXTRA_TIMING).orEmpty()
         val remindTime = intent.getStringExtra(EXTRA_TIME).orEmpty()
 
-        ensureMedicationChannel(context)
-        if (hasNotificationPermission(context)) {
-            val openApp = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-            val contentIntent = PendingIntent.getActivity(
-                context,
-                planId.toInt(),
-                openApp,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            val detail = buildString {
-                if (timing.isNotBlank()) append(timing).append(" · ")
-                append("请按时服用 ")
-                append(medicine)
-                if (dosage.isNotBlank()) append("（").append(dosage).append("）")
-            }
-            val notification = Notification.Builder(context, MEDICATION_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-                .setContentTitle("该吃药了：$medicine")
-                .setContentText(detail)
-                .setStyle(Notification.BigTextStyle().bigText(detail))
-                .setContentIntent(contentIntent)
-                .setAutoCancel(true)
-                .build()
-            val manager = context.getSystemService(NotificationManager::class.java)
-            manager?.notify((planId % 100_000L).toInt() + 6000, notification)
-        }
+        showMedicationNotificationNow(context, planId, medicine, dosage, timing, remindTime)
 
         // Reschedule for the same time tomorrow so daily reminders continue automatically.
         val time = parseReminderTime(remindTime) ?: return
@@ -80,6 +55,19 @@ internal fun hasNotificationPermission(context: Context): Boolean =
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
         PackageManager.PERMISSION_GRANTED
 
+internal fun canScheduleExactMedicationAlarms(context: Context): Boolean =
+    Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+        (context.getSystemService(AlarmManager::class.java)?.canScheduleExactAlarms() == true)
+
+internal fun openExactAlarmSettings(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val intent = Intent(
+        Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+        Uri.parse("package:${context.packageName}"),
+    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    runCatching { context.startActivity(intent) }
+}
+
 internal fun ensureMedicationChannel(context: Context) {
     val manager = context.getSystemService(NotificationManager::class.java) ?: return
     if (manager.getNotificationChannel(MEDICATION_CHANNEL_ID) != null) return
@@ -88,9 +76,57 @@ internal fun ensureMedicationChannel(context: Context) {
         "每日服药提醒",
         NotificationManager.IMPORTANCE_HIGH,
     ).apply {
-        description = "按家庭用药计划在每日设定时间提醒老人按时服药"
+        description = "按家庭用药计划在每日设定时间发出横幅与震动提醒按时服药"
+        enableVibration(true)
+        lockscreenVisibility = Notification.VISIBILITY_PUBLIC
     }
     manager.createNotificationChannel(channel)
+}
+
+internal fun showMedicationNotificationNow(
+    context: Context,
+    planId: Long,
+    medicine: String,
+    dosage: String,
+    timing: String,
+    remindTime: String,
+): Boolean {
+    ensureMedicationChannel(context)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+    ) {
+        return false
+    }
+    val openApp = Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+    }
+    val contentIntent = PendingIntent.getActivity(
+        context,
+        planId.toInt(),
+        openApp,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    val detail = buildString {
+        if (remindTime.isNotBlank()) append(remindTime).append(" · ")
+        if (timing.isNotBlank()) append(timing).append(" · ")
+        append("请按时服用 ")
+        append(medicine.ifBlank { "每日药品" })
+        if (dosage.isNotBlank()) append("（").append(dosage).append("）")
+    }
+    val notification = Notification.Builder(context, MEDICATION_CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+        .setContentTitle("该吃药了：${medicine.ifBlank { "每日药品" }}")
+        .setContentText(detail)
+        .setStyle(Notification.BigTextStyle().bigText(detail))
+        .setCategory(Notification.CATEGORY_ALARM)
+        .setVisibility(Notification.VISIBILITY_PUBLIC)
+        .setContentIntent(contentIntent)
+        .setAutoCancel(true)
+        .build()
+    val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+    manager.notify((planId % 100_000L).toInt() + 6000, notification)
+    return true
 }
 
 internal fun scheduleMedicationReminders(context: Context, plans: List<JSONObject>): Int {
@@ -98,7 +134,6 @@ internal fun scheduleMedicationReminders(context: Context, plans: List<JSONObjec
     val prefs = context.getSharedPreferences(REMINDER_PREFS, Context.MODE_PRIVATE)
     val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return 0
 
-    // Cancel previously scheduled alarms whose plans are no longer active.
     val previousIds = prefs.getStringSet(KEY_REMINDER_IDS, emptySet()).orEmpty()
     for (rawId in previousIds) {
         val oldId = rawId.toLongOrNull() ?: continue
@@ -131,7 +166,7 @@ internal fun scheduleMedicationReminders(context: Context, plans: List<JSONObjec
         val remindTimeRaw = plan.field("remindTime")
         val time = parseReminderTime(remindTimeRaw) ?: continue
         var triggerAt = today.atTime(time)
-        if (!triggerAt.isAfter(now.plusSeconds(10))) {
+        if (!triggerAt.isAfter(now.plusSeconds(1))) {
             triggerAt = today.plusDays(1).atTime(time)
         }
         if (endDate != null && triggerAt.toLocalDate().isAfter(endDate)) continue
@@ -147,6 +182,43 @@ internal fun scheduleMedicationReminders(context: Context, plans: List<JSONObjec
 
     prefs.edit().putStringSet(KEY_REMINDER_IDS, scheduledIds).apply()
     return scheduledCount
+}
+
+internal fun findFirstDueUntakenDose(context: Context, todayDoses: List<JSONObject>): JSONObject? {
+    val today = LocalDate.now().toString()
+    val nowTime = LocalTime.now()
+    val prefs = context.getSharedPreferences(REMINDER_PREFS, Context.MODE_PRIVATE)
+    val nowMs = System.currentTimeMillis()
+    return todayDoses
+        .filter { !it.optBoolean("taken", false) }
+        .filter { dose ->
+            val planId = dose.optLong("planId", 0L)
+            val time = parseReminderTime(dose.field("remindTime")) ?: return@filter false
+            if (nowTime.isBefore(time)) return@filter false
+            val snoozeUntil = prefs.getLong("snooze_${today}_$planId", 0L)
+            if (snoozeUntil > 0L) return@filter nowMs >= snoozeUntil
+            !prefs.getBoolean("alerted_${today}_$planId", false)
+        }
+        .minByOrNull { it.field("remindTime") }
+}
+
+internal fun markDoseAlerted(context: Context, planId: Long) {
+    val today = LocalDate.now().toString()
+    context.getSharedPreferences(REMINDER_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean("alerted_${today}_$planId", true)
+        .remove("snooze_${today}_$planId")
+        .apply()
+}
+
+internal fun snoozeDoseAlert(context: Context, planId: Long, minutes: Long = 10L) {
+    val today = LocalDate.now().toString()
+    val until = System.currentTimeMillis() + minutes * 60_000L
+    context.getSharedPreferences(REMINDER_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean("alerted_${today}_$planId", true)
+        .putLong("snooze_${today}_$planId", until)
+        .apply()
 }
 
 private fun scheduleSingleAlarm(
@@ -172,6 +244,18 @@ private fun scheduleSingleAlarm(
         intent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+    if (canScheduleExactMedicationAlarms(context)) {
+        val showIntent = PendingIntent.getActivity(
+            context,
+            reminderRequestCode(planId) + 50_000,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val exactScheduled = runCatching {
+            alarmManager.setAlarmClock(AlarmManager.AlarmClockInfo(triggerAtMillis, showIntent), pending)
+        }.isSuccess
+        if (exactScheduled) return
+    }
     alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pending)
 }
 

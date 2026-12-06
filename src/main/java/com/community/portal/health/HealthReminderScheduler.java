@@ -14,7 +14,7 @@ class HealthReminderScheduler {
     this.health = health;
   }
 
-  @Scheduled(fixedDelay = 300_000L, initialDelay = 60_000L)
+  @Scheduled(fixedDelay = 30_000L, initialDelay = 15_000L)
   void scanMedicationReminders() {
     try {
       health.dispatchDueReminders();
