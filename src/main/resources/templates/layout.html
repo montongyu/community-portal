@@ -74,7 +74,6 @@
             <a th:href="@{/help(module=${portalPath})}">帮助</a>
             <a th:href="@{${resident ? '/resident/profile' : '/account/profile'}}"
                th:aria-current="${portalPath == '/resident/profile' || portalPath == '/account/profile' ? 'page' : null}">个人信息</a>
-            <a th:href="@{/account/profile(edit=true,tab='avatar')}">更换头像</a>
             <form class="sidebar-account-logout" method="post" th:action="@{/logout}">
               <button type="submit">退出登录</button>
             </form>
