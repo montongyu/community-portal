@@ -6,13 +6,17 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +34,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -282,7 +288,14 @@ internal fun SquareScreen(
     var existingImageIds by remember { mutableStateOf<List<Long>>(emptyList()) }
     var keepExistingPhotos by remember { mutableStateOf(true) }
     val pickedThumbnails = remember { mutableStateMapOf<Uri, Bitmap>() }
-    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var previewGallery by remember { mutableStateOf<Pair<List<Bitmap>, Int>?>(null) }
+
+    fun openGallery(pid: Long, imgIds: List<Long>, clickedIdx: Int) {
+        val loaded = imgIds.mapNotNull { feed.postPhotos[pid to it] }
+        if (loaded.isEmpty()) return
+        val mapped = imgIds.take(clickedIdx).count { feed.postPhotos[pid to it] != null }
+        previewGallery = loaded to mapped.coerceIn(0, loaded.lastIndex)
+    }
 
     var replyBody by remember { mutableStateOf("") }
     var replyParentId by remember { mutableStateOf<Long?>(null) }
@@ -798,6 +811,7 @@ internal fun SquareScreen(
                                                                 }
                                                             },
                                                             onToggleVote = { id, liked -> togglePostVote(id, !liked) },
+                                                            onPreviewPhoto = { idx -> openGallery(postId, post.imageIds(), idx) },
                                                         )
                                                     }
                                                     Spacer(Modifier.height(74.dp))
@@ -995,7 +1009,7 @@ internal fun SquareScreen(
                                                     postId = id,
                                                     imageIds = imgIds,
                                                     postPhotos = postPhotos,
-                                                    onPreview = { bmp -> previewBitmap = bmp },
+                                                    onPreview = { idx -> openGallery(id, imgIds, idx) },
                                                 )
                                             }
                                             HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
@@ -1539,24 +1553,133 @@ internal fun SquareScreen(
         }
     }
 
-    previewBitmap?.let { bmp ->
-        Dialog(
-            onDismissRequest = { previewBitmap = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
+    previewGallery?.let { (photos, initialPage) ->
+        SquarePhotoLightbox(
+            photos = photos,
+            initialPage = initialPage,
+            onDismiss = { previewGallery = null },
+        )
+    }
+}
+
+@Composable
+private fun SquarePhotoLightbox(
+    photos: List<Bitmap>,
+    initialPage: Int,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (photos.isEmpty()) return
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, photos.lastIndex),
+    ) { photos.size }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
+    ) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.Black),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.92f))
-                    .clickable { previewBitmap = null },
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = "大图预览",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxSize(),
+            ) { page ->
+                var zoomed by remember(page) { mutableStateOf(false) }
+                LaunchedEffect(pagerState.currentPage) {
+                    if (pagerState.currentPage != page) zoomed = false
+                }
+                val scale by animateFloatAsState(
+                    targetValue = if (zoomed) 2.2f else 1f,
+                    label = "photo-zoom",
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(page) {
+                            detectTapGestures(
+                                onTap = { onDismiss() },
+                                onDoubleTap = { zoomed = !zoomed },
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        bitmap = photos[page].asImageBitmap(),
+                        contentDescription = "大图预览 ${page + 1}",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            },
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (photos.size > 1) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.Black.copy(alpha = 0.55f),
+                    ) {
+                        Text(
+                            text = "${pagerState.currentPage + 1} / ${photos.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                Surface(
+                    onClick = onDismiss,
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.55f),
+                    modifier = Modifier.size(38.dp).semantics { contentDescription = "关闭大图" },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        PortalVectorIcon(PortalIconKind.Close, Color.White, size = 16.dp)
+                    }
+                }
+            }
+
+            if (photos.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 26.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(photos.size) { idx ->
+                        val active = idx == pagerState.currentPage
+                        Box(
+                            modifier = Modifier
+                                .size(if (active) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) Color.White else Color.White.copy(alpha = 0.38f),
+                                ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1568,7 +1691,7 @@ private fun SquarePostImageGrid(
     imageIds: List<Long>,
     postPhotos: Map<Pair<Long, Long>, Bitmap>,
     modifier: Modifier = Modifier,
-    onPreview: ((Bitmap) -> Unit)? = null,
+    onPreview: ((Int) -> Unit)? = null,
 ) {
     if (imageIds.isEmpty()) return
     val colors = MaterialTheme.colorScheme
@@ -1581,7 +1704,7 @@ private fun SquarePostImageGrid(
                 .clip(RoundedCornerShape(12.dp))
                 .background(colors.surfaceVariant.copy(alpha = 0.55f))
                 .then(
-                    if (onPreview != null && bmp != null) Modifier.clickable { onPreview(bmp) }
+                    if (onPreview != null && bmp != null) Modifier.clickable { onPreview(0) }
                     else Modifier,
                 ),
             contentAlignment = Alignment.Center,
@@ -1599,12 +1722,13 @@ private fun SquarePostImageGrid(
         }
     } else if (imageIds.size == 4) {
         Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            imageIds.chunked(2).forEach { pair ->
+            imageIds.chunked(2).forEachIndexed { rowIdx, pair ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    pair.forEach { imgId ->
+                    pair.forEachIndexed { colIdx, imgId ->
+                        val idx = rowIdx * 2 + colIdx
                         SquareGridTile(
                             bmp = postPhotos[postId to imgId],
-                            onPreview = onPreview,
+                            onPreview = onPreview?.let { cb -> { cb(idx) } },
                             modifier = Modifier.weight(1f).height(118.dp),
                         )
                     }
@@ -1613,10 +1737,10 @@ private fun SquarePostImageGrid(
         }
     } else {
         Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            imageIds.forEach { imgId ->
+            imageIds.forEachIndexed { idx, imgId ->
                 SquareGridTile(
                     bmp = postPhotos[postId to imgId],
-                    onPreview = onPreview,
+                    onPreview = onPreview?.let { cb -> { cb(idx) } },
                     modifier = Modifier.weight(1f).height(if (imageIds.size == 2) 132.dp else 98.dp),
                 )
             }
@@ -1627,7 +1751,7 @@ private fun SquarePostImageGrid(
 @Composable
 private fun SquareGridTile(
     bmp: Bitmap?,
-    onPreview: ((Bitmap) -> Unit)?,
+    onPreview: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1636,7 +1760,7 @@ private fun SquareGridTile(
             .clip(RoundedCornerShape(10.dp))
             .background(colors.surfaceVariant.copy(alpha = 0.55f))
             .then(
-                if (onPreview != null && bmp != null) Modifier.clickable { onPreview(bmp) }
+                if (onPreview != null && bmp != null) Modifier.clickable { onPreview() }
                 else Modifier,
             ),
         contentAlignment = Alignment.Center,
@@ -1664,6 +1788,7 @@ private fun SquarePostCard(
     onOpen: () -> Unit,
     onToggleVote: (Long, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    onPreviewPhoto: ((Int) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val id = post.optLong("id")
@@ -1725,6 +1850,7 @@ private fun SquarePostCard(
                 postId = id,
                 imageIds = imgIds,
                 postPhotos = postPhotos,
+                onPreview = onPreviewPhoto,
             )
         }
 
