@@ -3,10 +3,20 @@
       th:replace="~{layout :: frame('家庭档案详情', ~{::main})}">
 <main>
   <script defer th:src="@{/assets/household-grant.js}"></script>
-  <p><a class="button quiet back-link" th:href="@{/resident/households}">返回家庭档案</a></p>
-  <h1 th:text="${home.name}"></h1>
-  <p><a class="button quiet" th:href="@{/resident/households#invitations}">家庭邀请</a></p>
-  <p th:if="${owner}"><a class="button quiet" th:href="@{/resident/households/{id}/handoffs(id=${home.id})}" th:text="${@portalView.words('handoff')}"></a></p>
+  <p th:if="${multipleHouseholds}"><a class="button quiet back-link" th:href="@{/resident/households}">返回家庭档案</a></p>
+  <div class="household-header">
+    <div class="household-header-main">
+      <h1 th:text="${home.name}"></h1>
+      <a class="button quiet" th:if="${owner}"
+         th:href="@{/resident/households/{id}/handoffs(id=${home.id})}"
+         th:text="${@portalView.words('handoff')}"></a>
+    </div>
+    <a class="button quiet household-invite-link" th:href="@{/resident/households/invitations}">
+      <span>家庭邀请</span>
+      <span class="household-invite-badge" th:if="${incomingInvitationCount > 0}"
+            th:text="${incomingInvitationCount}"></span>
+    </a>
+  </div>
 
   <div class="grid">
     <section class="panel">

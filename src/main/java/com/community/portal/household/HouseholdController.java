@@ -79,10 +79,21 @@ public class HouseholdController {
 
   @GetMapping("/resident/households")
   String list(@ModelAttribute("currentActor") Actor actor, Model model) {
-    model.addAttribute("households", households.list(actor));
+    var list = households.list(actor);
+    if (list.size() == 1) {
+      return detailUrl(list.getFirst().id());
+    }
+    model.addAttribute("households", list);
+    model.addAttribute("assigned", households.hasMembership(actor));
+    model.addAttribute("incomingInvitationCount", invitations.incoming(actor).size());
+    return "household/list";
+  }
+
+  @GetMapping("/resident/households/invitations")
+  String invitationsPage(@ModelAttribute("currentActor") Actor actor, Model model) {
     model.addAttribute("assigned", households.hasMembership(actor));
     model.addAttribute("invitations", invitations.incoming(actor));
-    return "household/list";
+    return "household/invitations";
   }
 
   @PostMapping("/resident/households")
@@ -95,6 +106,8 @@ public class HouseholdController {
     var home = households.accessible(id, actor);
     model.addAttribute("home", home);
     model.addAttribute("owner", home.ownedBy(actor));
+    model.addAttribute("multipleHouseholds", households.list(actor).size() > 1);
+    model.addAttribute("incomingInvitationCount", invitations.incoming(actor).size());
     model.addAttribute("items", households.items(home, actor));
     model.addAttribute("utilities", households.utilities(home, actor));
     model.addAttribute("grants", households.grants(home, actor));
@@ -175,7 +188,7 @@ public class HouseholdController {
       @RequestParam HouseholdInvitations.Decision decision,
       @ModelAttribute("currentActor") Actor actor) {
     Long home = invitations.respond(id, decision, actor);
-    return home == null ? "redirect:/resident/households#invitations" : detailUrl(home);
+    return home == null ? "redirect:/resident/households/invitations" : detailUrl(home);
   }
 
   @PostMapping("/resident/households/{id}/grants")

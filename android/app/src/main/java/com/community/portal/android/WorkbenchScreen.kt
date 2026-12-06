@@ -261,7 +261,8 @@ private fun WorkbenchDestination(api: AccountApi, href: String, onBack: () -> Un
         }
         path.startsWith("/resident/bills/") && leaf != null ->
             BillScreen(api, onBack, onExpired, initialBillId = leaf)
-        path == "/resident/households" -> HouseholdScreen(api, onBack, onExpired)
+        path == "/resident/households" || path.startsWith("/resident/households/") ->
+            HouseholdScreen(api, onBack, onExpired)
         path.startsWith("/resident/calendar") -> FamilyCalendarScreen(api, onBack, onExpired)
         path.startsWith("/resident/mutual") -> MutualScreen(api, onBack, onExpired)
         path.startsWith("/resident/health") -> {

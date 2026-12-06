@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layout :: frame('家庭邀请', ~{::main})}">
+<main>
+  <p><a class="button quiet back-link" th:href="@{/resident/households}">返回我的家庭</a></p>
+  <section class="panel" id="invitations">
+    <h2>家庭邀请</h2>
+    <p th:if="${invitations.empty}">暂无待处理的邀请。</p>
+    <p class="notice" th:if="${assigned && !invitations.empty}">你已属于一个家庭，仍可拒绝待处理的邀请。</p>
+    <ul class="record-list" th:unless="${invitations.empty}">
+      <li th:each="invitation : ${invitations}">
+        <strong th:text="${invitation.householdName}"></strong>
+        <p th:text="|${invitation.inviterName} 邀请你加入 · 关系 ${invitation.relationship}|"></p>
+        <form class="actions" method="post" th:action="@{/resident/households/invitations/{id}/respond(id=${invitation.id})}">
+          <button type="submit" name="decision" value="ACCEPTED" th:disabled="${assigned}">接受邀请</button>
+          <button class="quiet" type="submit" name="decision" value="DECLINED">拒绝邀请</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+</main>
+</html>

@@ -282,7 +282,7 @@ public class Workbench {
                     billNote,
                     payment.deadline() != null && payment.deadline().isBefore(today)),
                 new Item(
-                    "待回应家庭邀请", "/resident/households#invitations", invitations.pendingCount(actor)),
+                    "待回应家庭邀请", "/resident/households/invitations", invitations.pendingCount(actor)),
                 pet("待处理照护申请", "review", actor),
                 pet("待回应照护改约", "changes", actor),
                 pet("待验收照护回执", "verify", actor),

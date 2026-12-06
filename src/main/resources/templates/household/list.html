@@ -3,7 +3,16 @@
       th:replace="~{layout :: frame('家庭档案与授权', ~{::main})}">
 <main>
   <p data-operation-result="success" class="notice" role="status" th:if="${membershipNotice}" th:text="${membershipNotice}"></p>
-  <h1>家庭档案与授权</h1>
+  <div class="household-header">
+    <div class="household-header-main">
+      <h1>家庭档案与授权</h1>
+    </div>
+    <a class="button quiet household-invite-link" th:href="@{/resident/households/invitations}">
+      <span>家庭邀请</span>
+      <span class="household-invite-badge" th:if="${incomingInvitationCount > 0}"
+            th:text="${incomingInvitationCount}"></span>
+    </a>
+  </div>
   <section class="panel">
     <h2>我的家庭</h2>
     <p class="notice" th:if="${households.size() > 1}">你的历史家庭归属存在冲突，请联系社区核对。</p>
@@ -22,21 +31,6 @@
       <label>家庭名称<input name="name" maxlength="80" required></label>
       <button type="submit">创建家庭</button>
     </form>
-  </section>
-  <section class="panel" id="invitations">
-    <h2>家庭邀请</h2>
-    <p th:if="${invitations.empty}">暂无待处理的邀请。</p>
-    <p class="notice" th:if="${assigned && !invitations.empty}">你已属于一个家庭，仍可拒绝待处理的邀请。</p>
-    <ul class="record-list" th:unless="${invitations.empty}">
-      <li th:each="invitation : ${invitations}">
-        <strong th:text="${invitation.householdName}"></strong>
-        <p th:text="|${invitation.inviterName} 邀请你加入 · 关系 ${invitation.relationship}|"></p>
-        <form class="actions" method="post" th:action="@{/resident/households/invitations/{id}/respond(id=${invitation.id})}">
-          <button type="submit" name="decision" value="ACCEPTED" th:disabled="${assigned}">接受邀请</button>
-          <button class="quiet" type="submit" name="decision" value="DECLINED">拒绝邀请</button>
-        </form>
-      </li>
-    </ul>
   </section>
 </main>
 </html>
