@@ -7,6 +7,9 @@
         <receiver
             android:name=".MedicationReminderReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".MessagePollReceiver"
+            android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.repair-camera"

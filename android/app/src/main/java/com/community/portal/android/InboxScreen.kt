@@ -1,6 +1,10 @@
 package com.community.portal.android
 
+import android.Manifest
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -8,6 +12,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -29,14 +34,21 @@ private data class InboxDestination(
 @Composable
 internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Unit,
     onUnreadCount: (Long) -> Unit, onMessageRead: () -> Unit, rootBackLabel: String,
-    onOpenSquare: () -> Unit = {}) {
+    onOpenSquare: () -> Unit = {}, initialMessageId: Long = 0L) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
-    var page by remember { mutableStateOf(InboxPage.List) }
+    var notificationGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        notificationGranted = granted || hasNotificationPermission(context)
+    }
+    var page by remember { mutableStateOf(if (initialMessageId > 0L) InboxPage.Detail else InboxPage.List) }
     var filter by remember { mutableStateOf("ALL") }
     var listPage by remember { mutableIntStateOf(1) }
     var listData by remember { mutableStateOf<JSONObject?>(null) }
-    var selectedId by remember { mutableLongStateOf(0L) }
+    var selectedId by remember { mutableLongStateOf(initialMessageId) }
     var detail by remember { mutableStateOf<JSONObject?>(null) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
@@ -46,6 +58,18 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
     var outcome by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
     var target by remember { mutableStateOf<InboxDestination?>(null) }
+
+    LaunchedEffect(initialMessageId) {
+        if (initialMessageId > 0L) {
+            target = null
+            selectedId = initialMessageId
+            detail = null
+            outcome = ""
+            note = ""
+            page = InboxPage.Detail
+            reload++
+        }
+    }
 
     fun problem(failure: Exception, fallback: String = "暂时无法连接服务器，请重试。"): String {
         if (failure is CancellationException) throw failure
@@ -233,6 +257,20 @@ internal fun InboxScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> U
                     when (activePage) {
                         InboxPage.List -> {
                             val unreadCount = listData?.optLong("unreadCount", 0L) ?: 0L
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationGranted) {
+                                PortalCard {
+                                    Text("开启手机系统消息通知", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "授权通知权限后，收到新站内消息、报修进度或互助提醒时将在手机通知栏实时弹窗提醒。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OutlinedButton(
+                                        onClick = { notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                                        enabled = !saving,
+                                    ) { Text("允许发送系统通知") }
+                                }
+                            }
                             PortalCard {
                                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                                     val filters = listOf("ALL" to "全部", "UNREAD" to "未读", "READ" to "已读")

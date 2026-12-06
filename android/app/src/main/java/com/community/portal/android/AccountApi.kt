@@ -24,7 +24,7 @@ import javax.net.ssl.HttpsURLConnection
 
 internal class ApiError(val status: Int, val code: String, message: String, val response: JSONObject? = null) : Exception(message)
 
-internal class AccountApi(private val context: Context, private val endpoint: String) {
+internal class AccountApi(private val context: Context, internal val endpoint: String) {
     private val preferences = context.getSharedPreferences("portal_session", Context.MODE_PRIVATE)
     private val storageKey = endpoint
     private var cookie = loadCookie()

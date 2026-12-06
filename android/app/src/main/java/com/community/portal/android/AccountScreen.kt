@@ -60,6 +60,9 @@ internal fun AccountScreen(
     onAppearanceChange: (PortalAppearance) -> Unit,
     onPickBackground: (() -> Unit)? = null,
     onClearBackground: (() -> Unit)? = null,
+    openMessagesSignal: Boolean = false,
+    openMessageId: Long = 0L,
+    onConsumedMessagesSignal: () -> Unit = {},
     connectionScreen: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -81,6 +84,7 @@ internal fun AccountScreen(
     var latestHealthBoard by remember { mutableStateOf<JSONObject?>(null) }
     var squareInSubPage by remember { mutableStateOf(false) }
     var requestedNotif by remember { mutableStateOf(false) }
+    var initialInboxMessageId by remember { mutableLongStateOf(0L) }
 
     fun navigate(target: Screen) {
         screen = target
@@ -89,6 +93,7 @@ internal fun AccountScreen(
     }
 
     fun unbind(reason: String) {
+        cancelBackgroundMessagePolling(context)
         focusManager.clearFocus(force = true)
         api.clear()
         WorkspacePage.entries.forEach { workspaceState.removeState(it.name) }
@@ -153,17 +158,26 @@ internal fun AccountScreen(
     val workspacePages = workspacePages(role)
     val showNavigation = current != null && workspacePages.size > 1 && screen == Screen.Workspace &&
         !(workspacePage == WorkspacePage.Square && squareInSubPage)
-    LaunchedEffect(current?.optLong("accountId"), screen, resume) {
-        if (current == null || screen != Screen.Workspace) return@LaunchedEffect
+    LaunchedEffect(current?.optLong("accountId"), openMessagesSignal, openMessageId) {
+        if (current != null && openMessagesSignal) {
+            initialInboxMessageId = openMessageId
+            navigate(Screen.RepairMessages)
+            onConsumedMessagesSignal()
+        }
+    }
+    LaunchedEffect(current?.optLong("accountId"), resume) {
+        val accountId = current?.optLong("accountId") ?: 0L
+        if (current == null || accountId <= 0L) return@LaunchedEffect
+        scheduleBackgroundMessagePolling(context, api.endpoint, accountId)
         while (true) {
             try {
-                unreadCount = api.get("/messages/unread").optLong("unreadCount")
+                unreadCount = checkAndNotifyNewMessages(context, api, accountId)
             } catch (failure: CancellationException) {
                 throw failure
             } catch (_: Exception) {
                 // Keep the last successful count during a connection interruption.
             }
-            delay(20_000)
+            delay(10_000)
         }
     }
     val avatarId = current?.optString("avatarId").orEmpty()
@@ -184,8 +198,11 @@ internal fun AccountScreen(
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(current?.optLong("accountId"), role) {
-        if (current == null || role != "RESIDENT") return@LaunchedEffect
-        ensureMedicationChannel(context)
+        if (current == null) return@LaunchedEffect
+        ensureMessageNotificationChannel(context)
+        if (role == "RESIDENT") {
+            ensureMedicationChannel(context)
+        }
         if (!requestedNotif && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission(context)) {
             requestedNotif = true
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -235,7 +252,7 @@ internal fun AccountScreen(
     }
 
     val openProfile = { navigate(Screen.Profile); call { profile = api.session() } }
-    val openMessages = { navigate(Screen.RepairMessages) }
+    val openMessages = { initialInboxMessageId = 0L; navigate(Screen.RepairMessages) }
     val workspaceBackLabel = if (workspacePage == WorkspacePage.Square) "返回广场" else "工作台"
     val activeStaff = staffModule
     val rootBg = if (LocalHasBackground.current) Color.Transparent else MaterialTheme.colorScheme.background
@@ -401,7 +418,7 @@ internal fun AccountScreen(
                     )
                     Screen.RepairMessages -> InboxScreen(
                         api,
-                        onBack = { navigate(Screen.Workspace) },
+                        onBack = { initialInboxMessageId = 0L; navigate(Screen.Workspace) },
                         onExpired = { unbind("会话已失效，请重新登录。") },
                         onUnreadCount = { unreadCount = it },
                         onMessageRead = { unreadCount = (unreadCount - 1).coerceAtLeast(0) },
@@ -410,6 +427,7 @@ internal fun AccountScreen(
                             workspacePage = if (role == "ADMIN") WorkspacePage.Community else WorkspacePage.Square
                             navigate(Screen.Workspace)
                         },
+                        initialMessageId = initialInboxMessageId,
                     )
                     Screen.Plans -> RecurringPlanScreen(
                         api,

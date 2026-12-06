@@ -1,6 +1,7 @@
 package com.community.portal.android
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -43,14 +44,32 @@ import java.net.URI
 
 class MainActivity : ComponentActivity() {
     private var resume by mutableIntStateOf(0)
+    private var pendingOpenMessages by mutableStateOf(false)
+    private var pendingMessageId by mutableLongStateOf(0L)
 
     override fun onResume() {
         super.onResume()
         resume++
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_MESSAGES, false) == true) {
+            pendingMessageId = intent.getLongExtra(EXTRA_MESSAGE_ID, 0L)
+            pendingOpenMessages = true
+            intent.removeExtra(EXTRA_OPEN_MESSAGES)
+            intent.removeExtra(EXTRA_MESSAGE_ID)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleNotificationIntent(intent)
         enableEdgeToEdge()
         val settings = getSharedPreferences("portal_settings", Context.MODE_PRIVATE)
         val debugOverride = if (BuildConfig.DEBUG) serverAddress(intent.getStringExtra("portal_endpoint").orEmpty()) else null
@@ -168,6 +187,12 @@ class MainActivity : ComponentActivity() {
                                     if (oldPath.isNotBlank()) {
                                         scope.launch(Dispatchers.IO) { runCatching { File(oldPath).delete() } }
                                     }
+                                },
+                                openMessagesSignal = pendingOpenMessages,
+                                openMessageId = pendingMessageId,
+                                onConsumedMessagesSignal = {
+                                    pendingOpenMessages = false
+                                    pendingMessageId = 0L
                                 },
                             ) { editing = true }
                         }
