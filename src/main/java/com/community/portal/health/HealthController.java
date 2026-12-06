@@ -126,6 +126,17 @@ class HealthController {
     return "redirect:/resident/health?tab=plan" + memberSuffix(memberItemId);
   }
 
+  @PostMapping("/resident/health/medications/{id}/delete")
+  String deletePlan(
+      @PathVariable long id,
+      @RequestParam(required = false) Long memberItemId,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    health.deletePlan(id, actor);
+    redirect.addFlashAttribute("operationSaved", "已删除该用药计划。");
+    return "redirect:/resident/health?tab=plan" + memberSuffix(memberItemId);
+  }
+
   @PostMapping("/resident/health/medications/{id}/dose")
   String markDose(
       @PathVariable long id,

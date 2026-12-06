@@ -127,6 +127,11 @@
                 <input type="hidden" name="memberItemId" th:value="${board.selectedMemberId}">
                 <button type="submit" class="quiet" th:text="${plan.active ? '暂停此提醒' : '重新启用'}"></button>
               </form>
+              <form method="post" th:action="@{/resident/health/medications/{id}/delete(id=${plan.id})}">
+                <input type="hidden" name="memberItemId" th:value="${board.selectedMemberId}">
+                <button type="submit" class="quiet health-delete-btn"
+                        th:attr="data-confirm-impact=|确定删除「${plan.medicineName}」的每日用药计划及对应打卡记录吗？删除后无法恢复。|">删除计划</button>
+              </form>
             </div>
           </li>
         </ul>

@@ -202,6 +202,15 @@ public class MobileHealthController {
     return toView(health.board(actor, member), "已更新用药计划状态。");
   }
 
+  @PostMapping("/medications/{id}/delete")
+  BoardView deletePlan(
+      @PathVariable long id,
+      @RequestParam(required = false) Long member,
+      @ModelAttribute("currentActor") Actor actor) {
+    health.deletePlan(id, actor);
+    return toView(health.board(actor, member), "已删除该用药计划。");
+  }
+
   @PostMapping("/medications/{id}/dose")
   BoardView markDose(
       @PathVariable long id,

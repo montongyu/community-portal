@@ -1046,6 +1046,26 @@
   padding-inline: 20px;
 }
 
+.health-delete-btn {
+  color: #b91c1c;
+  border-color: rgb(185 28 28 / 0.28);
+}
+
+.health-delete-btn:hover {
+  background: #fef2f2;
+  border-color: #dc2626;
+}
+
+:root[data-color-mode="dark"] .health-delete-btn {
+  color: #fca5a5;
+  border-color: rgb(248 113 113 / 0.35);
+}
+
+:root[data-color-mode="dark"] .health-delete-btn:hover {
+  background: #3b171b;
+  border-color: #f87171;
+}
+
 .health-disclaimer {
   margin: 6px 0 0;
   font-size: .84rem;

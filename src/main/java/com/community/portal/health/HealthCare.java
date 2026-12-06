@@ -514,6 +514,16 @@ public class HealthCare implements CalendarSource {
   }
 
   @Transactional
+  public void deletePlan(long planId, Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    requireAccessiblePlan(planId, actor);
+    jdbc.sql("DELETE FROM medication_plan WHERE id = :id AND community_id = :community")
+        .param("id", planId)
+        .param("community", actor.communityId())
+        .update();
+  }
+
+  @Transactional
   public void markDose(long planId, boolean taken, Actor actor) {
     actor.requireRole(Role.RESIDENT);
     requireAccessiblePlan(planId, actor);
