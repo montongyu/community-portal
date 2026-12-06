@@ -79,6 +79,7 @@ internal fun AccountScreen(
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var activeDueDose by remember { mutableStateOf<JSONObject?>(null) }
     var latestHealthBoard by remember { mutableStateOf<JSONObject?>(null) }
+    var squareInSubPage by remember { mutableStateOf(false) }
     var requestedNotif by remember { mutableStateOf(false) }
 
     fun navigate(target: Screen) {
@@ -97,6 +98,7 @@ internal fun AccountScreen(
         profile = null
         activeDueDose = null
         latestHealthBoard = null
+        squareInSubPage = false
         workspacePage = WorkspacePage.Home
         unreadCount = 0
         navigate(Screen.Login)
@@ -149,7 +151,8 @@ internal fun AccountScreen(
     val role = current?.field("role").orEmpty()
     val squareFeed = remember(api, current?.optLong("accountId")) { SquareHomeFeed() }
     val workspacePages = workspacePages(role)
-    val showNavigation = current != null && workspacePages.size > 1 && screen == Screen.Workspace
+    val showNavigation = current != null && workspacePages.size > 1 && screen == Screen.Workspace &&
+        !(workspacePage == WorkspacePage.Square && squareInSubPage)
     LaunchedEffect(current?.optLong("accountId"), screen, resume) {
         if (current == null || screen != Screen.Workspace) return@LaunchedEffect
         while (true) {
@@ -254,7 +257,12 @@ internal fun AccountScreen(
                         PortalFadeContent(workspacePage, Modifier.fillMaxSize()) { activePage ->
                             workspaceState.SaveableStateProvider(activePage.name) {
                                 if (activePage == WorkspacePage.Square) {
-                                    SquareScreen(api, feed = squareFeed, onExpired = expired) { _, _ ->
+                                    SquareScreen(
+                                        api = api,
+                                        feed = squareFeed,
+                                        onExpired = expired,
+                                        onSubPageChanged = { squareInSubPage = it },
+                                    ) { _, _ ->
                                         WorkspaceHeading(
                                             current, bitmap, busy, appearance, onAppearanceChange,
                                             unreadCount, onOpenDrawer, openProfile, openMessages,
@@ -959,19 +967,30 @@ private fun WarmHomeGreeting(
             onClick = { onToggleElder(!elderMode) },
             shape = RoundedCornerShape(999.dp),
             color = if (elderMode) colors.primaryContainer else colors.surface,
-            border = if (LocalPortalDark.current) {
-                BorderStroke(0.5.dp, if (elderMode) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant)
-            } else null,
-            modifier = Modifier.shadow(if (LocalPortalDark.current || LocalHasBackground.current) 0.dp else 1.dp, RoundedCornerShape(999.dp)),
+            border = BorderStroke(
+                0.9.dp,
+                if (elderMode) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant,
+            ),
+            shadowElevation = 0.dp,
         ) {
-            Text(
-                text = if (elderMode) "大字版 ✓" else "长辈大字",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (elderMode) colors.primary else colors.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                PortalVectorIcon(
+                    PortalIconKind.Typeface,
+                    if (elderMode) colors.primary else colors.onSurfaceVariant,
+                    size = 14.dp,
+                )
+                Text(
+                    text = if (elderMode) "大字已开" else "长辈大字",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (elderMode) colors.primary else colors.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -1145,11 +1164,10 @@ private fun WorkbenchElderModeCard(
     val hasBg = LocalHasBackground.current
     Surface(
         onClick = { onToggle(!enabled) },
-        modifier = modifier
-            .fillMaxWidth()
-            .shadow(if (dark || hasBg) 0.dp else 1.dp, RoundedCornerShape(18.dp)),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = if (enabled) colors.primaryContainer.copy(alpha = 0.55f) else colors.surface,
+        shadowElevation = if (dark || hasBg) 0.dp else 1.dp,
         border = if (dark || hasBg || enabled) {
             BorderStroke(
                 if (enabled) 1.dp else 0.5.dp,
@@ -1203,11 +1221,10 @@ private fun QuickOverviewStrip(
     val hasBg = LocalHasBackground.current
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .shadow(if (dark || hasBg) 0.dp else 1.dp, RoundedCornerShape(18.dp)),
+        modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = surfaceColor,
+        shadowElevation = if (dark || hasBg) 0.dp else 1.dp,
         border = if (dark || hasBg) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant) else null,
     ) {
         Row(

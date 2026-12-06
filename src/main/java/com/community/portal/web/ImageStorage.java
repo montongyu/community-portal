@@ -39,13 +39,21 @@ public class ImageStorage {
     return savePart(photo, false);
   }
 
+  public StoredPhoto savePostPhoto(MultipartFile photo) {
+    return savePart(photo, true, "请选择可读取的 JPG、PNG 或 WebP 图片（单张最大 5 MB）。");
+  }
+
   StoredPhoto saveAvatar(MultipartFile photo) {
     return savePart(photo, true);
   }
 
-  private StoredPhoto savePart(MultipartFile photo, boolean avatar) {
+  private StoredPhoto savePart(MultipartFile photo, boolean allowWebp) {
+    return savePart(photo, allowWebp, null);
+  }
+
+  private StoredPhoto savePart(MultipartFile photo, boolean allowWebp, String customMessage) {
     if (photo == null || photo.isEmpty() || photo.getSize() > MAX_BYTES) {
-      throw invalidPhoto(avatar);
+      throw invalidPhoto(allowWebp, customMessage);
     }
     byte[] bytes;
     try {
@@ -53,18 +61,18 @@ public class ImageStorage {
     } catch (IOException failure) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "无法读取照片，请重新选择。", failure);
     }
-    return save(bytes, avatar);
+    return save(bytes, allowWebp, customMessage);
   }
 
   public StoredPhoto save(byte[] bytes) {
-    return save(bytes, false);
+    return save(bytes, false, null);
   }
 
-  private StoredPhoto save(byte[] bytes, boolean avatar) {
+  private StoredPhoto save(byte[] bytes, boolean allowWebp, String customMessage) {
     if (bytes.length == 0 || bytes.length > MAX_BYTES) {
-      throw invalidPhoto(avatar);
+      throw invalidPhoto(allowWebp, customMessage);
     }
-    String mediaType = imageType(bytes, avatar);
+    String mediaType = imageType(bytes, allowWebp, customMessage);
     UUID key = UUID.randomUUID();
     Path destination = root.resolve(key.toString());
 
@@ -112,11 +120,11 @@ public class ImageStorage {
         });
   }
 
-  private String imageType(byte[] bytes, boolean avatar) {
+  private String imageType(byte[] bytes, boolean allowWebp, String customMessage) {
     try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
       var readers = ImageIO.getImageReaders(input);
       if (!readers.hasNext()) {
-        throw invalidPhoto(avatar);
+        throw invalidPhoto(allowWebp, customMessage);
       }
       var reader = readers.next();
       try {
@@ -125,10 +133,10 @@ public class ImageStorage {
               case "jpeg" -> "image/jpeg";
               case "png" -> "image/png";
               case "webp" -> {
-                if (!avatar) throw invalidPhoto(false);
+                if (!allowWebp) throw invalidPhoto(false, customMessage);
                 yield "image/webp";
               }
-              default -> throw invalidPhoto(avatar);
+              default -> throw invalidPhoto(allowWebp, customMessage);
             };
         reader.setInput(input);
         int width = reader.getWidth(0);
@@ -144,13 +152,14 @@ public class ImageStorage {
         reader.dispose();
       }
     } catch (IOException invalidImage) {
-      throw invalidPhoto(avatar);
+      throw invalidPhoto(allowWebp, customMessage);
     }
   }
 
-  private ResponseStatusException invalidPhoto(boolean avatar) {
+  private ResponseStatusException invalidPhoto(boolean allowWebp, String customMessage) {
+    String fallback =
+        allowWebp ? "请选择可读取的 JPEG、PNG 或 WebP 头像（最大 5 MB）。" : "请选择可读取的 JPG 或 PNG 照片（最大 5 MB）。";
     return new ResponseStatusException(
-        HttpStatus.BAD_REQUEST,
-        avatar ? "请选择可读取的 JPEG、PNG 或 WebP 头像（最大 5 MB）。" : "请选择可读取的 JPG 或 PNG 照片（最大 5 MB）。");
+        HttpStatus.BAD_REQUEST, customMessage != null ? customMessage : fallback);
   }
 }

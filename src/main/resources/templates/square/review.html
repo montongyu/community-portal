@@ -11,6 +11,12 @@
     <span th:text="|第 ${post.version} 版|"></span>
     <p class="secondary" th:unless="${post.tags.empty}" th:text="${post.tags}"></p>
     <p class="square-body" th:text="${post.body}"></p>
+    <div class="square-photo-gallery" th:if="${postImages != null && !postImages.empty}">
+      <a class="square-photo-item" th:each="img : ${postImages}" target="_blank" rel="noopener"
+         th:href="@{/admin/square/reviews/{pid}/images/{iid}(pid=${post.id},iid=${img.id})}">
+        <img th:src="@{/admin/square/reviews/{pid}/images/{iid}(pid=${post.id},iid=${img.id})}" alt="待审核帖子配图">
+      </a>
+    </div>
     <th:block th:if="${!post.deleted()}">
       <th:block th:replace="~{square/activity :: remove(${post},true)}"></th:block>
     </th:block>

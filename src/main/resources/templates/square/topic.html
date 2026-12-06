@@ -14,6 +14,12 @@
     <p class="notice" th:if="${topic.post.status.name() == 'REJECTED'}"
        th:text="|驳回原因 · ${topic.post.reason}|"></p>
     <p class="square-body" th:text="${topic.body}"></p>
+    <div class="square-photo-gallery" th:if="${!topic.imageIds.empty}">
+      <a class="square-photo-item" th:each="imgId : ${topic.imageIds}" target="_blank" rel="noopener"
+         th:href="@{/resident/square/posts/{pid}/images/{iid}(pid=${topic.post.id},iid=${imgId})}">
+        <img th:src="@{/resident/square/posts/{pid}/images/{iid}(pid=${topic.post.id},iid=${imgId})}" alt="帖子配图">
+      </a>
+    </div>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions thread-actions">
       <th:block th:if="${topic.post.published()}">

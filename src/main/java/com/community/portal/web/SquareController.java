@@ -6,15 +6,21 @@ import com.community.portal.web.SquareActivity.Snapshot;
 import com.community.portal.web.SquarePosts.Post;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
 import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,6 +29,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
@@ -34,18 +41,21 @@ class SquareController {
   private final SquareCommunity community;
   private final SquareEvents events;
   private final ZoneId portalZone;
+  private final ImageStorage images;
 
   SquareController(
       SquarePosts posts,
       SquareActivity activity,
       SquareCommunity community,
       SquareEvents events,
-      ZoneId portalZone) {
+      ZoneId portalZone,
+      ImageStorage images) {
     this.posts = posts;
     this.activity = activity;
     this.community = community;
     this.events = events;
     this.portalZone = portalZone;
+    this.images = images;
   }
 
   public record Person(String name, String initial, long accountId, String avatar) {}
@@ -89,7 +99,8 @@ class SquareController {
       String body,
       List<Reply> replies,
       Post post,
-      boolean liked) {
+      boolean liked,
+      List<Long> imageIds) {
     public long replyCount() {
       return replies.stream().flatMap(Reply::tree).count();
     }
@@ -178,7 +189,14 @@ class SquareController {
     Snapshot snapshot = activity.snapshot(actor);
     Post post = posts.residentPost(postId(slug), draft, actor);
     String order = replySort.equals("hot") ? "hot" : "latest";
-    Topic selected = live(post, snapshot, order);
+    Topic selected =
+        live(
+            post,
+            snapshot,
+            order,
+            posts.imagesFor(post.id(), post.version()).stream()
+                .map(SquarePosts.PostImage::id)
+                .toList());
     model.addAttribute("topic", selected);
     model.addAttribute("replyKey", UUID.randomUUID());
     model.addAttribute("replySort", order);
@@ -228,7 +246,9 @@ class SquareController {
   String editor(
       @PathVariable String slug, @ModelAttribute("currentActor") Actor actor, Model model) {
     if (slug.matches("post-[0-9]{1,19}")) {
-      model.addAttribute("draft", posts.ownerPost(postId(slug), actor));
+      var draft = posts.ownerPost(postId(slug), actor);
+      model.addAttribute("draft", draft);
+      model.addAttribute("draftImages", posts.imagesFor(draft.id(), draft.version()));
       return compose(model);
     }
     return "redirect:/resident/square/topics/post-" + posts.demoId(slug, actor);
@@ -238,6 +258,8 @@ class SquareController {
   String revise(
       @PathVariable String slug,
       @RequestParam int version,
+      @RequestParam(value = "photos", required = false) List<MultipartFile> photos,
+      @RequestParam(value = "clearPhotos", defaultValue = "false") boolean clearPhotos,
       @ModelAttribute("topicInput") TopicInput input,
       @ModelAttribute("currentActor") Actor actor,
       RedirectAttributes redirect,
@@ -246,10 +268,21 @@ class SquareController {
     if (!slug.matches("post-[0-9]{1,19}")) throw SquarePosts.notFound();
     long id = postId(slug);
     try {
-      posts.revise(id, version, input.title(), input.body(), input.category(), input.tags(), actor);
+      posts.revise(
+          id,
+          version,
+          input.title(),
+          input.body(),
+          input.category(),
+          input.tags(),
+          photos,
+          !clearPhotos,
+          actor);
     } catch (ResponseStatusException failure) {
       if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
-      model.addAttribute("draft", posts.ownerPost(id, actor));
+      var draft = posts.ownerPost(id, actor);
+      model.addAttribute("draft", draft);
+      model.addAttribute("draftImages", posts.imagesFor(draft.id(), draft.version()));
       model.addAttribute("submittedVersion", version);
       return invalidTopic(failure, model, response);
     }
@@ -259,19 +292,32 @@ class SquareController {
 
   @PostMapping("/new")
   String publish(
+      @RequestParam(value = "photos", required = false) List<MultipartFile> photos,
       @ModelAttribute("topicInput") TopicInput input,
       @ModelAttribute("currentActor") Actor actor,
       RedirectAttributes redirect,
       Model model,
       HttpServletResponse response) {
     try {
-      posts.publish(input.title(), input.body(), input.category(), input.tags(), actor);
+      posts.publish(input.title(), input.body(), input.category(), input.tags(), photos, actor);
     } catch (ResponseStatusException failure) {
       if (failure.getStatusCode() != HttpStatus.BAD_REQUEST) throw failure;
       return invalidTopic(failure, model, response);
     }
     redirect.addFlashAttribute("posted", "已提交，等待管理员审核");
     return "redirect:/resident/square/mine";
+  }
+
+  @GetMapping("/posts/{postId}/images/{imageId}")
+  ResponseEntity<Resource> postImage(
+      @PathVariable long postId,
+      @PathVariable long imageId,
+      @ModelAttribute("currentActor") Actor actor) {
+    var img = posts.visibleImage(postId, imageId, actor);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType(img.mediaType()))
+        .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+        .body(images.read(img.storageKey()));
   }
 
   @PostMapping("/posts/{id}/delete")
@@ -418,7 +464,7 @@ class SquareController {
     }
   }
 
-  private Topic live(Post post, Snapshot snapshot, String replySort) {
+  private Topic live(Post post, Snapshot snapshot, String replySort, List<Long> imageIds) {
     String text = post.body().replaceAll("\\s+", " ");
     int length = text.codePointCount(0, text.length());
     String excerpt =
@@ -451,7 +497,8 @@ class SquareController {
         post.body(),
         replies(0L, byParent, replyOrder(replySort)),
         post,
-        vote != null && vote.liked());
+        vote != null && vote.liked(),
+        imageIds);
   }
 
   private List<Topic> available(Actor actor) {
@@ -459,7 +506,19 @@ class SquareController {
   }
 
   private List<Topic> available(Actor actor, Snapshot snapshot) {
-    return posts.published(actor).stream().map(post -> live(post, snapshot, "latest")).toList();
+    List<Post> published = posts.published(actor);
+    Map<Long, List<SquarePosts.PostImage>> byPost = posts.imagesForPosts(published);
+    return published.stream()
+        .map(
+            post ->
+                live(
+                    post,
+                    snapshot,
+                    "latest",
+                    byPost.getOrDefault(post.id(), List.of()).stream()
+                        .map(SquarePosts.PostImage::id)
+                        .toList()))
+        .toList();
   }
 
   private static Comparator<Comment> replyOrder(String sort) {

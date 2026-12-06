@@ -77,7 +77,7 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
             }
         }
         WorkbenchSection.Upcoming -> WorkbenchRows(
-            "近期预约与账单提醒", "未来两周暂无预约或到期账单。", data, "upcoming", openLink,
+            "近期预约与账单提醒", "未来两周暂无预约或到期账单。", data, "upcoming", maxCollapsed = 3, openLink = openLink,
         )
         WorkbenchSection.Operations -> {
             PortalCard {
@@ -91,9 +91,9 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
             }
         }
         WorkbenchSection.RecentIncidents ->
-            WorkbenchRows("近期异常", "暂无需要跟进的异常。", data, "incidents", openLink)
+            WorkbenchRows("近期异常", "暂无需要跟进的异常。", data, "incidents", openLink = openLink)
         WorkbenchSection.RecentHistory ->
-            WorkbenchRows("最近办理记录", "暂无办理记录。", data, "history", openLink)
+            WorkbenchRows("最近办理记录", "暂无办理记录。", data, "history", openLink = openLink)
     }
 }
 
@@ -105,15 +105,46 @@ private val filteredQueues = setOf(
 )
 
 @Composable
-private fun WorkbenchRows(title: String, empty: String, data: JSONObject, key: String, openLink: (WorkbenchLink) -> Unit) {
+private fun WorkbenchRows(
+    title: String,
+    empty: String,
+    data: JSONObject,
+    key: String,
+    maxCollapsed: Int = 0,
+    openLink: (WorkbenchLink) -> Unit,
+) {
+    val items = data.optJSONArray(key)?.entries().orEmpty()
+    var expanded by remember(key, items.size) { mutableStateOf(false) }
+    val visible = if (maxCollapsed > 0 && !expanded) items.take(maxCollapsed) else items
     PortalCard {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        val items = data.optJSONArray(key)?.entries().orEmpty()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (items.isNotEmpty()) {
+                Text(
+                    text = "共 ${items.size} 条",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (items.isEmpty()) Text(empty, style = MaterialTheme.typography.bodySmall)
-        items.forEachIndexed { index, row ->
+        visible.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             WorkbenchRow(row.field("title"), row.field("context")) {
                 openLink(WorkbenchLink(row.field("title"), row.field("href")))
+            }
+        }
+        if (maxCollapsed > 0 && items.size > maxCollapsed) {
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            TextButton(
+                onClick = { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (expanded) "收起" else "展开其余 ${items.size - maxCollapsed} 条")
             }
         }
     }

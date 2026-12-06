@@ -99,6 +99,54 @@ internal class AccountApi(private val context: Context, private val endpoint: St
         repairPreview(request("/square/avatars/$accountId/$key"), maxEdge = 160)
     }
 
+    suspend fun squarePostPhoto(postId: Long, imageId: Long): Bitmap? = withContext(Dispatchers.IO) {
+        repairPreview(request("/square/posts/$postId/images/$imageId"), maxEdge = 1080)
+    }
+
+    suspend fun submitSquarePost(
+        title: String,
+        body: String,
+        category: String,
+        tags: String,
+        photoUris: List<Uri>,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val parts = photoUris.take(4).mapIndexed { index, uri ->
+            UploadPart("photos", "post-photo-$index.jpg", readUploadImage(uri))
+        }
+        multipart(
+            "/square/posts",
+            mapOf("title" to title, "body" to body, "category" to category, "tags" to tags),
+            parts,
+        )
+    }
+
+    suspend fun reviseSquarePost(
+        postId: Long,
+        version: Int,
+        title: String,
+        body: String,
+        category: String,
+        tags: String,
+        photoUris: List<Uri>,
+        keepExisting: Boolean,
+    ): JSONObject = withContext(Dispatchers.IO) {
+        val parts = photoUris.take(4).mapIndexed { index, uri ->
+            UploadPart("photos", "post-photo-$index.jpg", readUploadImage(uri))
+        }
+        multipart(
+            "/square/posts/$postId/revise",
+            mapOf(
+                "version" to version.toString(),
+                "title" to title,
+                "body" to body,
+                "category" to category,
+                "tags" to tags,
+                "keepExisting" to keepExisting.toString(),
+            ),
+            parts,
+        )
+    }
+
     suspend fun upload(uri: Uri): JSONObject = withContext(Dispatchers.IO) {
         val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
             val result = java.io.ByteArrayOutputStream()

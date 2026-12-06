@@ -45,6 +45,12 @@
     <div th:replace="~{square/fragments :: byline(${topic.author},${topic.date})}"></div>
     <h2><a class="topic-title-link" data-square-open th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}" th:text="${topic.title}"></a></h2>
     <p class="topic-excerpt" th:text="${topic.excerpt}"></p>
+    <div class="square-photo-grid" th:if="${!topic.imageIds.empty}" th:attr="data-count=${topic.imageIds.size()}">
+      <a class="square-photo-item" th:each="imgId : ${topic.imageIds}" data-square-open
+         th:href="@{/resident/square/topics/{slug}(slug=${topic.slug},sort=${sort},q=${q},category=${category},tag=${tag})}">
+        <img loading="lazy" th:src="@{/resident/square/posts/{pid}/images/{iid}(pid=${topic.post.id},iid=${imgId})}" alt="帖子配图">
+      </a>
+    </div>
     <div th:replace="~{square/fragments :: tags(${topic})}"></div>
     <div class="topic-actions">
       <span class="status" th:if="${sort == 'popular'}" data-square-heat

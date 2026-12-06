@@ -10,6 +10,7 @@ import com.community.portal.web.SquareCommunity.Wish;
 import com.community.portal.web.SquareCommunity.WishEvent;
 import com.community.portal.web.SquareEvents.Event;
 import com.community.portal.web.SquarePosts.Post;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -19,7 +20,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -29,6 +35,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
@@ -42,6 +49,7 @@ public class MobileSquareController {
   private final SquareEvents events;
   private final SquareCommunity community;
   private final ZoneId zone;
+  private final ImageStorage images;
 
   MobileSquareController(
       SquarePosts posts,
@@ -49,11 +57,23 @@ public class MobileSquareController {
       SquareEvents events,
       SquareCommunity community,
       ZoneId zone) {
+    this(posts, activity, events, community, zone, null);
+  }
+
+  @Autowired
+  MobileSquareController(
+      SquarePosts posts,
+      SquareActivity activity,
+      SquareEvents events,
+      SquareCommunity community,
+      ZoneId zone,
+      ImageStorage images) {
     this.posts = posts;
     this.activity = activity;
     this.events = events;
     this.community = community;
     this.zone = zone;
+    this.images = images;
   }
 
   record PostSummary(
@@ -74,7 +94,8 @@ public class MobileSquareController {
       String status,
       String statusLabel,
       boolean published,
-      boolean owner) {}
+      boolean owner,
+      List<Long> imageIds) {}
 
   record ReplyView(
       long id,
@@ -160,6 +181,7 @@ public class MobileSquareController {
             .collect(Collectors.groupingBy(Comment::postId, Collectors.counting()));
     String term = q.strip().toLowerCase(Locale.ROOT);
     List<Post> source = mine ? posts.mine(actor) : posts.published(actor);
+    var imgsByPost = posts.imagesForPosts(source);
     var list =
         source.stream()
             .filter(p -> category.isBlank() || p.category().equals(category))
@@ -170,9 +192,20 @@ public class MobileSquareController {
                             .toLowerCase(Locale.ROOT)
                             .contains(term))
             .map(
-                p ->
-                    toSummary(
-                        p, votesByPost.get(p.id()), repliesByPost.getOrDefault(p.id(), 0L), actor))
+                p -> {
+                  List<Long> imageIds =
+                      imgsByPost != null
+                          ? imgsByPost.getOrDefault(p.id(), List.of()).stream()
+                              .map(SquarePosts.PostImage::id)
+                              .toList()
+                          : List.of();
+                  return toSummary(
+                      p,
+                      votesByPost.get(p.id()),
+                      repliesByPost.getOrDefault(p.id(), 0L),
+                      actor,
+                      imageIds);
+                })
             .toList();
     if ("popular".equals(sort)) {
       list =
@@ -220,7 +253,7 @@ public class MobileSquareController {
     return loadPostDetail(id, draft, replySort, actor);
   }
 
-  @PostMapping("/posts")
+  @PostMapping(value = "/posts", consumes = MediaType.APPLICATION_JSON_VALUE)
   @ResponseStatus(HttpStatus.CREATED)
   Saved createPost(@RequestBody PostInput input, @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.RESIDENT);
@@ -229,7 +262,21 @@ public class MobileSquareController {
     return new Saved(id);
   }
 
-  @PostMapping("/posts/{id}/revise")
+  @PostMapping(value = "/posts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @ResponseStatus(HttpStatus.CREATED)
+  Saved createPostWithPhotos(
+      @RequestParam String title,
+      @RequestParam String body,
+      @RequestParam String category,
+      @RequestParam(defaultValue = "") String tags,
+      @RequestParam(value = "photos", required = false) List<MultipartFile> photos,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    long id = posts.publish(title, body, category, tags, photos, actor);
+    return new Saved(id);
+  }
+
+  @PostMapping(value = "/posts/{id}/revise", consumes = MediaType.APPLICATION_JSON_VALUE)
   PostDetail revisePost(
       @PathVariable long id,
       @RequestBody PostInput input,
@@ -241,6 +288,34 @@ public class MobileSquareController {
     posts.revise(
         id, input.version(), input.title(), input.body(), input.category(), input.tags(), actor);
     return loadPostDetail(id, true, "latest", actor);
+  }
+
+  @PostMapping(value = "/posts/{id}/revise", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  PostDetail revisePostWithPhotos(
+      @PathVariable long id,
+      @RequestParam int version,
+      @RequestParam String title,
+      @RequestParam String body,
+      @RequestParam String category,
+      @RequestParam(defaultValue = "") String tags,
+      @RequestParam(defaultValue = "true") boolean keepExisting,
+      @RequestParam(value = "photos", required = false) List<MultipartFile> photos,
+      @ModelAttribute("currentActor") Actor actor) {
+    actor.requireRole(Role.RESIDENT);
+    posts.revise(id, version, title, body, category, tags, photos, keepExisting, actor);
+    return loadPostDetail(id, true, "latest", actor);
+  }
+
+  @GetMapping("/posts/{postId}/images/{imageId}")
+  ResponseEntity<Resource> postImage(
+      @PathVariable long postId,
+      @PathVariable long imageId,
+      @ModelAttribute("currentActor") Actor actor) {
+    var img = posts.visibleImage(postId, imageId, actor);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType(img.mediaType()))
+        .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+        .body(images.read(img.storageKey()));
   }
 
   @PostMapping("/posts/{id}/vote")
@@ -382,14 +457,20 @@ public class MobileSquareController {
                         c.pinnedAt() != null))
             .toList();
     boolean owner = post.authorId() == actor.accountId();
+    List<SquarePosts.PostImage> postImgs = posts.imagesFor(post.id(), post.version());
+    List<Long> imageIds =
+        postImgs != null
+            ? postImgs.stream().map(SquarePosts.PostImage::id).toList()
+            : List.of();
     return new PostDetail(
-        toSummary(post, vote, replies.size(), actor),
+        toSummary(post, vote, replies.size(), actor, imageIds),
         replies,
         post.published(),
         owner && post.published());
   }
 
-  private PostSummary toSummary(Post post, SquareActivity.Vote vote, long replyCount, Actor actor) {
+  private PostSummary toSummary(
+      Post post, SquareActivity.Vote vote, long replyCount, Actor actor, List<Long> imageIds) {
     String body = post.body() == null ? "" : post.body();
     String excerpt = body.length() > 90 ? body.substring(0, 90) + "…" : body;
     return new PostSummary(
@@ -410,7 +491,8 @@ public class MobileSquareController {
         post.status().name(),
         post.status().label(),
         post.published(),
-        post.authorId() == actor.accountId());
+        post.authorId() == actor.accountId(),
+        imageIds);
   }
 
   private EventView toEvent(Event e, OffsetDateTime now) {

@@ -3,7 +3,13 @@ package com.community.portal.web;
 import com.community.portal.identity.Actor;
 import com.community.portal.web.SquarePosts.Status;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,10 +26,17 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class SquareReviewController {
   private final SquarePosts posts;
   private final SquareActivity activity;
+  private final ImageStorage images;
 
   SquareReviewController(SquarePosts posts, SquareActivity activity) {
+    this(posts, activity, null);
+  }
+
+  @Autowired
+  SquareReviewController(SquarePosts posts, SquareActivity activity, ImageStorage images) {
     this.posts = posts;
     this.activity = activity;
+    this.images = images;
   }
 
   @GetMapping
@@ -47,9 +60,22 @@ class SquareReviewController {
       Model model) {
     var post = posts.reviewPost(id, version, actor);
     model.addAttribute("post", post);
+    model.addAttribute("postImages", posts.imagesFor(post.id(), post.version()));
     model.addAttribute("versions", posts.history(id, actor));
     if (post.deleted()) model.addAttribute("audit", activity.audit(id, actor));
     return "square/review";
+  }
+
+  @GetMapping("/{postId}/images/{imageId}")
+  ResponseEntity<Resource> image(
+      @PathVariable long postId,
+      @PathVariable long imageId,
+      @ModelAttribute("currentActor") Actor actor) {
+    var img = posts.visibleImage(postId, imageId, actor);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType(img.mediaType()))
+        .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
+        .body(images.read(img.storageKey()));
   }
 
   @PostMapping("/{id}")

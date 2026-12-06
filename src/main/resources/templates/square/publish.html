@@ -6,7 +6,7 @@
   <section class="panel">
     <p class="secondary" th:text="${draft == null ? '审核通过后，帖子将在本社区公开。' : '新版本需重新审核，已有公开内容继续展示。'}"></p>
     <p class="notice error square-topic-error" role="alert" th:if="${topicError}" th:text="${topicError}"></p>
-    <form class="stack" method="post" th:action="@{${draft == null ? '/resident/square/new' : '/resident/square/topics/' + draft.slug() + '/edit'}}">
+    <form class="stack" method="post" enctype="multipart/form-data" th:action="@{${draft == null ? '/resident/square/new' : '/resident/square/topics/' + draft.slug() + '/edit'}}">
       <input type="hidden" name="version" th:if="${draft != null}" th:value="${submittedVersion ?: draft.version}">
       <label>标题<input name="title" maxlength="100" th:value="${topicInput != null ? topicInput.title : draft?.title}" required></label>
       <div class="form-grid square-publish-fields">
@@ -26,8 +26,57 @@
         </label>
       </div>
       <label>正文<textarea name="body" maxlength="1500" th:text="${topicInput != null ? topicInput.body : draft?.body}" required></textarea></label>
+      <div class="square-upload-box">
+        <label for="square-photo-input">配图（可选，最多 4 张，支持 JPG / PNG / WebP，单张 ≤ 5 MB）</label>
+        <input id="square-photo-input" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple>
+        <div id="square-photo-preview" class="square-upload-preview" hidden></div>
+        <small id="square-photo-hint" class="secondary" hidden></small>
+        <th:block th:if="${draft != null && draftImages != null && !draftImages.empty}">
+          <p class="secondary">当前版本已有配图（若重新选择新图片将替换原有配图）：</p>
+          <div class="square-upload-preview">
+            <img th:each="img : ${draftImages}" th:src="@{/resident/square/posts/{pid}/images/{iid}(pid=${draft.id},iid=${img.id})}" alt="已有配图">
+          </div>
+          <label class="check"><input type="checkbox" name="clearPhotos" value="true"> 清除原有配图</label>
+        </th:block>
+      </div>
       <button type="submit">提交审核</button>
     </form>
+    <script>
+      (() => {
+        const input = document.getElementById('square-photo-input');
+        const grid = document.getElementById('square-photo-preview');
+        const hint = document.getElementById('square-photo-hint');
+        if (!input || !grid || !hint) return;
+        let urls = [];
+        input.addEventListener('change', () => {
+          urls.forEach(u => URL.revokeObjectURL(u));
+          urls = [];
+          grid.innerHTML = '';
+          const files = [...(input.files || [])];
+          if (!files.length) {
+            grid.hidden = true;
+            hint.hidden = true;
+            return;
+          }
+          if (files.length > 4) {
+            hint.textContent = `已选择 ${files.length} 张，提交时最多允许 4 张，请重新选择。`;
+            hint.hidden = false;
+          } else {
+            hint.textContent = `已选择 ${files.length} / 4 张配图`;
+            hint.hidden = false;
+          }
+          files.slice(0, 4).forEach(file => {
+            const url = URL.createObjectURL(file);
+            urls.push(url);
+            const img = document.createElement('img');
+            img.src = url;
+            img.alt = file.name || '待上传配图';
+            grid.appendChild(img);
+          });
+          grid.hidden = false;
+        });
+      })();
+    </script>
   </section>
 </main>
 </html>

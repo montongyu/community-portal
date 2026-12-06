@@ -1,9 +1,15 @@
 package com.community.portal.android
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -21,9 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -32,8 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.UUID
 
@@ -46,6 +58,7 @@ internal class SquareHomeFeed {
     var events by mutableStateOf<List<JSONObject>?>(null)
     var wishes by mutableStateOf<List<JSONObject>?>(null)
     val avatars = mutableStateMapOf<SquareAvatarRef, Bitmap>()
+    val postPhotos = mutableStateMapOf<Pair<Long, Long>, Bitmap>()
 }
 
 internal data class SquareAvatarRef(val authorId: Long, val key: UUID)
@@ -56,6 +69,11 @@ private fun JSONObject.squareAvatarRef(): SquareAvatarRef? {
     if (!avatar.startsWith("upload-") || authorId <= 0) return null
     return runCatching { SquareAvatarRef(authorId, UUID.fromString(avatar.removePrefix("upload-"))) }.getOrNull()
 }
+
+private fun JSONObject.imageIds(): List<Long> =
+    optJSONArray("imageIds")?.let { arr ->
+        List(arr.length()) { arr.optLong(it) }.filter { it > 0L }
+    }.orEmpty()
 
 private fun shortSquareTime(raw: String): String {
     val trimmed = raw.trim()
@@ -171,10 +189,10 @@ private fun SquareSearchBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
-            .shadow(if (dark || hasBg) 0.dp else 1.dp, RoundedCornerShape(999.dp)),
+            .height(42.dp),
         shape = RoundedCornerShape(999.dp),
         color = colors.surface.copy(alpha = if (hasBg) 0.92f else 1f),
+        shadowElevation = if (dark || hasBg) 0.dp else 1.dp,
         border = if (dark || hasBg) BorderStroke(0.5.dp, colors.outlineVariant) else null,
     ) {
         Row(
@@ -231,9 +249,11 @@ internal fun SquareScreen(
     api: AccountApi,
     feed: SquareHomeFeed,
     onExpired: () -> Unit,
+    onSubPageChanged: (Boolean) -> Unit = {},
     homeHeader: @Composable (busy: Boolean, refresh: () -> Unit) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val postScroll = rememberScrollState()
     val eventScroll = rememberScrollState()
     val wishScroll = rememberScrollState()
@@ -258,6 +278,12 @@ internal fun SquareScreen(
     var postCategory by remember { mutableStateOf("邻里交流") }
     var postTags by remember { mutableStateOf("") }
     var postBody by remember { mutableStateOf("") }
+    var selectedPhotoUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var existingImageIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    var keepExistingPhotos by remember { mutableStateOf(true) }
+    val pickedThumbnails = remember { mutableStateMapOf<Uri, Bitmap>() }
+    var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
     var replyBody by remember { mutableStateOf("") }
     var replyParentId by remember { mutableStateOf<Long?>(null) }
     var replyParentAuthor by remember { mutableStateOf("") }
@@ -271,6 +297,35 @@ internal fun SquareScreen(
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
+
+    LaunchedEffect(subPage) {
+        onSubPageChanged(subPage != SquareSubPage.Home)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onSubPageChanged(false) }
+    }
+
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) {
+            selectedPhotoUris = (selectedPhotoUris + uris).distinct().take(4)
+            keepExistingPhotos = false
+        }
+    }
+
+    LaunchedEffect(selectedPhotoUris) {
+        for (uri in selectedPhotoUris) {
+            if (uri in pickedThumbnails) continue
+            val thumb = withContext(Dispatchers.IO) {
+                runCatching {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, opts)
+                    }
+                }.getOrNull()
+            }
+            if (thumb != null) pickedThumbnails[uri] = thumb
+        }
+    }
 
     val avatarRows = when {
         subPage == SquareSubPage.PostDetail -> listOfNotNull(postDetail?.optJSONObject("post")) +
@@ -289,6 +344,33 @@ internal fun SquareScreen(
                 throw failure
             } catch (_: Exception) {
                 // Keep the author's initial visible if the image is unavailable.
+            }
+        }
+    }
+
+    val photoRefs: List<Pair<Long, Long>> = when {
+        subPage == SquareSubPage.PostDetail -> postDetail?.optJSONObject("post")?.let { post ->
+            val pid = post.optLong("id")
+            post.imageIds().map { pid to it }
+        }.orEmpty()
+        subPage == SquareSubPage.PostForm && editingPostId != null -> existingImageIds.map { editingPostId!! to it }
+        subPage == SquareSubPage.Home && tab == SquareTab.Posts ->
+            feed.posts?.optJSONArray("posts")?.entries().orEmpty().flatMap { post ->
+                val pid = post.optLong("id")
+                post.imageIds().map { pid to it }
+            }
+        else -> emptyList()
+    }.distinct()
+    val postPhotos = feed.postPhotos
+    LaunchedEffect(api, photoRefs, reload) {
+        for (ref in photoRefs) {
+            if (ref in postPhotos) continue
+            try {
+                api.squarePostPhoto(ref.first, ref.second)?.let { postPhotos[ref] = it }
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (_: Exception) {
+                // Ignore broken thumbnail quietly.
             }
         }
     }
@@ -357,23 +439,61 @@ internal fun SquareScreen(
         notice = ""
         scope.launch {
             try {
-                val payload = JSONObject()
-                    .put("title", postTitle.trim())
-                    .put("body", postBody.trim())
-                    .put("category", postCategory)
-                    .put("tags", postTags.trim())
                 val editId = editingPostId
                 if (editId == null) {
-                    val saved = api.send("/square/posts", "POST", payload)
+                    val saved = if (selectedPhotoUris.isEmpty()) {
+                        api.send(
+                            "/square/posts",
+                            "POST",
+                            JSONObject()
+                                .put("title", postTitle.trim())
+                                .put("body", postBody.trim())
+                                .put("category", postCategory)
+                                .put("tags", postTags.trim()),
+                        )
+                    } else {
+                        api.submitSquarePost(
+                            title = postTitle.trim(),
+                            body = postBody.trim(),
+                            category = postCategory,
+                            tags = postTags.trim(),
+                            photoUris = selectedPhotoUris,
+                        )
+                    }
                     selectedPostId = saved.getLong("id")
                     selectedPostDraft = true
+                    selectedPhotoUris = emptyList()
+                    existingImageIds = emptyList()
                     subPage = SquareSubPage.PostDetail
                     notice = "帖子已提交，等待社区审核。"
                 } else {
-                    payload.put("version", editingPostVersion)
-                    postDetail = api.send("/square/posts/$editId/revise", "POST", payload)
+                    postDetail = if (selectedPhotoUris.isEmpty() && keepExistingPhotos) {
+                        api.send(
+                            "/square/posts/$editId/revise",
+                            "POST",
+                            JSONObject()
+                                .put("version", editingPostVersion)
+                                .put("title", postTitle.trim())
+                                .put("body", postBody.trim())
+                                .put("category", postCategory)
+                                .put("tags", postTags.trim()),
+                        )
+                    } else {
+                        api.reviseSquarePost(
+                            postId = editId,
+                            version = editingPostVersion,
+                            title = postTitle.trim(),
+                            body = postBody.trim(),
+                            category = postCategory,
+                            tags = postTags.trim(),
+                            photoUris = selectedPhotoUris,
+                            keepExisting = keepExistingPhotos,
+                        )
+                    }
                     selectedPostId = editId
                     selectedPostDraft = true
+                    selectedPhotoUris = emptyList()
+                    existingImageIds = emptyList()
                     subPage = SquareSubPage.PostDetail
                     notice = "修改已提交，等待社区审核。"
                 }
@@ -506,7 +626,7 @@ internal fun SquareScreen(
     val rootBg = if (hasBg) Color.Transparent else colors.background
 
     Surface(color = rootBg, modifier = Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().imePadding()) {
+        Column(Modifier.fillMaxSize()) {
             val refresh = { error = ""; notice = ""; reload++; Unit }
             if (subPage == SquareSubPage.Home) {
                 homeHeader(busy, refresh)
@@ -588,20 +708,15 @@ internal fun SquareScreen(
                                                             shape = RoundedCornerShape(999.dp),
                                                             color = if (selected) colors.primary
                                                             else colors.surface.copy(alpha = if (hasBg) 0.90f else 1f),
-                                                            border = if (!selected && (dark || hasBg)) {
-                                                                BorderStroke(0.5.dp, colors.outlineVariant)
-                                                            } else null,
-                                                            modifier = Modifier.shadow(
-                                                                if (dark || hasBg || selected) 0.dp else 0.75.dp,
-                                                                RoundedCornerShape(999.dp),
-                                                            ),
+                                                            border = if (!selected) BorderStroke(0.75.dp, colors.outlineVariant) else null,
+                                                            shadowElevation = 0.dp,
                                                         ) {
                                                             Text(
                                                                 text = label,
                                                                 style = MaterialTheme.typography.labelMedium,
                                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                                                 color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
-                                                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
+                                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                                                             )
                                                         }
                                                     }
@@ -636,6 +751,7 @@ internal fun SquareScreen(
                                                             },
                                                             shape = RoundedCornerShape(8.dp),
                                                             color = if (active) colors.primaryContainer.copy(alpha = 0.78f) else Color.Transparent,
+                                                            shadowElevation = 0.dp,
                                                         ) {
                                                             Text(
                                                                 text = label,
@@ -662,14 +778,16 @@ internal fun SquareScreen(
                                                         PortalEmptyCard("暂无符合条件的话题，下拉刷新或换个关键词试试。")
                                                     }
                                                     list.forEach { post ->
+                                                        val postId = post.optLong("id")
                                                         SquarePostCard(
                                                             post = post,
                                                             avatarBitmap = post.squareAvatarRef()?.let { avatarImages[it] },
+                                                            postPhotos = postPhotos,
                                                             showDraftStatus = minePosts,
                                                             busy = saving,
                                                             onOpen = {
                                                                 if (!saving) {
-                                                                    selectedPostId = post.optLong("id")
+                                                                    selectedPostId = postId
                                                                     selectedPostDraft = minePosts
                                                                     postDetail = null
                                                                     replyBody = ""
@@ -698,10 +816,8 @@ internal fun SquareScreen(
                                                         onClick = { if (!saving) mineEvents = mine },
                                                         shape = RoundedCornerShape(999.dp),
                                                         color = if (selected) colors.primary else colors.surface,
-                                                        modifier = Modifier.shadow(
-                                                            if (dark || hasBg || selected) 0.dp else 0.75.dp,
-                                                            RoundedCornerShape(999.dp),
-                                                        ),
+                                                        border = if (!selected) BorderStroke(0.75.dp, colors.outlineVariant) else null,
+                                                        shadowElevation = 0.dp,
                                                     ) {
                                                         Text(
                                                             text = label,
@@ -766,6 +882,9 @@ internal fun SquareScreen(
                                             postCategory = categories.firstOrNull() ?: "邻里交流"
                                             postTags = ""
                                             postBody = ""
+                                            selectedPhotoUris = emptyList()
+                                            existingImageIds = emptyList()
+                                            keepExistingPhotos = true
                                             subPage = SquareSubPage.PostForm
                                         } else {
                                             wishTitle = ""
@@ -777,10 +896,10 @@ internal fun SquareScreen(
                                 shape = RoundedCornerShape(999.dp),
                                 color = colors.primary,
                                 contentColor = colors.onPrimary,
+                                shadowElevation = 4.dp,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(end = 16.dp, bottom = 16.dp)
-                                    .shadow(6.dp, RoundedCornerShape(999.dp)),
+                                    .padding(end = 16.dp, bottom = 16.dp),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -826,6 +945,7 @@ internal fun SquareScreen(
                                         val tags = post.optJSONArray("tags")?.let { arr ->
                                             List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }
                                         }.orEmpty()
+                                        val imgIds = post.imageIds()
 
                                         PortalCard {
                                             Row(
@@ -870,6 +990,14 @@ internal fun SquareScreen(
                                             }
                                             HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
                                             Text(post.field("body"), style = MaterialTheme.typography.bodyLarge)
+                                            if (imgIds.isNotEmpty()) {
+                                                SquarePostImageGrid(
+                                                    postId = id,
+                                                    imageIds = imgIds,
+                                                    postPhotos = postPhotos,
+                                                    onPreview = { bmp -> previewBitmap = bmp },
+                                                )
+                                            }
                                             HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
                                             Row(
                                                 Modifier.fillMaxWidth(),
@@ -911,6 +1039,9 @@ internal fun SquareScreen(
                                                             postCategory = post.field("category")
                                                             postTags = tags.joinToString("、")
                                                             postBody = post.field("body")
+                                                            selectedPhotoUris = emptyList()
+                                                            existingImageIds = imgIds
+                                                            keepExistingPhotos = true
                                                             subPage = SquareSubPage.PostForm
                                                         }, enabled = !busy) { Text("编辑") }
                                                     }
@@ -983,6 +1114,7 @@ internal fun SquareScreen(
                                                         onClick = { if (!busy) replySort = mode },
                                                         shape = RoundedCornerShape(8.dp),
                                                         color = if (active) colors.primaryContainer.copy(alpha = 0.78f) else Color.Transparent,
+                                                        shadowElevation = 0.dp,
                                                     ) {
                                                         Text(
                                                             label,
@@ -1129,7 +1261,7 @@ internal fun SquareScreen(
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 16.dp, vertical = 10.dp)
-                                    .navigationBarsPadding(),
+                                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 if (error.isNotBlank()) PortalBanner(error, isError = true)
@@ -1146,6 +1278,7 @@ internal fun SquareScreen(
                                                 onClick = { if (!busy) postCategory = item },
                                                 shape = RoundedCornerShape(999.dp),
                                                 color = if (selected) colors.primary else colors.surfaceVariant.copy(alpha = 0.65f),
+                                                shadowElevation = 0.dp,
                                             ) {
                                                 Text(
                                                     item,
@@ -1184,6 +1317,114 @@ internal fun SquareScreen(
                                         modifier = Modifier.fillMaxWidth(),
                                         enabled = !busy,
                                     )
+
+                                    // Photo Picker Section
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "配图（可选，${selectedPhotoUris.size}/4）",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = colors.onSurfaceVariant,
+                                        )
+                                        if (editingPostId != null && existingImageIds.isNotEmpty() && selectedPhotoUris.isEmpty()) {
+                                            TextButton(
+                                                onClick = { keepExistingPhotos = !keepExistingPhotos },
+                                                enabled = !busy,
+                                            ) {
+                                                Text(if (keepExistingPhotos) "清除原图" else "保留原图")
+                                            }
+                                        }
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        selectedPhotoUris.forEach { uri ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(84.dp)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(colors.surfaceVariant.copy(alpha = 0.6f))
+                                                    .border(0.75.dp, colors.outlineVariant, RoundedCornerShape(12.dp)),
+                                            ) {
+                                                val bmp = pickedThumbnails[uri]
+                                                if (bmp != null) {
+                                                    Image(
+                                                        bitmap = bmp.asImageBitmap(),
+                                                        contentDescription = "已选配图",
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                }
+                                                Surface(
+                                                    onClick = { selectedPhotoUris = selectedPhotoUris - uri },
+                                                    enabled = !busy,
+                                                    shape = CircleShape,
+                                                    color = Color.Black.copy(alpha = 0.60f),
+                                                    modifier = Modifier
+                                                        .align(Alignment.TopEnd)
+                                                        .padding(4.dp)
+                                                        .size(22.dp),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        PortalVectorIcon(PortalIconKind.Close, Color.White, size = 11.dp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (selectedPhotoUris.isEmpty() && editingPostId != null && keepExistingPhotos && existingImageIds.isNotEmpty()) {
+                                            existingImageIds.forEach { imgId ->
+                                                val bmp = postPhotos[editingPostId!! to imgId]
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(84.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(colors.surfaceVariant.copy(alpha = 0.6f))
+                                                        .border(0.75.dp, colors.outlineVariant, RoundedCornerShape(12.dp)),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    if (bmp != null) {
+                                                        Image(
+                                                            bitmap = bmp.asImageBitmap(),
+                                                            contentDescription = "原有配图",
+                                                            contentScale = ContentScale.Crop,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    } else {
+                                                        PortalVectorIcon(PortalIconKind.Image, colors.onSurfaceVariant, size = 22.dp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (selectedPhotoUris.size < 4) {
+                                            Surface(
+                                                onClick = { photoPicker.launch("image/*") },
+                                                enabled = !busy,
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = colors.surfaceVariant.copy(alpha = 0.45f),
+                                                border = BorderStroke(1.dp, colors.outlineVariant),
+                                                modifier = Modifier.size(84.dp),
+                                            ) {
+                                                Column(
+                                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                                    verticalArrangement = Arrangement.Center,
+                                                ) {
+                                                    PortalVectorIcon(PortalIconKind.Plus, colors.primary, size = 22.dp)
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(
+                                                        "加图片",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = colors.onSurfaceVariant,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     Button(
                                         onClick = ::submitPost,
                                         enabled = !busy,
@@ -1259,7 +1500,7 @@ internal fun SquareScreen(
                                     .fillMaxSize()
                                     .verticalScroll(rememberScrollState())
                                     .padding(horizontal = 16.dp, vertical = 10.dp)
-                                    .navigationBarsPadding(),
+                                    .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 if (error.isNotBlank()) PortalBanner(error, isError = true)
@@ -1297,12 +1538,127 @@ internal fun SquareScreen(
             }
         }
     }
+
+    previewBitmap?.let { bmp ->
+        Dialog(
+            onDismissRequest = { previewBitmap = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.92f))
+                    .clickable { previewBitmap = null },
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "大图预览",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SquarePostImageGrid(
+    postId: Long,
+    imageIds: List<Long>,
+    postPhotos: Map<Pair<Long, Long>, Bitmap>,
+    modifier: Modifier = Modifier,
+    onPreview: ((Bitmap) -> Unit)? = null,
+) {
+    if (imageIds.isEmpty()) return
+    val colors = MaterialTheme.colorScheme
+    if (imageIds.size == 1) {
+        val bmp = postPhotos[postId to imageIds.first()]
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(184.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(colors.surfaceVariant.copy(alpha = 0.55f))
+                .then(
+                    if (onPreview != null && bmp != null) Modifier.clickable { onPreview(bmp) }
+                    else Modifier,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = "帖子配图",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                PortalVectorIcon(PortalIconKind.Image, colors.onSurfaceVariant, size = 24.dp)
+            }
+        }
+    } else if (imageIds.size == 4) {
+        Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            imageIds.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { imgId ->
+                        SquareGridTile(
+                            bmp = postPhotos[postId to imgId],
+                            onPreview = onPreview,
+                            modifier = Modifier.weight(1f).height(118.dp),
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            imageIds.forEach { imgId ->
+                SquareGridTile(
+                    bmp = postPhotos[postId to imgId],
+                    onPreview = onPreview,
+                    modifier = Modifier.weight(1f).height(if (imageIds.size == 2) 132.dp else 98.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SquareGridTile(
+    bmp: Bitmap?,
+    onPreview: ((Bitmap) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.surfaceVariant.copy(alpha = 0.55f))
+            .then(
+                if (onPreview != null && bmp != null) Modifier.clickable { onPreview(bmp) }
+                else Modifier,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "帖子配图",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            PortalVectorIcon(PortalIconKind.Image, colors.onSurfaceVariant, size = 20.dp)
+        }
+    }
 }
 
 @Composable
 private fun SquarePostCard(
     post: JSONObject,
     avatarBitmap: Bitmap?,
+    postPhotos: Map<Pair<Long, Long>, Bitmap>,
     showDraftStatus: Boolean,
     busy: Boolean,
     onOpen: () -> Unit,
@@ -1317,6 +1673,7 @@ private fun SquarePostCard(
     val tags = post.optJSONArray("tags")?.let { arr ->
         List(arr.length()) { arr.optString(it) }.filter { it.isNotBlank() }.take(4)
     }.orEmpty()
+    val imgIds = post.imageIds()
 
     PortalCard(modifier = modifier, onClick = onOpen) {
         Row(
@@ -1360,6 +1717,14 @@ private fun SquarePostCard(
                 color = colors.onSurface.copy(alpha = 0.78f),
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        if (imgIds.isNotEmpty()) {
+            SquarePostImageGrid(
+                postId = id,
+                imageIds = imgIds,
+                postPhotos = postPhotos,
             )
         }
 
@@ -1625,7 +1990,11 @@ private fun StickyReplyBar(
         color = colors.surface.copy(alpha = if (hasBg) 0.96f else 1f),
         shadowElevation = 4.dp,
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
+        ) {
             HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
             if (parentAuthor != null) {
                 Row(

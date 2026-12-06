@@ -1209,6 +1209,67 @@ html[data-elder-mode="true"] body {
   }
 }
 
+/* Neighbor Square Photo Grid & Upload Preview */
+.square-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 140px));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.square-photo-grid[data-count="1"] {
+  grid-template-columns: minmax(0, 340px);
+}
+.square-photo-grid[data-count="2"] {
+  grid-template-columns: repeat(2, minmax(0, 180px));
+}
+.square-photo-item {
+  display: block;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  aspect-ratio: 1 / 1;
+}
+.square-photo-grid[data-count="1"] .square-photo-item {
+  aspect-ratio: auto;
+  max-height: 240px;
+}
+.square-photo-item img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 180ms ease;
+}
+.square-photo-item:hover img {
+  transform: scale(1.02);
+}
+.square-photo-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 12px 0 14px;
+}
+.square-photo-gallery .square-photo-item {
+  aspect-ratio: 4 / 3;
+}
+.square-upload-box {
+  display: grid;
+  gap: 8px;
+}
+.square-upload-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.square-upload-preview img {
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+
 
 
 
