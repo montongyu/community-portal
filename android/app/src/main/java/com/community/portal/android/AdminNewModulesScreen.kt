@@ -271,9 +271,6 @@ internal fun AdminMutualGiftsScreen(
     val scroll = rememberScrollState()
     var period by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var board by remember { mutableStateOf<JSONObject?>(null) }
-    var topNInput by rememberSaveable { mutableStateOf("10") }
-    var prizeInput by rememberSaveable { mutableStateOf("社区生活小礼品") }
-    var initializedDefaults by rememberSaveable { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -298,13 +295,7 @@ internal fun AdminMutualGiftsScreen(
         loading = true
         error = ""
         try {
-            val res = api.get("/admin/mutual?period=$period")
-            board = res
-            if (!initializedDefaults) {
-                topNInput = res.optInt("topN", 10).toString()
-                prizeInput = res.field("prize").ifBlank { "社区生活小礼品" }
-                initializedDefaults = true
-            }
+            board = api.get("/admin/mutual?period=$period")
         } catch (failure: Exception) {
             error = problem(failure)
         } finally {
@@ -313,11 +304,6 @@ internal fun AdminMutualGiftsScreen(
     }
 
     fun issueAwards() {
-        val topN = topNInput.trim().toIntOrNull()
-        if (topN == null || topN !in 1..20 || prizeInput.isBlank()) {
-            error = "请填写 1 至 20 的获奖名额及礼品名称。"
-            return
-        }
         if (saving) return
         saving = true
         error = ""
@@ -327,11 +313,11 @@ internal fun AdminMutualGiftsScreen(
                 val res = api.send(
                     "/admin/mutual/gifts/issue",
                     "POST",
-                    JSONObject().put("period", period).put("topN", topN).put("prize", prizeInput.trim()),
+                    JSONObject().put("period", period).put("topN", 5).put("prize", "社区生活小礼品"),
                 )
                 board = res
                 val count = res.optInt("awardedCount", 0)
-                notice = if (count > 0) "已生成 $period 获奖名单（$count 人）并发送站内通知。" else "该月名单已存在。"
+                notice = if (count > 0) "已固定 $period 前 $count 名排行并发送礼品领取提醒。" else "该月份排行已固定并发送过提醒。"
             } catch (failure: Exception) {
                 error = problem(failure)
             } finally {
@@ -361,7 +347,7 @@ internal fun AdminMutualGiftsScreen(
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
             PortalTopBar(
-                title = "月度互助礼品",
+                title = "互助礼品发放",
                 backLabel = "工作台",
                 onBack = { if (!saving) onBack() },
                 busy = busy,
@@ -380,6 +366,11 @@ internal fun AdminMutualGiftsScreen(
                 if (error.isNotBlank()) PortalBanner(error, isError = true)
                 if (notice.isNotBlank()) PortalBanner(notice, isError = false)
 
+                val data = board
+                val rows = data?.optJSONArray("rows")?.entries().orEmpty()
+                val published = data?.optJSONObject("published")
+                val locked = data?.optBoolean("locked", published != null) ?: false
+
                 PortalCard {
                     Text("统计月份", style = MaterialTheme.typography.titleMedium)
                     Row(
@@ -391,65 +382,66 @@ internal fun AdminMutualGiftsScreen(
                         Text(period, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         OutlinedButton(onClick = { shiftMonth(1) }, enabled = !busy) { Text("下一月") }
                     }
+                    if (!locked) {
+                        Button(
+                            onClick = ::issueAwards,
+                            enabled = !busy && rows.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) {
+                            PortalVectorIcon(PortalIconKind.Gift, MaterialTheme.colorScheme.onPrimary, size = 16.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text("向前五名发送礼品领取提醒")
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.fillMaxWidth().height(44.dp),
+                        ) {
+                            Text("已向前五名发送领取提醒")
+                        }
+                    }
                 }
 
-                board?.let { data ->
-                    val published = data.optJSONObject("published")
-                    val awards = data.optJSONArray("awards")?.entries().orEmpty()
-                    val ranking = data.optJSONArray("ranking")?.entries().orEmpty()
-
-                    if (published == null) {
-                        PortalCard {
-                            Text("发放本月互助礼品", style = MaterialTheme.typography.titleMedium)
+                if (data != null) {
+                    PortalCard {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("$period 当月排行（${rows.size} 人）", style = MaterialTheme.typography.titleMedium)
+                            StatusPill(
+                                text = if (locked) "已固定前 ${published?.optInt("topN", 5) ?: 5} 名" else "月末自动固定",
+                                tone = if (locked) PortalTone.Success else PortalTone.Neutral,
+                            )
+                        }
+                        if (locked && published != null) {
                             Text(
-                                "根据下方排行榜为前 N 名居民生成获奖名单，并通过站内消息提醒本人到社区管理处领取。",
+                                "已于 ${published.field("createdAt")} 锁定前 ${published.optInt("topN", 5)} 名并发送提醒，点击右侧按钮可切换领取状态。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedTextField(
-                                value = topNInput,
-                                onValueChange = { if (it.length <= 2) topNInput = it },
-                                label = { Text("获奖人数（1–20）") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth(),
+                        } else {
+                            Text(
+                                "每月月末系统将自动固定前五名并发送领取提醒，管理员也可点击上方按钮提前固定；未进入前五名显示 -。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            OutlinedTextField(
-                                value = prizeInput,
-                                onValueChange = { if (it.length <= 120) prizeInput = it },
-                                label = { Text("礼品名称") },
-                                singleLine = true,
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Button(
-                                onClick = ::issueAwards,
-                                enabled = !busy && ranking.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth().height(46.dp),
-                            ) {
-                                PortalVectorIcon(PortalIconKind.Gift, MaterialTheme.colorScheme.onPrimary, size = 16.dp)
-                                Spacer(Modifier.width(6.dp))
-                                Text("生成本月获奖名单并通知")
-                            }
                         }
-                    } else {
-                        PortalCard {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("已发布获奖名单", style = MaterialTheme.typography.titleMedium)
-                                StatusPill("已通知", PortalTone.Success)
-                            }
-                            PortalInfoRow("礼品方案", "${published.field("prize")} · 前 ${published.optInt("topN")} 名")
-                            PortalInfoRow("生成时间", published.field("createdAt"))
+                        if (rows.isEmpty()) {
+                            Text(
+                                "该月份暂无已确认的互助记录。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                            awards.forEachIndexed { idx, award ->
+                            rows.forEachIndexed { idx, row ->
                                 if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                val claimed = award.optBoolean("claimed", false)
-                                val awardId = award.optLong("id")
+                                val hasAward = !row.isNull("awardId") && row.optLong("awardId", 0L) > 0L
+                                val awardId = row.optLong("awardId", 0L)
+                                val claimed = row.optBoolean("claimed", false)
                                 Row(
                                     Modifier.fillMaxWidth().padding(vertical = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -457,44 +449,44 @@ internal fun AdminMutualGiftsScreen(
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(
-                                            "第 ${award.optInt("rankNo")} 名 · ${award.field("accountName")}",
+                                            "${row.optInt("rank")} · ${row.field("name")}",
                                             style = MaterialTheme.typography.titleSmall,
                                         )
                                         Text(
-                                            "${String.format(java.util.Locale.ROOT, "%.1f", award.optDouble("hours", 0.0))} 小时" +
-                                                if (claimed) " · ${award.field("claimedAt")} 已领" else "",
+                                            "${String.format(java.util.Locale.ROOT, "%.1f", row.optDouble("hours", 0.0))} 小时",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     }
-                                    OutlinedButton(
-                                        onClick = { toggleClaimed(awardId) },
-                                        enabled = !busy,
-                                    ) { Text(if (claimed) "撤回未领" else "标记已领") }
-                                }
-                            }
-                        }
-                    }
-
-                    PortalCard {
-                        Text("$period 社区帮忙时长排行（${ranking.size} 人）", style = MaterialTheme.typography.titleMedium)
-                        if (ranking.isEmpty()) {
-                            Text("该月份暂无已确认的互助帮忙记录。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        } else {
-                            ranking.forEachIndexed { idx, row ->
-                                if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                Row(
-                                    Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text("第 ${row.optInt("rank")} 名 · ${row.field("name")}", style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        "${String.format(java.util.Locale.ROOT, "%.1f", row.optDouble("hours", 0.0))} 小时",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
+                                    if (hasAward) {
+                                        val pillBg = if (claimed) Color(0xFFEAF4ED) else Color(0xFFFDF4E3)
+                                        val pillBorder = if (claimed) Color(0xFF4F8A63) else Color(0xFFD9A441)
+                                        val pillText = if (claimed) Color(0xFF2F6242) else Color(0xFF8A5B12)
+                                        val claimedAt = row.field("claimedAt")
+                                        val shortTime = if (claimedAt.length >= 16) claimedAt.substring(5, 16) else claimedAt
+                                        Surface(
+                                            onClick = { toggleClaimed(awardId) },
+                                            enabled = !busy,
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = pillBg,
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, pillBorder),
+                                        ) {
+                                            Text(
+                                                text = if (claimed) "已领取 $shortTime" else "待领取",
+                                                color = pillText,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            "-",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

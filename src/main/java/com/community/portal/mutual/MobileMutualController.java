@@ -107,6 +107,16 @@ public class MobileMutualController {
 
   record PeriodView(long id, String period, int topN, String prize, String createdAt) {}
 
+  record BoardRowView(
+      int rank,
+      long accountId,
+      String name,
+      BigDecimal hours,
+      Long awardId,
+      String notifiedAt,
+      String claimedAt,
+      boolean claimed) {}
+
   record AdminGiftsView(
       String period,
       int topN,
@@ -114,6 +124,8 @@ public class MobileMutualController {
       List<MutualGifts.RankRow> ranking,
       PeriodView published,
       List<AwardView> awards,
+      List<BoardRowView> rows,
+      boolean locked,
       long pendingRedemptions,
       Integer awardedCount) {}
 
@@ -190,11 +202,14 @@ public class MobileMutualController {
       @RequestBody(required = false) IssueInput input,
       @ModelAttribute("currentActor") Actor actor) {
     actor.requireRole(Role.ADMIN);
-    if (input == null) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "请填写获奖人数与礼品名称。");
-    }
-    int awarded = gifts.issue(input.period(), input.topN(), input.prize(), actor);
-    return buildAdminView(gifts.admin(actor, input.period()), awarded);
+    String period = input == null ? null : input.period();
+    int topN = input == null || input.topN() <= 0 ? MutualGifts.DEFAULT_TOP_N : input.topN();
+    String prize =
+        input == null || input.prize() == null || input.prize().isBlank()
+            ? MutualGifts.DEFAULT_PRIZE
+            : input.prize();
+    int awarded = gifts.issue(period, topN, prize, actor);
+    return buildAdminView(gifts.admin(actor, period), awarded);
   }
 
   @PostMapping("/admin/mutual/gifts/{id}/toggle")
@@ -262,8 +277,22 @@ public class MobileMutualController {
         view.ranking(),
         periodView,
         view.awards().stream().map(this::toAwardView).toList(),
-        view.pendingRedemptions(),
+        view.rows().stream().map(this::toBoardRowView).toList(),
+        view.locked(),
+        0L,
         awardedCount);
+  }
+
+  private BoardRowView toBoardRowView(MutualGifts.BoardRow row) {
+    return new BoardRowView(
+        row.rank(),
+        row.accountId(),
+        row.name(),
+        row.hours(),
+        row.awardId(),
+        formatTime(row.notifiedAt()),
+        formatTime(row.claimedAt()),
+        row.claimedAt() != null);
   }
 
   private TaskView toTaskView(MutualBank.Task task, Actor actor) {

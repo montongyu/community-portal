@@ -126,11 +126,19 @@ class MutualBankController {
   @PostMapping("/admin/mutual/gifts")
   String issue(
       @RequestParam(required = false) String period,
-      @RequestParam(defaultValue = "3") int topN,
-      @RequestParam String prize,
-      @ModelAttribute("currentActor") Actor actor) {
-    gifts.issue(period, topN, prize, actor);
-    return "redirect:/admin/mutual?period=" + (period == null || period.isBlank() ? gifts.currentPeriod() : period);
+      @RequestParam(defaultValue = "5") int topN,
+      @RequestParam(required = false) String prize,
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
+    String target = period == null || period.isBlank() ? gifts.currentPeriod() : period.strip();
+    String cleanPrize = prize == null || prize.isBlank() ? MutualGifts.DEFAULT_PRIZE : prize;
+    int awarded = gifts.issue(target, topN, cleanPrize, actor);
+    redirect.addFlashAttribute(
+        "operationSaved",
+        awarded > 0
+            ? "已固定 " + target + " 前 " + awarded + " 名排行并发送礼品领取提醒。"
+            : target + " 排行已固定并发送过提醒。");
+    return "redirect:/admin/mutual?period=" + target;
   }
 
   @PostMapping("/admin/mutual/gifts/{id}/claim")

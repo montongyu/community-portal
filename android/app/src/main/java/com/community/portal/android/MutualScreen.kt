@@ -447,7 +447,7 @@ internal fun MutualScreen(
                                         PortalCard {
                                             Text("月度互助礼品", style = MaterialTheme.typography.titleMedium)
                                             Text(
-                                                "每月按当月帮助邻居累积时长排名，前 ${gifts.optInt("topN", 10)} 名可到社区管理处领取${gifts.field("prize")}。",
+                                                "每月按当月帮助邻居累积时长排名，前 ${gifts.optInt("topN", 5)} 名可到社区管理处领取${gifts.field("prize")}。",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
