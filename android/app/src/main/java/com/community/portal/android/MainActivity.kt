@@ -234,7 +234,7 @@ private fun serverAddress(input: String): String? {
     val uri = runCatching { URI(input.trim()) }.getOrNull() ?: return null
     val scheme = uri.scheme?.lowercase() ?: return null
     val host = uri.host?.lowercase() ?: return null
-    if (scheme != "https" && !(BuildConfig.DEBUG && scheme == "http")) return null
+    if (scheme != "https" && !((BuildConfig.DEBUG || BuildConfig.ALLOW_HTTP_ENDPOINT) && scheme == "http")) return null
     if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null ||
         uri.rawPath !in listOf("", "/") || (uri.port != -1 && uri.port !in 1..65535)
     ) return null

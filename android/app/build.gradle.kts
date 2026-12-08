@@ -12,12 +12,16 @@ val local = Properties().apply {
 val debugUrl = providers.gradleProperty("portal.debugBaseUrl").orNull
     ?: local.getProperty("portal.debugBaseUrl")
     ?: ""
+val allowHttpRelease = providers.gradleProperty("portal.allowHttpRelease").orNull?.toBooleanStrict()
+    ?: local.getProperty("portal.allowHttpRelease")?.toBooleanStrict()
+    ?: false
 val releaseUrl = providers.gradleProperty("portal.releaseBaseUrl").orNull
     ?: local.getProperty("portal.releaseBaseUrl").orEmpty()
 require(releaseUrl.isEmpty() || URI(releaseUrl).let {
-    it.scheme == "https" && it.host != null && it.rawUserInfo == null &&
-        it.rawQuery == null && it.rawFragment == null && it.rawPath in listOf("", "/")
-}) { "portal.releaseBaseUrl must be an HTTPS origin" }
+    (it.scheme == "https" || (allowHttpRelease && it.scheme == "http")) && it.host != null &&
+        it.rawUserInfo == null && it.rawQuery == null && it.rawFragment == null &&
+        it.rawPath in listOf("", "/")
+}) { "portal.releaseBaseUrl must be a valid HTTPS origin (or HTTP when portal.allowHttpRelease=true)" }
 val endpoint = URI(debugUrl)
 require(debugUrl.isEmpty() || endpoint.scheme in listOf("http", "https") && endpoint.host != null &&
     endpoint.rawUserInfo == null && endpoint.rawQuery == null && endpoint.rawFragment == null &&
@@ -34,9 +38,32 @@ android {
         applicationId = "com.community.portal.android"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "2.0.0"
         buildConfigField("boolean", "MIGRATE_SAVED_ENDPOINT", "false")
+        buildConfigField("boolean", "ALLOW_HTTP_ENDPOINT", "false")
+    }
+    signingConfigs {
+        val storePath = providers.gradleProperty("portal.releaseStoreFile").orNull
+            ?: local.getProperty("portal.releaseStoreFile")
+            ?: ""
+        if (storePath.isNotBlank()) {
+            val resolvedStore = rootProject.file(storePath)
+            if (resolvedStore.isFile) {
+                create("release") {
+                    storeFile = resolvedStore
+                    storePassword = providers.gradleProperty("portal.releaseStorePassword").orNull
+                        ?: local.getProperty("portal.releaseStorePassword")
+                        ?: ""
+                    keyAlias = providers.gradleProperty("portal.releaseKeyAlias").orNull
+                        ?: local.getProperty("portal.releaseKeyAlias")
+                        ?: ""
+                    keyPassword = providers.gradleProperty("portal.releaseKeyPassword").orNull
+                        ?: local.getProperty("portal.releaseKeyPassword")
+                        ?: storePassword
+                }
+            }
+        }
     }
     buildFeatures {
         compose = true
@@ -51,9 +78,13 @@ android {
         debug {
             buildConfigField("String", "BASE_URL", "\"${endpoint.toASCIIString().trimEnd('/')}\"")
             buildConfigField("boolean", "MIGRATE_SAVED_ENDPOINT", migrateDebugEndpoint.toString())
+            buildConfigField("boolean", "ALLOW_HTTP_ENDPOINT", "true")
         }
         release {
-            buildConfigField("String", "BASE_URL", "\"${URI(releaseUrl).toASCIIString().trimEnd('/')}\"")
+            val releaseEndpoint = if (releaseUrl.isEmpty()) "" else URI(releaseUrl).toASCIIString().trimEnd('/')
+            buildConfigField("String", "BASE_URL", "\"$releaseEndpoint\"")
+            buildConfigField("boolean", "ALLOW_HTTP_ENDPOINT", allowHttpRelease.toString())
+            signingConfigs.findByName("release")?.let { signingConfig = it }
         }
     }
 }

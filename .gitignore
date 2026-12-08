@@ -8,6 +8,7 @@
 secret/
 secrets/
 /target/
+/releases/
 /data/
 /uploads/
 /pgdata/

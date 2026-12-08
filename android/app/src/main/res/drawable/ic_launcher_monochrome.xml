@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Roof -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M31,52 L54,32 L77,52"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6.5" />
+    <!-- House body with arched doorway cutout (evenOdd) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M37,50 L54,35 L71,50 L71,71 C71,74 69,76 66,76 L42,76 C39,76 37,74 37,71 Z M46.5,76 L46.5,63.5 C46.5,58.5 50,55.5 54,55.5 C58,55.5 61.5,58.5 61.5,63.5 L61.5,76 Z" />
+    <!-- Warm smiling arc inside doorway -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M50,67 C51.4,69.3 56.6,69.3 58,67"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
+</vector>
