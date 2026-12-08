@@ -294,7 +294,7 @@ private fun ConnectionScreen(endpoint: String, onCancel: (() -> Unit)?, onSave: 
             }
             PortalCard {
                 Text(
-                    if (BuildConfig.DEBUG) "手机与电脑在同一网络时，请填写电脑的局域网地址和端口。"
+                    if (BuildConfig.DEBUG || BuildConfig.ALLOW_HTTP_ENDPOINT) "手机与电脑在同一网络时，请填写电脑的局域网地址和端口。"
                     else "请输入服务管理员提供的 HTTPS 地址。",
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -302,7 +302,7 @@ private fun ConnectionScreen(endpoint: String, onCancel: (() -> Unit)?, onSave: 
                     value = draft,
                     onValueChange = { draft = it; error = "" },
                     label = { Text("后端地址") },
-                    placeholder = { Text(if (BuildConfig.DEBUG) "http://192.168.1.10:18090" else "https://example.com") },
+                    placeholder = { Text(if (BuildConfig.DEBUG || BuildConfig.ALLOW_HTTP_ENDPOINT) "http://192.168.1.10:18090" else "https://example.com") },
                     enabled = checking == null,
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
@@ -320,7 +320,7 @@ private fun ConnectionScreen(endpoint: String, onCancel: (() -> Unit)?, onSave: 
                 Button(
                     onClick = {
                         val address = serverAddress(draft)
-                        if (address == null) error = if (BuildConfig.DEBUG)
+                        if (address == null) error = if (BuildConfig.DEBUG || BuildConfig.ALLOW_HTTP_ENDPOINT)
                             "请填写带 http:// 或 https:// 的服务器地址，可带端口。"
                         else "请填写有效的 HTTPS 服务器地址。"
                         else {

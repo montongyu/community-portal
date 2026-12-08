@@ -304,7 +304,7 @@ internal class AccountApi(private val context: Context, internal val endpoint: S
         val csrf = if (method == "GET") null else json(request("/csrf"))
         if (endpoint.isBlank()) throw IOException("No server configured")
         val uri = URI.create(endpoint)
-        if (uri.scheme != "https" && !(BuildConfig.DEBUG && uri.scheme == "http")) throw IOException()
+        if (uri.scheme != "https" && !((BuildConfig.DEBUG || BuildConfig.ALLOW_HTTP_ENDPOINT) && uri.scheme == "http")) throw IOException()
         val connection = uri.resolve("/api/mobile/v1$path").toURL().openConnection() as HttpURLConnection
         try {
             val image = method == "GET" && (path.endsWith("/photo") || path.endsWith("/proof") ||
