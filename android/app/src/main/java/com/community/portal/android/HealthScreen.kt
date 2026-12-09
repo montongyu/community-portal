@@ -723,10 +723,19 @@ internal fun HealthScreen(
                                                         tone = if (active) PortalTone.Primary else PortalTone.Neutral,
                                                     )
                                                 }
-                                                Text(
-                                                    text = "${plan.field("remindTime")} · ${plan.field("mealTimingLabel")} · ${plan.field("dosage")}",
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                )
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                    StatusPill(
+                                                        text = "每日 ${plan.field("remindTime")}",
+                                                        tone = PortalTone.Neutral,
+                                                    )
+                                                    val timingLabel = plan.field("mealTimingLabel")
+                                                    if (timingLabel.isNotBlank()) {
+                                                        StatusPill(
+                                                            text = timingLabel,
+                                                            tone = PortalTone.Neutral,
+                                                        )
+                                                    }
+                                                }
                                                 val until = plan.field("endDate")
                                                 if (until.isNotBlank()) {
                                                     Text(

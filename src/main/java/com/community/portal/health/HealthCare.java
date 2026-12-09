@@ -607,7 +607,7 @@ public class HealthCare implements CalendarSource {
             new CalendarEntry(
                 CalendarEntry.Category.HEALTH,
                 plan.id(),
-                plan.medicineName() + " · " + plan.dosage(),
+                plan.medicineName(),
                 subject,
                 isToday ? (taken ? "已服药" : "待服药") : "用药计划",
                 taken ? PortalView.Tone.DONE : PortalView.Tone.PENDING,

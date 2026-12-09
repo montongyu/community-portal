@@ -715,7 +715,7 @@ internal fun AccountScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = "${due.field("medicineName")} · ${due.field("dosage")}",
+                        text = due.field("medicineName"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
@@ -1065,11 +1065,10 @@ private fun WarmMedicationHeroCard(
         if (nextDose != null) {
             val planId = nextDose.optLong("planId", 0L)
             val medName = nextDose.field("medicineName")
-            val dosage = nextDose.field("dosage")
             val remindTime = nextDose.field("remindTime")
             val timing = nextDose.field("mealTimingLabel")
             Text(
-                text = listOf(medName, dosage).filter { it.isNotBlank() }.joinToString(" · "),
+                text = medName,
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.onSurface,
             )

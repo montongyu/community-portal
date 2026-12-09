@@ -83,7 +83,7 @@
             th:style="|--stagger:${iter.index < 8 ? iter.index : 8}|"
             th:attr="data-med-speech=|${dose.periodLabel}${dose.remindTime}，服用${dose.medicineName}${dose.dosage}，${dose.mealTiming.label}，当前${dose.taken ? '已完成' : '待服用'}|">
           <div class="mutual-task-head">
-            <strong class="health-dose-title" th:text="|${dose.medicineName} · ${dose.dosage}|"></strong>
+            <strong class="health-dose-title" th:text="${dose.medicineName}"></strong>
             <span class="status" th:text="${dose.taken ? '已服药' : '待服药'}"></span>
           </div>
           <div class="mutual-task-meta">
@@ -113,7 +113,7 @@
         <ul class="record-list mutual-task-list" th:unless="${board.plans.empty}">
           <li class="mutual-task-card" th:each="plan : ${board.plans}">
             <div class="mutual-task-head">
-              <strong th:text="|${plan.medicineName} · ${plan.dosage}|"></strong>
+              <strong th:text="${plan.medicineName}"></strong>
               <span class="status" th:text="${plan.active ? '生效中' : '已停用'}"></span>
             </div>
             <div class="mutual-task-meta">
