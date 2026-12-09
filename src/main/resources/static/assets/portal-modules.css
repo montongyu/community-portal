@@ -1534,6 +1534,198 @@ dialog.square-lightbox::backdrop {
   font-size: 1rem;
 }
 
+/* 认证页面（注册/登录）与全站一致的下拉选择器触发器样式 */
+.auth-main .portal-choice-trigger {
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border-color: var(--field-border);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 450;
+}
+
+.auth-main .portal-choice-trigger[aria-expanded="true"] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.auth-main .portal-choice-trigger[aria-invalid="true"] {
+  border-color: var(--error-border);
+}
+
+/* 家庭档案与授权：三滑块分组与按成员/服务聚合的权限胶囊视图 */
+.household-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-inline-start: auto;
+}
+
+.household-summary-meta {
+  font-size: .88rem;
+  color: var(--muted);
+}
+
+.household-tabs {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.household-panel[hidden] {
+  display: none;
+}
+
+.household-member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.household-danger-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.household-danger-bar h2,
+.household-danger-bar p {
+  margin: 0;
+}
+
+.household-grant-drawers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+  align-items: start;
+}
+
+.household-grant-drawer > summary {
+  cursor: pointer;
+}
+
+.household-grant-drawer[open] > summary {
+  margin-bottom: 12px;
+}
+
+.grant-check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+  gap: 8px;
+}
+
+.household-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.household-section-head h2 {
+  margin: 0;
+}
+
+.household-grant-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.household-grant-card {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-soft);
+}
+
+.household-grant-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.household-grant-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.household-grant-area {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+  font-size: .8rem;
+  font-weight: 600;
+}
+
+.household-grant-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.household-grant-chips form {
+  margin: 0;
+}
+
+.grant-action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #2f6242 28%, transparent);
+  background: #eaf4ed;
+  color: #2f6242;
+  font-size: .84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.grant-action-chip .grant-chip-x {
+  font-size: .95rem;
+  line-height: 1;
+  opacity: .72;
+}
+
+.grant-action-chip:not(.is-readonly):hover {
+  border-color: #c95858;
+  background: #fdecec;
+  color: #9b2c2c;
+}
+
+.grant-action-chip.is-readonly {
+  cursor: default;
+}
+
+.household-revoked-details summary {
+  cursor: pointer;
+}
+
+.household-revoked-details[open] > summary {
+  margin-bottom: 10px;
+}
+
 
 
 

@@ -13,7 +13,7 @@
     </div>
     <label>所属社区
       <select name="communityId" required>
-        <option value="">请选择社区</option>
+        <option value="" disabled hidden th:selected="${selectedCommunity == null}">请选择社区</option>
         <option th:each="community : ${communities}" th:value="${community.id}"
                 th:selected="${selectedCommunity == community.id}" th:text="${community.name}"></option>
       </select>

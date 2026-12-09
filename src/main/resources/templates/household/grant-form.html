@@ -11,25 +11,31 @@
   </div>
   <fieldset data-grant-group data-group-label="对象">
     <legend>对象（可多选） <button class="quiet" type="button" data-grant-group-toggle>全选本栏</button></legend>
-    <label class="check" th:each="entry : ${utility ? utilities : items}">
-      <input type="checkbox" name="targetId" th:value="${entry.id}">
-      <span th:text="${utility ? entry.accountNumber : entry.name}"></span>
-    </label>
+    <div class="grant-check-grid">
+      <label class="check" th:each="entry : ${utility ? utilities : items}">
+        <input type="checkbox" name="targetId" th:value="${entry.id}">
+        <span th:text="${utility ? entry.accountNumber : entry.name}"></span>
+      </label>
+    </div>
   </fieldset>
   <input type="hidden" name="area" value="UTILITY" th:if="${utility}">
   <fieldset th:unless="${utility}" data-grant-group data-group-label="服务">
     <legend>服务（可多选） <button class="quiet" type="button" data-grant-group-toggle>全选本栏</button></legend>
-    <label class="check" th:each="area : ${areas}" th:unless="${area.name() == 'UTILITY'}">
-      <input type="checkbox" name="area" th:value="${area.name()}">
-      <span th:text="${area.label}"></span>
-    </label>
+    <div class="grant-check-grid">
+      <label class="check" th:each="area : ${areas}" th:unless="${area.name() == 'UTILITY'}">
+        <input type="checkbox" name="area" th:value="${area.name()}">
+        <span th:text="${area.label}"></span>
+      </label>
+    </div>
   </fieldset>
   <fieldset data-grant-group data-group-label="权限">
     <legend>权限（可多选） <button class="quiet" type="button" data-grant-group-toggle>全选本栏</button></legend>
-    <label class="check" th:each="action : ${utility ? utilityActions : serviceActions}">
-      <input type="checkbox" name="action" th:value="${action.name()}">
-      <span th:text="${action.label}"></span>
-    </label>
+    <div class="grant-check-grid">
+      <label class="check" th:each="action : ${utility ? utilityActions : serviceActions}">
+        <input type="checkbox" name="action" th:value="${action.name()}">
+        <span th:text="${action.label}"></span>
+      </label>
+    </div>
   </fieldset>
   <p class="notice error" role="alert" data-grant-error hidden></p>
   <button type="submit" data-grant-submit>授予所选权限</button>

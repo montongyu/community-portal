@@ -5,7 +5,10 @@ import com.community.portal.household.FamilyPermission.Area;
 import com.community.portal.household.FamilyPermission.UtilityKind;
 import com.community.portal.identity.Actor;
 import com.community.portal.identity.Role;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Controller;
@@ -101,16 +104,54 @@ public class HouseholdController {
     return detailUrl(households.create(name, actor));
   }
 
+  record GrantGroup(
+      String grantee,
+      String target,
+      Area area,
+      String grantor,
+      List<HouseholdService.Grant> actions) {}
+
   @GetMapping("/resident/households/{id}")
-  String detail(@PathVariable long id, @ModelAttribute("currentActor") Actor actor, Model model) {
+  String detail(
+      @PathVariable long id,
+      @RequestParam(required = false) String tab,
+      @ModelAttribute("currentActor") Actor actor,
+      Model model) {
     var home = households.accessible(id, actor);
+    var grants = households.grants(home, actor);
+    List<HouseholdService.Grant> activeGrants = new ArrayList<>();
+    List<HouseholdService.Grant> revokedGrants = new ArrayList<>();
+    for (HouseholdService.Grant grant : grants) {
+      if (grant.revokedAt() == null) {
+        activeGrants.add(grant);
+      } else {
+        revokedGrants.add(grant);
+      }
+    }
+    Map<String, GrantGroup> grouped = new LinkedHashMap<>();
+    for (HouseholdService.Grant grant : activeGrants) {
+      String key = grant.grantee() + "\u0000" + grant.target() + "\u0000" + grant.area().name();
+      grouped
+          .computeIfAbsent(
+              key,
+              k ->
+                  new GrantGroup(
+                      grant.grantee(), grant.target(), grant.area(), grant.grantor(), new ArrayList<>()))
+          .actions()
+          .add(grant);
+    }
+    String householdTab = resolveHouseholdTab(tab, model);
     model.addAttribute("home", home);
     model.addAttribute("owner", home.ownedBy(actor));
     model.addAttribute("multipleHouseholds", households.list(actor).size() > 1);
     model.addAttribute("incomingInvitationCount", invitations.incoming(actor).size());
     model.addAttribute("items", households.items(home, actor));
     model.addAttribute("utilities", households.utilities(home, actor));
-    model.addAttribute("grants", households.grants(home, actor));
+    model.addAttribute("grants", grants);
+    model.addAttribute("activeGrantGroups", List.copyOf(grouped.values()));
+    model.addAttribute("activeGrantCount", activeGrants.size());
+    model.addAttribute("revokedGrants", revokedGrants);
+    model.addAttribute("householdTab", householdTab);
     model.addAttribute("links", households.links(home));
     if (home.ownedBy(actor)) {
       model.addAttribute("removals", households.removals(home));
@@ -120,6 +161,22 @@ public class HouseholdController {
       model.addAttribute("utilityActions", Action.utilities());
     }
     return "household/detail";
+  }
+
+  private String resolveHouseholdTab(String tab, Model model) {
+    if (model.containsAttribute("grantNotice")) {
+      return "grants";
+    }
+    if (model.containsAttribute("membershipNotice")) {
+      return "members";
+    }
+    if (tab != null) {
+      String clean = tab.strip().toLowerCase();
+      if ("profiles".equals(clean) || "members".equals(clean) || "grants".equals(clean)) {
+        return clean;
+      }
+    }
+    return "profiles";
   }
 
   @GetMapping("/resident/households/{id}/members/{member}/remove")
@@ -152,7 +209,7 @@ public class HouseholdController {
     boolean removed = households.removeMember(id, member, membershipVersion, actor);
     redirect.addFlashAttribute(
         "membershipNotice", removed ? "已移除成员，相关家庭授权已撤销。" : "该成员关系已结束或发生变化，请核对当前成员。");
-    return detailUrl(id);
+    return detailUrl(id) + "?tab=members";
   }
 
   @PostMapping("/resident/households/{id}/items")
@@ -162,7 +219,7 @@ public class HouseholdController {
       HouseholdService.ItemForm item,
       @ModelAttribute("currentActor") Actor actor) {
     households.saveItem(id, itemId, item, actor);
-    return detailUrl(id);
+    return detailUrl(id) + "?tab=profiles";
   }
 
   @PostMapping("/resident/households/{id}/invitations")
@@ -172,14 +229,14 @@ public class HouseholdController {
       @RequestParam String relationship,
       @ModelAttribute("currentActor") Actor actor) {
     invitations.invite(id, username, relationship, actor);
-    return detailUrl(id);
+    return detailUrl(id) + "?tab=members";
   }
 
   @PostMapping("/resident/households/{home}/invitations/{id}/cancel")
   String cancelInvitation(
       @PathVariable long home, @PathVariable long id, @ModelAttribute("currentActor") Actor actor) {
     invitations.cancel(home, id, actor);
-    return detailUrl(home);
+    return detailUrl(home) + "?tab=members";
   }
 
   @PostMapping("/resident/households/invitations/{id}/respond")
@@ -202,16 +259,18 @@ public class HouseholdController {
       RedirectAttributes redirect) {
     int granted = households.grantBatch(id, accountId, targetIds, areas, actions, actor);
     redirect.addFlashAttribute("grantNotice", "已授予 " + granted + " 项家庭业务权限。");
-    return detailUrl(id);
+    return detailUrl(id) + "?tab=grants";
   }
 
   @PostMapping("/resident/households/{id}/grants/{grantId}/revoke")
   String revoke(
       @PathVariable long id,
       @PathVariable long grantId,
-      @ModelAttribute("currentActor") Actor actor) {
+      @ModelAttribute("currentActor") Actor actor,
+      RedirectAttributes redirect) {
     households.revoke(id, grantId, actor);
-    return detailUrl(id);
+    redirect.addFlashAttribute("grantNotice", "已撤销该项家庭业务权限。");
+    return detailUrl(id) + "?tab=grants";
   }
 
   @GetMapping({"/resident/households/{home}/handoffs", "/admin/household-handoffs"})

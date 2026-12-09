@@ -1,150 +1,223 @@
 <!doctype html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layout :: frame('家庭档案详情', ~{::main})}">
-<main>
-  <script defer th:src="@{/assets/household-grant.js}"></script>
+      th:replace="~{layout :: frame('家庭档案与授权', ~{::main})}">
+<main class="stack">
+  <script defer th:src="@{/assets/household-grant.js(v='hh2')}"></script>
   <p th:if="${multipleHouseholds}"><a class="button quiet back-link" th:href="@{/resident/households}">返回家庭档案</a></p>
+
   <div class="household-header">
     <div class="household-header-main">
       <h1 th:text="${home.name}"></h1>
+      <span class="status" th:text="${owner ? '家庭负责人' : '家庭成员'}"></span>
+      <span class="household-summary-meta"
+            th:text="|${#lists.size(items)} 份档案 · ${#lists.size(links) + 1} 位成员 · ${activeGrantCount} 项生效授权|"></span>
+    </div>
+    <div class="household-header-actions">
       <a class="button quiet" th:if="${owner}"
          th:href="@{/resident/households/{id}/handoffs(id=${home.id})}"
          th:text="${@portalView.words('handoff')}"></a>
+      <a class="button quiet household-invite-link" th:href="@{/resident/households/invitations}">
+        <span>家庭邀请</span>
+        <span class="household-invite-badge" th:if="${incomingInvitationCount > 0}"
+              th:text="${incomingInvitationCount}"></span>
+      </a>
     </div>
-    <a class="button quiet household-invite-link" th:href="@{/resident/households/invitations}">
-      <span>家庭邀请</span>
-      <span class="household-invite-badge" th:if="${incomingInvitationCount > 0}"
-            th:text="${incomingInvitationCount}"></span>
-    </a>
   </div>
 
-  <div class="grid">
-    <section class="panel">
-      <h2>就餐与宠物档案</h2>
-      <p th:if="${items.empty}">暂无可查看的档案。</p>
-      <ul class="record-list" th:unless="${items.empty}">
-        <li th:each="item : ${items}">
-          <strong th:text="${item.name}"></strong>
-          <span class="status" th:text="${item.kind.label}"></span>
-          <dl class="details">
-            <th:block th:unless="${item.notes.empty}">
-              <dt>说明</dt><dd th:text="${item.notes}"></dd>
-            </th:block>
-            <th:block th:unless="${item.preferences.empty}">
-              <dt>饮食偏好</dt><dd th:text="${item.preferences}"></dd>
-            </th:block>
-            <th:block th:unless="${item.restrictions.empty}">
-              <dt>忌口</dt><dd th:text="${item.restrictions}"></dd>
-            </th:block>
-            <th:block th:unless="${item.address.empty}">
-              <dt>地址</dt><dd th:text="${item.address}"></dd>
-            </th:block>
-            <th:block th:unless="${item.contact.empty}">
-              <dt>联系方式</dt><dd th:text="${item.contact}"></dd>
-            </th:block>
-          </dl>
-          <details th:if="${item.canEdit(currentActor, owner)}">
-            <summary>编辑档案</summary>
-            <th:block th:replace="~{household/item-form :: fields(${item})}"></th:block>
-          </details>
-        </li>
-      </ul>
-      <details th:if="${owner}">
-        <summary>添加宠物</summary>
-        <th:block th:replace="~{household/item-form :: fields(null)}"></th:block>
-      </details>
-    </section>
+  <nav class="square-tabs household-tabs" data-household-tabs aria-label="家庭档案与授权分组">
+    <a class="button" data-household-tab="profiles"
+       th:href="@{/resident/households/{id}(id=${home.id},tab='profiles')}"
+       th:aria-current="${householdTab == 'profiles' ? 'page' : null}">档案与户号</a>
+    <a class="button" data-household-tab="members"
+       th:href="@{/resident/households/{id}(id=${home.id},tab='members')}"
+       th:aria-current="${householdTab == 'members' ? 'page' : null}"
+       th:text="|家庭成员（${#lists.size(links) + 1}）|"></a>
+    <a class="button" data-household-tab="grants"
+       th:href="@{/resident/households/{id}(id=${home.id},tab='grants')}"
+       th:aria-current="${householdTab == 'grants' ? 'page' : null}"
+       th:text="|业务授权（${activeGrantCount}）|"></a>
+  </nav>
 
-    <section class="panel">
-      <h2>关联水电户号</h2>
-      <p th:if="${utilities.empty}">暂无可查看的户号。</p>
-      <ul class="record-list" th:unless="${utilities.empty}">
-        <li th:each="entry : ${utilities}">
-          <strong th:text="|${entry.kind.label} · ${entry.accountNumber}|"></strong>
-          <p th:text="${entry.address}"></p>
-        </li>
-      </ul>
-    </section>
+  <div class="household-panel stack" data-household-panel="profiles" th:hidden="${householdTab != 'profiles'}">
+    <div class="grid">
+      <section class="panel stack">
+        <h2>就餐与宠物档案</h2>
+        <p th:if="${items.empty}">暂无可查看的档案。</p>
+        <ul class="record-list" th:unless="${items.empty}">
+          <li th:each="item : ${items}">
+            <strong th:text="${item.name}"></strong>
+            <span class="status" th:text="${item.kind.label}"></span>
+            <dl class="details">
+              <th:block th:unless="${item.notes.empty}">
+                <dt>说明</dt><dd th:text="${item.notes}"></dd>
+              </th:block>
+              <th:block th:unless="${item.preferences.empty}">
+                <dt>饮食偏好</dt><dd th:text="${item.preferences}"></dd>
+              </th:block>
+              <th:block th:unless="${item.restrictions.empty}">
+                <dt>忌口</dt><dd th:text="${item.restrictions}"></dd>
+              </th:block>
+              <th:block th:unless="${item.address.empty}">
+                <dt>地址</dt><dd th:text="${item.address}"></dd>
+              </th:block>
+              <th:block th:unless="${item.contact.empty}">
+                <dt>联系方式</dt><dd th:text="${item.contact}"></dd>
+              </th:block>
+            </dl>
+            <details th:if="${item.canEdit(currentActor, owner)}">
+              <summary>编辑档案</summary>
+              <th:block th:replace="~{household/item-form :: fields(${item})}"></th:block>
+            </details>
+          </li>
+        </ul>
+        <details th:if="${owner}">
+          <summary>+ 添加宠物</summary>
+          <th:block th:replace="~{household/item-form :: fields(null)}"></th:block>
+        </details>
+      </section>
+
+      <section class="panel stack">
+        <h2>关联水电户号</h2>
+        <p th:if="${utilities.empty}">暂无可查看的户号。</p>
+        <ul class="record-list" th:unless="${utilities.empty}">
+          <li th:each="entry : ${utilities}">
+            <strong th:text="|${entry.kind.label} · ${entry.accountNumber}|"></strong>
+            <p th:text="${entry.address}"></p>
+          </li>
+        </ul>
+      </section>
+    </div>
   </div>
 
-  <section class="panel">
-    <h2>家庭成员</h2>
+  <div class="household-panel stack" data-household-panel="members" th:hidden="${householdTab != 'members'}">
     <p data-operation-result="success" class="notice" role="status" th:if="${membershipNotice}" th:text="${membershipNotice}"></p>
-    <ul class="record-list">
-      <li th:text="|${home.ownerName} · 家庭负责人|"></li>
-      <li th:each="link : ${links}">
-        <strong th:text="${link.displayName}"></strong>
-        <span th:if="${owner}" th:text="|（${link.username}）|"></span>
-        <span th:text="| · ${link.relationship}|"></span>
-        <a class="button quiet" th:if="${owner}"
-           th:href="@{/resident/households/{id}/members/{member}/remove(id=${home.id},member=${link.accountId})}">移除成员</a>
-      </li>
-    </ul>
-    <details th:if="${owner && !removals.empty}">
-      <summary>成员移除记录</summary>
-      <ul class="record-list">
-        <li th:each="entry : ${removals}">
-          <strong th:text="|${entry.displayName} · ${entry.relationship}|"></strong>
-          <span th:text="|${entry.removedBy} 移除 · ${#temporals.format(entry.removedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></span>
-        </li>
-      </ul>
-    </details>
-    <details th:if="${owner}">
-      <summary>邀请家庭成员</summary>
-      <p>对方接受邀请后即成为家庭成员。业务权限可单独授予。</p>
-      <form class="stack" method="post" th:action="@{/resident/households/{id}/invitations(id=${home.id})}">
-        <div class="form-grid">
-          <label>本社区居民账号<input name="username" maxlength="64" required></label>
-          <label>关系<input name="relationship" maxlength="60" required></label>
-        </div>
-        <button type="submit">发送邀请</button>
-      </form>
-    </details>
-    <div th:if="${owner && !sentInvitations.empty}">
-      <h3>已发出的待处理邀请</h3>
-      <ul class="record-list">
-        <li th:each="invitation : ${sentInvitations}">
-          <p th:text="|${invitation.displayName}（${invitation.username}） · ${invitation.relationship}|"></p>
-          <form method="post" th:action="@{/resident/households/{home}/invitations/{id}/cancel(home=${home.id},id=${invitation.id})}">
-            <button class="quiet" type="submit">取消邀请</button>
-          </form>
-        </li>
-      </ul>
-    </div>
-  </section>
+    <div th:classappend="${owner ? 'grid' : ''}">
+      <section class="panel stack">
+        <h2>家庭成员</h2>
+        <ul class="record-list">
+          <li class="household-member-row">
+            <div>
+              <strong th:text="${home.ownerName}"></strong>
+              <span class="status">家庭负责人</span>
+            </div>
+          </li>
+          <li th:each="link : ${links}" class="household-member-row">
+            <div>
+              <strong th:text="${link.displayName}"></strong>
+              <span class="secondary" th:if="${owner}" th:text="|（${link.username}）|"></span>
+              <span class="status" th:text="${link.relationship}"></span>
+            </div>
+            <a class="button quiet" th:if="${owner}"
+               th:href="@{/resident/households/{id}/members/{member}/remove(id=${home.id},member=${link.accountId})}">移除成员</a>
+          </li>
+        </ul>
+        <details th:if="${owner && !removals.empty}">
+          <summary th:text="|成员移除记录（${#lists.size(removals)} 条）|"></summary>
+          <ul class="record-list">
+            <li th:each="entry : ${removals}">
+              <strong th:text="|${entry.displayName} · ${entry.relationship}|"></strong>
+              <span class="secondary" th:text="|${entry.removedBy} 移除 · ${#temporals.format(entry.removedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></span>
+            </li>
+          </ul>
+        </details>
+      </section>
 
-  <section class="panel">
-    <h2>业务授权</h2>
-    <p data-operation-result="success" class="notice" role="status" th:if="${grantNotice}" th:text="${grantNotice}"></p>
-    <p th:if="${grants.empty}">暂无业务授权。</p>
-    <ul class="record-list" th:unless="${grants.empty}">
-      <li th:each="grant : ${grants}">
-        <strong th:text="|${grant.grantee} · ${grant.target}|"></strong>
-        <span th:text="|${grant.area.label} · ${grant.action.label}|"></span>
-        <span class="status" th:text="${grant.revokedAt == null ? '生效中' : '已撤销'}"></span>
-        <p class="secondary" th:text="|${grant.grantor} 授权|"></p>
-        <p class="secondary" th:if="${grant.revokedAt != null}" th:text="|${grant.revoker} 撤销 · ${#temporals.format(grant.revokedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></p>
-        <form method="post" th:if="${owner && grant.revokedAt == null}"
-              th:action="@{/resident/households/{id}/grants/{grantId}/revoke(id=${home.id},grantId=${grant.id})}"
-              data-confirm-impact="撤销后，对方将失去这项家庭业务权限。请确认要撤销该授权。">
-          <button class="danger" type="submit">撤销这项授权</button>
+      <section class="panel stack" th:if="${owner}">
+        <h2>邀请家庭成员</h2>
+        <p class="secondary">对方接受邀请后即成为家庭成员；助餐、照护与水电代办权限请在「业务授权」中授予。</p>
+        <form class="stack" method="post" th:action="@{/resident/households/{id}/invitations(id=${home.id})}">
+          <div class="form-grid">
+            <label>本社区居民账号<input name="username" maxlength="64" required></label>
+            <label>关系<input name="relationship" maxlength="60" required></label>
+          </div>
+          <button type="submit">发送邀请</button>
         </form>
-      </li>
-    </ul>
-    <div class="grid" th:if="${owner && !links.empty}">
-      <details th:unless="${items.empty}">
-        <summary>授权家庭服务</summary>
+        <div th:unless="${sentInvitations.empty}" class="stack">
+          <h3>已发出的待处理邀请</h3>
+          <ul class="record-list">
+            <li th:each="invitation : ${sentInvitations}" class="household-member-row">
+              <div>
+                <strong th:text="${invitation.displayName}"></strong>
+                <span class="secondary" th:text="|（${invitation.username}） · ${invitation.relationship}|"></span>
+              </div>
+              <form method="post" th:action="@{/resident/households/{home}/invitations/{id}/cancel(home=${home.id},id=${invitation.id})}">
+                <button class="quiet" type="submit">取消邀请</button>
+              </form>
+            </li>
+          </ul>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel household-danger-bar" th:if="${owner}">
+      <div>
+        <h2>家庭管理</h2>
+        <p class="secondary">如需解散当前家庭，请确认在办业务及待交接事项已清空。</p>
+      </div>
+      <a class="button quiet" th:href="@{/resident/households/{id}/archive(id=${home.id})}">删除家庭</a>
+    </section>
+  </div>
+
+  <div class="household-panel stack" data-household-panel="grants" th:hidden="${householdTab != 'grants'}">
+    <p data-operation-result="success" class="notice" role="status" th:if="${grantNotice}" th:text="${grantNotice}"></p>
+
+    <p class="notice" th:if="${owner && links.empty}">当前暂无其他家庭成员，请先在「家庭成员」中邀请家人加入，再分配业务授权。</p>
+
+    <div class="household-grant-drawers" th:if="${owner && !links.empty && (!items.empty || !utilities.empty)}">
+      <details class="panel household-grant-drawer" th:unless="${items.empty}">
+        <summary>+ 授权家庭服务</summary>
         <th:block th:replace="~{household/grant-form :: fields(false)}"></th:block>
       </details>
-      <details th:unless="${utilities.empty}">
-        <summary>授权水电事项</summary>
+      <details class="panel household-grant-drawer" th:unless="${utilities.empty}">
+        <summary>+ 授权水电事项</summary>
         <th:block th:replace="~{household/grant-form :: fields(true)}"></th:block>
       </details>
     </div>
-  </section>
-  <section class="panel" th:if="${owner}">
-    <h2>家庭管理</h2>
-    <a class="button quiet" th:href="@{/resident/households/{id}/archive(id=${home.id})}">删除家庭</a>
-  </section>
+
+    <section class="panel stack">
+      <div class="household-section-head">
+        <h2>生效中的业务授权</h2>
+        <span class="secondary" th:text="|共 ${activeGrantCount} 项，按成员与服务合并展示|"></span>
+      </div>
+      <p class="secondary" th:if="${activeGrantGroups.empty}">暂无生效中的业务授权。</p>
+      <ul class="household-grant-list" th:unless="${activeGrantGroups.empty}">
+        <li th:each="group : ${activeGrantGroups}" class="household-grant-card">
+          <div class="household-grant-card-head">
+            <div class="household-grant-title">
+              <strong th:text="|${group.grantee} → ${group.target}|"></strong>
+              <span class="household-grant-area" th:text="${group.area.label}"></span>
+            </div>
+            <span class="secondary" th:text="|${group.grantor} 授权|"></span>
+          </div>
+          <div class="household-grant-chips">
+            <th:block th:each="grant : ${group.actions}">
+              <form method="post" th:if="${owner}"
+                    th:action="@{/resident/households/{id}/grants/{grantId}/revoke(id=${home.id},grantId=${grant.id})}"
+                    data-confirm-impact="撤销后，对方将失去这项家庭业务权限。请确认要撤销该授权。">
+                <button type="submit" class="grant-action-chip" title="点击撤销此项权限">
+                  <span th:text="${grant.action.label}"></span>
+                  <span class="grant-chip-x" aria-hidden="true">×</span>
+                </button>
+              </form>
+              <span class="grant-action-chip is-readonly" th:unless="${owner}" th:text="${grant.action.label}"></span>
+            </th:block>
+          </div>
+        </li>
+      </ul>
+    </section>
+
+    <details class="panel household-revoked-details" th:unless="${revokedGrants.empty}">
+      <summary th:text="|已撤销的历史授权（${#lists.size(revokedGrants)} 条）|"></summary>
+      <ul class="record-list">
+        <li th:each="grant : ${revokedGrants}" class="household-member-row">
+          <div>
+            <strong th:text="|${grant.grantee} → ${grant.target}|"></strong>
+            <span class="secondary" th:text="| · ${grant.area.label} · ${grant.action.label}|"></span>
+          </div>
+          <span class="secondary" th:text="|${grant.revoker} 撤销 · ${#temporals.format(grant.revokedAt.atZoneSameInstant(@portalZone), 'yyyy-MM-dd HH:mm')}|"></span>
+        </li>
+      </ul>
+    </details>
+  </div>
 </main>
 </html>

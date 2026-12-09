@@ -6,6 +6,7 @@ import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -104,6 +106,7 @@ internal fun HealthScreen(
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
+    var pendingDeletePlan by remember { mutableStateOf<Pair<Long, String>?>(null) }
 
     // Medication plan form state
     var medicineName by rememberSaveable { mutableStateOf("") }
@@ -307,6 +310,25 @@ internal fun HealthScreen(
                 val updated = api.send("/health/medications/$planId/toggle-active$suffix", "POST")
                 applyLoadedBoard(updated)
                 notice = updated.field("message").ifBlank { "已更新用药计划状态。" }
+            } catch (failure: Exception) {
+                error = problem(failure)
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    fun deletePlan(planId: Long) {
+        if (saving) return
+        saving = true
+        error = ""
+        notice = ""
+        scope.launch {
+            try {
+                val suffix = selectedMemberId?.let { "?member=$it" }.orEmpty()
+                val updated = api.send("/health/medications/$planId/delete$suffix", "POST")
+                applyLoadedBoard(updated)
+                notice = updated.field("message").ifBlank { "已删除该用药计划。" }
             } catch (failure: Exception) {
                 error = problem(failure)
             } finally {
@@ -721,13 +743,41 @@ internal fun HealthScreen(
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
                                                 }
-                                                OutlinedButton(
-                                                    onClick = { togglePlanActive(planId) },
-                                                    enabled = !saving,
-                                                    modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
-                                                    shape = RoundedCornerShape(12.dp),
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                 ) {
-                                                    Text(if (active) "暂停该用药提醒" else "重新启用提醒")
+                                                    OutlinedButton(
+                                                        onClick = { togglePlanActive(planId) },
+                                                        enabled = !saving,
+                                                        modifier = Modifier.weight(1.4f).heightIn(min = actionHeight),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                    ) {
+                                                        Text(
+                                                            text = if (active) "暂停提醒" else "重新启用",
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            pendingDeletePlan = planId to plan.field("medicineName")
+                                                        },
+                                                        enabled = !saving,
+                                                        modifier = Modifier.weight(0.9f).heightIn(min = actionHeight),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+                                                        colors = ButtonDefaults.outlinedButtonColors(
+                                                            contentColor = MaterialTheme.colorScheme.error,
+                                                        ),
+                                                    ) {
+                                                        Text(
+                                                            text = "删除",
+                                                            fontWeight = FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1003,6 +1053,41 @@ internal fun HealthScreen(
                 }
             }
         }
+    }
+
+    pendingDeletePlan?.let { (planId, planName) ->
+        AlertDialog(
+            onDismissRequest = { if (!saving) pendingDeletePlan = null },
+            title = { Text("删除用药计划") },
+            text = {
+                Text(
+                    "确认删除「${planName.ifBlank { "该用药计划" }}」吗？删除后将停止每日提醒，并一并清除该计划的服药打卡记录。",
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeletePlan = null
+                        deletePlan(planId)
+                    },
+                    enabled = !saving,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("确认删除")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingDeletePlan = null },
+                    enabled = !saving,
+                ) {
+                    Text("取消")
+                }
+            },
+        )
     }
 }
 

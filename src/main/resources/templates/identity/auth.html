@@ -4,8 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title th:text="|${title} · 社区一站式服务平台|">社区一站式服务平台</title>
-  <link rel="stylesheet" th:href="@{/assets/portal.css}">
-  <script defer th:src="@{/assets/portal-choices.js}"></script>
+  <link rel="stylesheet" th:href="@{/assets/portal.css(v='hue2')}">
+  <link rel="stylesheet" th:href="@{/assets/portal-modules.css(v='hh2')}">
+  <script defer th:src="@{/assets/portal-choices.js(v='choice1')}"></script>
   <script defer th:src="@{/assets/identity.js}"></script>
 </head>
 <body class="auth-body">
