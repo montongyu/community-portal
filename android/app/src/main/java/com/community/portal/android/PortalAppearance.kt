@@ -45,6 +45,7 @@ private val huePresets: List<Pair<Int?, String>> = listOf(
     258 to "星云紫",
     348 to "珊瑚红",
     195 to "青空蓝",
+    PORTAL_HUE_INK to "曜石黑",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -162,7 +163,9 @@ internal fun PortalAppearanceButtons(
                 ) {
                     AppearanceSectionTitle("主题色")
                     Text(
-                        appearance.hue?.let { "$it°" } ?: "旭日橙",
+                        huePresets.firstOrNull { it.first == appearance.hue }?.second
+                            ?: appearance.hue?.let { "$it°" }
+                            ?: "旭日橙",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -174,10 +177,11 @@ internal fun PortalAppearanceButtons(
                     huePresets.forEach { (presetHue, title) ->
                         val active = appearance.hue == presetHue
                         val swatchColor = when (presetHue) {
-                            null -> Color(0xFFFF6A00)
-                            215 -> Color(0xFF1677FF)
-                            161 -> Color(0xFF07A876)
-                            else -> Color.hsl(presetHue.toFloat(), 0.82f, 0.50f)
+                            null -> Color(0xFFFF8A45)
+                            215 -> Color(0xFF4D95FF)
+                            161 -> Color(0xFF34BC8F)
+                            PORTAL_HUE_INK -> Color(0xFF2F333A)
+                            else -> Color.hsl(presetHue.toFloat(), 0.74f, 0.60f)
                         }
                         Column(
                             modifier = Modifier
@@ -211,7 +215,7 @@ internal fun PortalAppearanceButtons(
                     }
                 }
                 Slider(
-                    value = (appearance.hue ?: 25).toFloat(),
+                    value = (appearance.hue?.takeIf { it in 0..360 } ?: 25).toFloat(),
                     onValueChange = { apply(appearance.copy(hue = it.roundToInt())) },
                     valueRange = 0f..360f,
                     modifier = Modifier.semantics { contentDescription = "主题色" },

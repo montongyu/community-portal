@@ -82,6 +82,8 @@ internal data class PortalBrandColors(
     val softBorder: Color,
 )
 
+internal const val PORTAL_HUE_INK = 400
+
 internal val LocalPortalDark = compositionLocalOf { false }
 internal val LocalHasBackground = compositionLocalOf { false }
 internal val LocalElderMode = compositionLocalOf { false }
@@ -191,58 +193,77 @@ internal fun PortalTheme(
     val base = if (dark) PortalDarkColors else PortalColors
     val (colors, brandColors) = when (hue) {
         null -> {
+            val scheme = if (dark) {
+                base.copy(
+                    primary = Color(0xFFFFA266),
+                    onPrimary = Color(0xFF2A1405),
+                    primaryContainer = Color(0xFF3A2414),
+                    onPrimaryContainer = Color(0xFFFFDCC4),
+                )
+            } else {
+                base.copy(
+                    primary = Color(0xFFF57A2E),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFFFF3EA),
+                    onPrimaryContainer = Color(0xFFB4561C),
+                    background = Color(0xFFF8F6F3),
+                    surfaceVariant = Color(0xFFF3EFEA),
+                    outlineVariant = Color(0xFFECE6DF),
+                )
+            }
             val brand = if (dark) {
                 PortalBrandColors(
-                    start = Color(0xFFD95800),
-                    end = Color(0xFFFF7A1A),
-                    deep = Color(0xFFB84500),
-                    softBg = Color(0x28FF8C38),
-                    softBorder = Color(0x52FF8C38),
+                    start = Color(0xFFB85A22),
+                    end = Color(0xFFD97A3A),
+                    deep = Color(0xFF8F4416),
+                    softBg = Color(0x24FFA266),
+                    softBorder = Color(0x47FFA266),
                 )
             } else {
                 PortalBrandColors(
-                    start = Color(0xFFFF6A00),
-                    end = Color(0xFFFF8C24),
-                    deep = Color(0xFFE55A00),
-                    softBg = Color(0x1AFF6A00),
-                    softBorder = Color(0x38FF6A00),
+                    start = Color(0xFFFF8A45),
+                    end = Color(0xFFFFAD70),
+                    deep = Color(0xFFEC7330),
+                    softBg = Color(0x14F57A2E),
+                    softBorder = Color(0x2EF57A2E),
                 )
             }
-            base to brand
+            scheme to brand
         }
         215 -> {
             val scheme = if (dark) {
                 base.copy(
-                    primary = Color(0xFF60A5FA),
-                    onPrimary = Color(0xFF081A33),
-                    primaryContainer = Color(0xFF15294A),
-                    onPrimaryContainer = Color(0xFFDBEAFE),
+                    primary = Color(0xFF86B9FF),
+                    onPrimary = Color(0xFF0A1A33),
+                    primaryContainer = Color(0xFF1A2C4A),
+                    onPrimaryContainer = Color(0xFFDCEAFE),
                 )
             } else {
                 base.copy(
-                    primary = Color(0xFF1677FF),
+                    primary = Color(0xFF3B87F5),
                     onPrimary = Color.White,
-                    primaryContainer = Color(0xFFEBF3FF),
-                    onPrimaryContainer = Color(0xFF0958D9),
-                    background = Color(0xFFF4F6FA),
-                    surfaceVariant = Color(0xFFEDF1F7),
+                    primaryContainer = Color(0xFFEEF5FF),
+                    onPrimaryContainer = Color(0xFF1F62C9),
+                    background = Color(0xFFF5F7FB),
+                    surfaceVariant = Color(0xFFEEF2F8),
+                    outlineVariant = Color(0xFFE3E9F2),
                 )
             }
             val brand = if (dark) {
                 PortalBrandColors(
-                    start = Color(0xFF0E56C4),
-                    end = Color(0xFF2979FF),
-                    deep = Color(0xFF093E94),
-                    softBg = Color(0x2660A5FA),
-                    softBorder = Color(0x4D60A5FA),
+                    start = Color(0xFF2160B5),
+                    end = Color(0xFF3D80D6),
+                    deep = Color(0xFF184A8C),
+                    softBg = Color(0x2486B9FF),
+                    softBorder = Color(0x4786B9FF),
                 )
             } else {
                 PortalBrandColors(
-                    start = Color(0xFF1677FF),
-                    end = Color(0xFF389BFF),
-                    deep = Color(0xFF0958D9),
-                    softBg = Color(0x1A1677FF),
-                    softBorder = Color(0x381677FF),
+                    start = Color(0xFF4D95FF),
+                    end = Color(0xFF7DB5FF),
+                    deep = Color(0xFF2F79EA),
+                    softBg = Color(0x143B87F5),
+                    softBorder = Color(0x2E3B87F5),
                 )
             }
             scheme to brand
@@ -250,71 +271,126 @@ internal fun PortalTheme(
         161 -> {
             val scheme = if (dark) {
                 base.copy(
-                    primary = Color(0xFF34D399),
+                    primary = Color(0xFF66DDB2),
                     onPrimary = Color(0xFF06291D),
-                    primaryContainer = Color(0xFF103528),
+                    primaryContainer = Color(0xFF143A2D),
                     onPrimaryContainer = Color(0xFFD1FAE5),
                 )
             } else {
                 base.copy(
-                    primary = Color(0xFF07A876),
+                    primary = Color(0xFF1EA67A),
                     onPrimary = Color.White,
-                    primaryContainer = Color(0xFFE7F8F2),
-                    onPrimaryContainer = Color(0xFF047854),
-                    background = Color(0xFFF3F6F5),
-                    surfaceVariant = Color(0xFFECF2F0),
+                    primaryContainer = Color(0xFFEAF8F2),
+                    onPrimaryContainer = Color(0xFF11795A),
+                    background = Color(0xFFF4F8F6),
+                    surfaceVariant = Color(0xFFEDF3F0),
+                    outlineVariant = Color(0xFFE1EAE6),
                 )
             }
             val brand = if (dark) {
                 PortalBrandColors(
-                    start = Color(0xFF057D58),
-                    end = Color(0xFF10A87A),
-                    deep = Color(0xFF045E42),
-                    softBg = Color(0x2634D399),
-                    softBorder = Color(0x4D34D399),
+                    start = Color(0xFF158262),
+                    end = Color(0xFF26A47E),
+                    deep = Color(0xFF0E644B),
+                    softBg = Color(0x2466DDB2),
+                    softBorder = Color(0x4766DDB2),
                 )
             } else {
                 PortalBrandColors(
-                    start = Color(0xFF07A876),
-                    end = Color(0xFF14BD8B),
-                    deep = Color(0xFF05855D),
-                    softBg = Color(0x1A07A876),
-                    softBorder = Color(0x3807A876),
+                    start = Color(0xFF34BC8F),
+                    end = Color(0xFF63D1AC),
+                    deep = Color(0xFF1C9C72),
+                    softBg = Color(0x141EA67A),
+                    softBorder = Color(0x2E1EA67A),
+                )
+            }
+            scheme to brand
+        }
+        PORTAL_HUE_INK -> {
+            val scheme = if (dark) {
+                base.copy(
+                    primary = Color(0xFFE4E6EA),
+                    onPrimary = Color(0xFF15171B),
+                    primaryContainer = Color(0xFF2B2E34),
+                    onPrimaryContainer = Color(0xFFF3F4F6),
+                    background = Color(0xFF0E0F12),
+                    surface = Color(0xFF17191D),
+                    surfaceVariant = Color(0xFF202329),
+                    outlineVariant = Color(0xFF2A2D33),
+                )
+            } else {
+                base.copy(
+                    primary = Color(0xFF2F333A),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFEEEFF1),
+                    onPrimaryContainer = Color(0xFF1F2227),
+                    background = Color(0xFFF6F6F7),
+                    surfaceVariant = Color(0xFFF0F0F2),
+                    outlineVariant = Color(0xFFE5E6E9),
+                )
+            }
+            val brand = if (dark) {
+                PortalBrandColors(
+                    start = Color(0xFF2A2D33),
+                    end = Color(0xFF3E434C),
+                    deep = Color(0xFF1A1C20),
+                    softBg = Color(0x24E4E6EA),
+                    softBorder = Color(0x47E4E6EA),
+                )
+            } else {
+                PortalBrandColors(
+                    start = Color(0xFF3A3F47),
+                    end = Color(0xFF5B616C),
+                    deep = Color(0xFF23262B),
+                    softBg = Color(0x142F333A),
+                    softBorder = Color(0x2E2F333A),
                 )
             }
             scheme to brand
         }
         else -> {
             val angle = hue.toFloat()
-            val lightL = if (hue in 45..175) 0.40f else 0.48f
+            val lightL = if (hue in 45..175) 0.44f else 0.54f
             val scheme = if (dark) {
                 base.copy(
-                    primary = Color.hsl(angle, 0.84f, 0.66f),
+                    primary = Color.hsl(angle, 0.78f, 0.72f),
                     onPrimary = Color(0xFF0A1018),
-                    primaryContainer = Color.hsl(angle, 0.42f, 0.20f),
-                    onPrimaryContainer = Color.hsl(angle, 0.82f, 0.88f),
+                    primaryContainer = Color.hsl(angle, 0.36f, 0.21f),
+                    onPrimaryContainer = Color.hsl(angle, 0.78f, 0.89f),
                 )
             } else {
                 base.copy(
-                    primary = Color.hsl(angle, 0.86f, lightL),
+                    primary = Color.hsl(angle, 0.70f, lightL),
                     onPrimary = Color.White,
-                    primaryContainer = Color.hsl(angle, 0.78f, 0.94f),
-                    onPrimaryContainer = Color.hsl(angle, 0.78f, 0.26f),
-                    background = Color.hsl(angle, 0.14f, 0.968f),
+                    primaryContainer = Color.hsl(angle, 0.70f, 0.955f),
+                    onPrimaryContainer = Color.hsl(angle, 0.62f, 0.30f),
+                    background = Color.hsl(angle, 0.16f, 0.970f),
                     surface = Color.White,
-                    surfaceVariant = Color.hsl(angle, 0.14f, 0.945f),
-                    outlineVariant = Color.hsl(angle, 0.12f, 0.905f),
+                    surfaceVariant = Color.hsl(angle, 0.14f, 0.948f),
+                    outlineVariant = Color.hsl(angle, 0.12f, 0.910f),
                 )
             }
-            val brandStart = if (dark) Color.hsl(angle, 0.74f, 0.38f) else Color.hsl(angle, 0.86f, lightL)
-            val brandEnd = if (dark) Color.hsl((angle + 16f) % 360f, 0.78f, 0.48f) else Color.hsl((angle + 16f) % 360f, 0.88f, (lightL + 0.08f).coerceAtMost(0.62f))
-            val brandDeep = if (dark) Color.hsl(angle, 0.76f, 0.28f) else Color.hsl(angle, 0.88f, (lightL - 0.08f).coerceAtLeast(0.28f))
+            val brandStart = if (dark) {
+                Color.hsl(angle, 0.52f, 0.40f)
+            } else {
+                Color.hsl(angle, 0.74f, (lightL + 0.08f).coerceAtMost(0.66f))
+            }
+            val brandEnd = if (dark) {
+                Color.hsl((angle + 16f) % 360f, 0.56f, 0.50f)
+            } else {
+                Color.hsl((angle + 16f) % 360f, 0.78f, (lightL + 0.18f).coerceAtMost(0.74f))
+            }
+            val brandDeep = if (dark) {
+                Color.hsl(angle, 0.54f, 0.30f)
+            } else {
+                Color.hsl(angle, 0.72f, (lightL - 0.04f).coerceAtLeast(0.30f))
+            }
             val brand = PortalBrandColors(
                 start = brandStart,
                 end = brandEnd,
                 deep = brandDeep,
-                softBg = scheme.primary.copy(alpha = if (dark) 0.16f else 0.10f),
-                softBorder = scheme.primary.copy(alpha = if (dark) 0.32f else 0.22f),
+                softBg = scheme.primary.copy(alpha = if (dark) 0.14f else 0.08f),
+                softBorder = scheme.primary.copy(alpha = if (dark) 0.28f else 0.18f),
             )
             scheme to brand
         }

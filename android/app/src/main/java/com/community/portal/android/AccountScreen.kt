@@ -1305,8 +1305,8 @@ private fun QuickSearchCapsule(
 private data class QuickDockItem(
     val label: String,
     val icon: PortalIconKind,
-    val start: Color,
-    val end: Color,
+    val background: Color,
+    val foreground: Color,
     val onClick: () -> Unit,
 )
 
@@ -1324,14 +1324,14 @@ private fun BigTechQuickDock(
     modifier: Modifier = Modifier,
 ) {
     val entries = listOf(
-        QuickDockItem("健康用药", PortalIconKind.Health, Color(0xFFF43F5E), Color(0xFFF97316), onOpenHealth),
-        QuickDockItem("社区助餐", PortalIconKind.Meal, Color(0xFFF59E0B), Color(0xFFEA580C), onOpenMeals),
-        QuickDockItem("家庭日历", PortalIconKind.Calendar, Color(0xFF3B82F6), Color(0xFF4F46E5), onOpenCalendar),
-        QuickDockItem("邻里互助", PortalIconKind.Heart, Color(0xFF10B981), Color(0xFF0D9488), onOpenMutual),
-        QuickDockItem("报修便民", PortalIconKind.Repair, Color(0xFF06B6D4), Color(0xFF2563EB), onOpenRepairs),
-        QuickDockItem("水电账单", PortalIconKind.Bill, Color(0xFF38BDF8), Color(0xFF0284C7), onOpenBills),
-        QuickDockItem("宠物照护", PortalIconKind.Pet, Color(0xFF8B5CF6), Color(0xFF7C3AED), onOpenPets),
-        QuickDockItem("家庭档案", PortalIconKind.Community, Color(0xFF475569), Color(0xFF1E293B), onOpenHouseholds),
+        QuickDockItem("健康用药", PortalIconKind.Health, Color(0xFFFFF0F3), Color(0xFFE11D48), onOpenHealth),
+        QuickDockItem("社区助餐", PortalIconKind.Meal, Color(0xFFFFF4E5), Color(0xFFEA580C), onOpenMeals),
+        QuickDockItem("家庭日历", PortalIconKind.Calendar, Color(0xFFEEF4FF), Color(0xFF2563EB), onOpenCalendar),
+        QuickDockItem("邻里互助", PortalIconKind.Heart, Color(0xFFE8FAF3), Color(0xFF059669), onOpenMutual),
+        QuickDockItem("报修便民", PortalIconKind.Repair, Color(0xFFECFAFE), Color(0xFF0284C7), onOpenRepairs),
+        QuickDockItem("水电账单", PortalIconKind.Bill, Color(0xFFEDF8FF), Color(0xFF0369A1), onOpenBills),
+        QuickDockItem("宠物照护", PortalIconKind.Pet, Color(0xFFF4EFFF), Color(0xFF7C3AED), onOpenPets),
+        QuickDockItem("家庭档案", PortalIconKind.Community, Color(0xFFF1F5F9), Color(0xFF334155), onOpenHouseholds),
     )
     val cols = if (LocalElderMode.current) 3 else 4
     val rows = entries.chunked(cols)
@@ -1352,10 +1352,10 @@ private fun BigTechQuickDock(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            PortalSquircleIconBadge(
+                            PortalIconBadge(
                                 icon = entry.icon,
-                                startColor = entry.start,
-                                endColor = entry.end,
+                                background = entry.background,
+                                foreground = entry.foreground,
                                 sizeDp = 44,
                                 cornerDp = 14,
                             )
@@ -1588,7 +1588,14 @@ private fun ResidentServicesHub(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF334155))))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(
+                            LocalPortalBrandColors.current.start,
+                            LocalPortalBrandColors.current.end,
+                        ),
+                    ),
+                )
                 .padding(16.dp),
         ) {
             Row(
@@ -1628,7 +1635,7 @@ private fun ResidentServicesHub(
                         text = "查看",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0F172A),
+                        color = LocalPortalBrandColors.current.deep,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     )
                 }
@@ -1638,22 +1645,22 @@ private fun ResidentServicesHub(
 
     val groups = listOf(
         "高频便民服务" to listOf(
-            QuickDockItem("社区助餐", PortalIconKind.Meal, Color(0xFFF59E0B), Color(0xFFEA580C), onOpenMeals),
-            QuickDockItem("报修便民", PortalIconKind.Repair, Color(0xFF06B6D4), Color(0xFF2563EB), onOpenRepairs),
-            QuickDockItem("水电账单", PortalIconKind.Bill, Color(0xFF38BDF8), Color(0xFF0284C7), onOpenBills),
-            QuickDockItem("周期计划", PortalIconKind.Recurring, Color(0xFF6366F1), Color(0xFF4338CA), onOpenPlans),
+            QuickDockItem("社区助餐", PortalIconKind.Meal, Color(0xFFFFF4E5), Color(0xFFEA580C), onOpenMeals),
+            QuickDockItem("报修便民", PortalIconKind.Repair, Color(0xFFECFAFE), Color(0xFF0284C7), onOpenRepairs),
+            QuickDockItem("水电账单", PortalIconKind.Bill, Color(0xFFEDF8FF), Color(0xFF0369A1), onOpenBills),
+            QuickDockItem("周期计划", PortalIconKind.Recurring, Color(0xFFEEF2FF), Color(0xFF4F46E5), onOpenPlans),
         ),
         "健康与家庭守护" to listOf(
-            QuickDockItem("健康用药", PortalIconKind.Health, Color(0xFFF43F5E), Color(0xFFF97316), onOpenHealth),
-            QuickDockItem("家庭档案", PortalIconKind.Community, Color(0xFF475569), Color(0xFF1E293B), onOpenHouseholds),
-            QuickDockItem("宠物照护", PortalIconKind.Pet, Color(0xFF8B5CF6), Color(0xFF7C3AED), onOpenPets),
-            QuickDockItem("家庭日历", PortalIconKind.Calendar, Color(0xFF3B82F6), Color(0xFF4F46E5), onOpenCalendar),
+            QuickDockItem("健康用药", PortalIconKind.Health, Color(0xFFFFF0F3), Color(0xFFE11D48), onOpenHealth),
+            QuickDockItem("家庭档案", PortalIconKind.Community, Color(0xFFF1F5F9), Color(0xFF334155), onOpenHouseholds),
+            QuickDockItem("宠物照护", PortalIconKind.Pet, Color(0xFFF4EFFF), Color(0xFF7C3AED), onOpenPets),
+            QuickDockItem("家庭日历", PortalIconKind.Calendar, Color(0xFFEEF4FF), Color(0xFF2563EB), onOpenCalendar),
         ),
         "社区邻里互动" to listOf(
-            QuickDockItem("邻里广场", PortalIconKind.Square, Color(0xFFEC4899), Color(0xFFE11D48), onOpenSquare),
-            QuickDockItem("邻里互助", PortalIconKind.Heart, Color(0xFF10B981), Color(0xFF0D9488), onOpenMutual),
-            QuickDockItem("异常中心", PortalIconKind.Incident, Color(0xFFEF4444), Color(0xFFB91C1C), onOpenIncidents),
-            QuickDockItem("个人设置", PortalIconKind.Monitor, Color(0xFF64748B), Color(0xFF334155), onOpenProfile),
+            QuickDockItem("邻里广场", PortalIconKind.Square, Color(0xFFFDF2F8), Color(0xFFDB2777), onOpenSquare),
+            QuickDockItem("邻里互助", PortalIconKind.Heart, Color(0xFFE8FAF3), Color(0xFF059669), onOpenMutual),
+            QuickDockItem("异常中心", PortalIconKind.Incident, Color(0xFFFEF2F2), Color(0xFFDC2626), onOpenIncidents),
+            QuickDockItem("个人设置", PortalIconKind.Monitor, Color(0xFFF3F4F6), Color(0xFF475569), onOpenProfile),
         ),
     )
 
@@ -1673,10 +1680,10 @@ private fun ResidentServicesHub(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                PortalSquircleIconBadge(
+                                PortalIconBadge(
                                     icon = entry.icon,
-                                    startColor = entry.start,
-                                    endColor = entry.end,
+                                    background = entry.background,
+                                    foreground = entry.foreground,
                                     sizeDp = 44,
                                     cornerDp = 14,
                                 )

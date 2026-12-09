@@ -92,7 +92,7 @@ class MainActivity : ComponentActivity() {
         val initialAppearance = PortalAppearance(
             mode = PortalDisplayMode.entries.firstOrNull { it.name == settings.getString("displayMode", "") }
                 ?: PortalDisplayMode.System,
-            hue = settings.getInt("themeHue", -1).takeIf { it in 0..360 },
+            hue = settings.getInt("themeHue", -1).takeIf { it in 0..360 || it == PORTAL_HUE_INK },
             fontStyle = savedFont,
             backgroundPath = savedBgPath,
             backgroundOpacity = savedBgOpacity,
