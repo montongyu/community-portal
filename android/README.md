@@ -1,6 +1,6 @@
-# 安卓第一步交付
+# 安卓构建与历史验收
 
-> 当前运行和手机地址见 [18090 统一运行与安卓后端设置](CAMPUS-18090.md)。本文其余实例、账号与记录编号属于历史验收。
+> 当前在线入口和自托管地址见[项目主页](../README.md)。本文的阶段、实例、账号与记录编号属于历史验收。
 
 网页基线为 b09228cbed8f27c4507fd4611bee5113f61d9c49。本地 main、origin/main 与 GitHub 主线一致。页面以该提交的 Role.java、portal-nav.html、各角色工作台和业务 Controller 为准，参考根目录 README、验收记录和功能缺口清单。登录页提交账号与密码，身份由服务器判断，注册仍按网页流程选身份。18090 的 /health 返回 HTTP 200 和 ready，/login 返回 HTTP 200，Flyway V39。
 
@@ -21,7 +21,7 @@
 
 在本目录运行 ` .\gradlew.bat :app:assembleDebug `，APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。本机使用 Android Studio 2026.2.2 的 JBR 25、SDK API 37、Build Tools 36.0.0、Gradle 9.7.1、AGP 9.2.0 与 Kotlin/Compose 编译器 2.2.10。SDK 可通过 Android Studio 生成的 local.properties 或 ANDROID_HOME 指定。
 
-调试 APK 默认连 `http://10.0.2.2:18090`。真机在同一网络时可在本目录的 local.properties 设置 `portal.debugBaseUrl=http://电脑局域网IP:18090` 并重新构建。实验时还可通过 ADB 对调试版传入地址。发布构建默认没有服务器地址，且关闭明文 HTTP。
+从仓库构建时，可在 App 的服务器设置填写地址，也可在本目录的 local.properties 设置 portal.debugBaseUrl 后构建。模拟器连接本机时使用 10.0.2.2，真机使用电脑局域网 IP，端口以实际部署为准。ADB 地址覆盖仅用于调试版。发布构建默认使用 HTTPS，可通过 portal.releaseBaseUrl 配置内置地址。
 
 ```powershell
 adb install -r .\app\build\outputs\apk\debug\app-debug.apk
