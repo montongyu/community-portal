@@ -643,11 +643,19 @@ internal fun SquareScreen(
             val refresh = { error = ""; notice = ""; reload++; Unit }
             if (subPage == SquareSubPage.Home) {
                 homeHeader(busy, refresh)
-                SquareSectionTabs(
-                    selected = tab,
-                    onSelect = { tab = it; error = ""; notice = "" },
-                    enabled = !saving,
-                )
+                Surface(
+                    color = colors.surface.copy(alpha = if (hasBg) 0.94f else 1f),
+                    tonalElevation = 0.dp,
+                ) {
+                    Column {
+                        SquareSectionTabs(
+                            selected = tab,
+                            onSelect = { tab = it; error = ""; notice = "" },
+                            enabled = !saving,
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
+                    }
+                }
             } else {
                 val showRefresh = subPage != SquareSubPage.PostForm && subPage != SquareSubPage.WishForm
                 PortalTopBar(
@@ -716,19 +724,25 @@ internal fun SquareScreen(
                                                 ) {
                                                     allCats.forEach { (value, label) ->
                                                         val selected = category == value
-                                                        Surface(
-                                                            onClick = { if (!saving) category = value },
-                                                            shape = RoundedCornerShape(999.dp),
-                                                            color = if (selected) colors.primary
-                                                            else colors.surface.copy(alpha = if (hasBg) 0.90f else 1f),
-                                                            border = if (!selected) BorderStroke(0.75.dp, colors.outlineVariant) else null,
-                                                            shadowElevation = 0.dp,
-                                                        ) {
+                                                        val chipShape = RoundedCornerShape(999.dp)
+                                                        val chipMod = if (selected) {
+                                                            Modifier
+                                                                .clip(chipShape)
+                                                                .background(portalBrandBrush())
+                                                                .clickable(enabled = !saving) { category = value }
+                                                        } else {
+                                                            Modifier
+                                                                .clip(chipShape)
+                                                                .background(colors.surface.copy(alpha = if (hasBg) 0.90f else 1f))
+                                                                .border(0.75.dp, colors.outlineVariant, chipShape)
+                                                                .clickable(enabled = !saving) { category = value }
+                                                        }
+                                                        Box(modifier = chipMod) {
                                                             Text(
                                                                 text = label,
                                                                 style = MaterialTheme.typography.labelMedium,
                                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                                color = if (selected) colors.onPrimary else colors.onSurfaceVariant,
+                                                                color = if (selected) Color.White else colors.onSurfaceVariant,
                                                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
                                                             )
                                                         }

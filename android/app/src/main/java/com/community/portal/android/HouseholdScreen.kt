@@ -13,6 +13,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -385,7 +386,7 @@ internal fun HouseholdScreen(api: AccountApi, onBack: () -> Unit, onExpired: () 
                             val activeGrants = allGrants.filter { it.field("revokedAt").isBlank() }
                             val revokedGrants = allGrants.filter { it.field("revokedAt").isNotBlank() }
 
-                            PortalCard {
+                            PortalHeroBannerCard {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -395,49 +396,61 @@ internal fun HouseholdScreen(api: AccountApi, onBack: () -> Unit, onExpired: () 
                                         Text(
                                             household.field("name"),
                                             style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             "家庭负责人：${household.field("ownerName")}",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = Color.White.copy(alpha = 0.84f),
                                         )
                                     }
-                                    StatusPill(
-                                        if (owner) "负责人" else "家庭成员",
-                                        if (owner) PortalTone.Primary else PortalTone.Neutral,
-                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color.White.copy(alpha = 0.18f),
+                                        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.25f)),
+                                    ) {
+                                        Text(
+                                            text = if (owner) "负责人" else "家庭成员",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                        )
+                                    }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    PortalMetricTile("档案户号", "${items.size + utilities.size}", Modifier.weight(1f))
-                                    PortalMetricTile("家庭成员", "${members.size}", Modifier.weight(1f))
-                                    PortalMetricTile(
-                                        "生效授权",
-                                        "${activeGrants.size}",
-                                        Modifier.weight(1f),
-                                        accent = activeGrants.isNotEmpty(),
-                                    )
+                                    PortalHeroMetricTile("档案户号", "${items.size + utilities.size}", Modifier.weight(1f))
+                                    PortalHeroMetricTile("家庭成员", "${members.size}", Modifier.weight(1f))
+                                    PortalHeroMetricTile("生效授权", "${activeGrants.size}", Modifier.weight(1f))
                                 }
                                 if (owner) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        OutlinedButton(
-                                            onClick = { go(HomePage.Handoffs) },
+                                        Surface(
+                                            onClick = { if (!busy) go(HomePage.Handoffs) },
                                             enabled = !busy,
                                             shape = RoundedCornerShape(12.dp),
+                                            color = Color.White.copy(alpha = 0.18f),
+                                            border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.26f)),
                                             modifier = Modifier.weight(1f),
-                                        ) { Text("撤权交接") }
-                                        OutlinedButton(
-                                            onClick = { archive = null; go(HomePage.Archive) },
+                                        ) {
+                                            Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                                Text("撤权交接", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
+                                        Surface(
+                                            onClick = { if (!busy) { archive = null; go(HomePage.Archive) } },
                                             enabled = !busy,
                                             shape = RoundedCornerShape(12.dp),
-                                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.error,
-                                            ),
+                                            color = Color.White,
                                             modifier = Modifier.weight(1f),
-                                        ) { Text("删除家庭") }
+                                        ) {
+                                            Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                                Text("删除家庭", color = Color(0xFFDC2626), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                            }
+                                        }
                                     }
                                 }
                             }

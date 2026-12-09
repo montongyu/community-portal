@@ -39,12 +39,12 @@ internal data class PortalAppearance(
 )
 
 private val huePresets: List<Pair<Int?, String>> = listOf(
-    null to "暖居松绿",
-    205 to "深海蓝",
-    155 to "翡翠绿",
-    32 to "琥珀橙",
-    258 to "鸢尾紫",
-    352 to "珊瑚红",
+    null to "旭日橙",
+    215 to "极光蓝",
+    161 to "清翡绿",
+    258 to "星云紫",
+    348 to "珊瑚红",
+    195 to "青空蓝",
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,15 +54,30 @@ internal fun PortalAppearanceButtons(
     apply: (PortalAppearance) -> Unit,
     onPickBackground: (() -> Unit)? = null,
     onClearBackground: (() -> Unit)? = null,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    buttonBackground: Color = Color.Transparent,
 ) {
     var sheetOpen by remember { mutableStateOf(false) }
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
 
-    IconButton(
-        onClick = { sheetOpen = true },
-        modifier = Modifier.semantics { contentDescription = "外观与调色盘" },
-    ) {
-        PortalVectorIcon(PortalIconKind.Palette, ink)
+    if (buttonBackground != Color.Transparent) {
+        Surface(
+            onClick = { sheetOpen = true },
+            shape = CircleShape,
+            color = buttonBackground,
+            modifier = Modifier.size(34.dp).semantics { contentDescription = "外观与调色盘" },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                PortalVectorIcon(PortalIconKind.Palette, tint, size = 18.dp)
+            }
+        }
+    } else {
+        IconButton(
+            onClick = { sheetOpen = true },
+            modifier = Modifier.semantics { contentDescription = "外观与调色盘" },
+        ) {
+            PortalVectorIcon(PortalIconKind.Palette, tint)
+        }
     }
 
     if (sheetOpen) {
@@ -147,7 +162,7 @@ internal fun PortalAppearanceButtons(
                 ) {
                     AppearanceSectionTitle("主题色")
                     Text(
-                        appearance.hue?.let { "$it°" } ?: "暖居松绿",
+                        appearance.hue?.let { "$it°" } ?: "旭日橙",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -158,8 +173,12 @@ internal fun PortalAppearanceButtons(
                 ) {
                     huePresets.forEach { (presetHue, title) ->
                         val active = appearance.hue == presetHue
-                        val swatchColor = if (presetHue == null) Color(0xFF1F6E58)
-                        else Color.hsl(presetHue.toFloat(), 0.58f, 0.42f)
+                        val swatchColor = when (presetHue) {
+                            null -> Color(0xFFFF6A00)
+                            215 -> Color(0xFF1677FF)
+                            161 -> Color(0xFF07A876)
+                            else -> Color.hsl(presetHue.toFloat(), 0.82f, 0.50f)
+                        }
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -192,7 +211,7 @@ internal fun PortalAppearanceButtons(
                     }
                 }
                 Slider(
-                    value = (appearance.hue ?: 162).toFloat(),
+                    value = (appearance.hue ?: 25).toFloat(),
                     onValueChange = { apply(appearance.copy(hue = it.roundToInt())) },
                     valueRange = 0f..360f,
                     modifier = Modifier.semantics { contentDescription = "主题色" },

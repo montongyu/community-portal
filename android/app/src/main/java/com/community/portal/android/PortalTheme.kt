@@ -1,5 +1,6 @@
 package com.community.portal.android
 
+import android.app.Activity
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
@@ -34,6 +35,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -45,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -53,6 +56,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -61,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 
 internal enum class PortalFontStyle(val label: String, val family: FontFamily) {
@@ -69,27 +74,63 @@ internal enum class PortalFontStyle(val label: String, val family: FontFamily) {
     Mono("科技等宽", FontFamily.Monospace),
 }
 
+internal data class PortalBrandColors(
+    val start: Color,
+    val end: Color,
+    val deep: Color,
+    val softBg: Color,
+    val softBorder: Color,
+)
+
 internal val LocalPortalDark = compositionLocalOf { false }
 internal val LocalHasBackground = compositionLocalOf { false }
 internal val LocalElderMode = compositionLocalOf { false }
+internal val LocalPortalBrandColors = compositionLocalOf {
+    PortalBrandColors(
+        start = Color(0xFFFF6A00),
+        end = Color(0xFFFF8C24),
+        deep = Color(0xFFE55A00),
+        softBg = Color(0x1AFF6A00),
+        softBorder = Color(0x38FF6A00),
+    )
+}
+
+@Composable
+internal fun portalBrandBrush(): Brush {
+    val brand = LocalPortalBrandColors.current
+    return Brush.linearGradient(listOf(brand.start, brand.end))
+}
+
+@Composable
+internal fun PortalStatusBarStyle(lightIcons: Boolean) {
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect {
+            runCatching {
+                val window = (view.context as? Activity)?.window ?: return@runCatching
+                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !lightIcons
+            }
+        }
+    }
+}
 
 private val PortalColors = lightColorScheme(
-    primary = Color(0xFF1F6E58),
+    primary = Color(0xFFFF6A00),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE8F3EE),
-    onPrimaryContainer = Color(0xFF165242),
-    secondary = Color(0xFFC86432),
+    primaryContainer = Color(0xFFFFF1E6),
+    onPrimaryContainer = Color(0xFFC24A00),
+    secondary = Color(0xFF1677FF),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFDF1EB),
-    onSecondaryContainer = Color(0xFF8B3E18),
-    background = Color(0xFFF6F4EF),
-    onBackground = Color(0xFF1F2421),
+    secondaryContainer = Color(0xFFEBF3FF),
+    onSecondaryContainer = Color(0xFF0958D9),
+    background = Color(0xFFF5F6F8),
+    onBackground = Color(0xFF111827),
     surface = Color.White,
-    onSurface = Color(0xFF1F2421),
-    surfaceVariant = Color(0xFFEAE6DD),
-    onSurfaceVariant = Color(0xFF6B7069),
-    outline = Color(0xFFD6D0C4),
-    outlineVariant = Color(0xFFECE8DF),
+    onSurface = Color(0xFF111827),
+    surfaceVariant = Color(0xFFF1F3F6),
+    onSurfaceVariant = Color(0xFF6B7280),
+    outline = Color(0xFFD1D5DB),
+    outlineVariant = Color(0xFFE9ECF0),
     error = Color(0xFFDC2626),
     onError = Color.White,
     errorContainer = Color(0xFFFEF2F2),
@@ -97,22 +138,22 @@ private val PortalColors = lightColorScheme(
 )
 
 private val PortalDarkColors = darkColorScheme(
-    primary = Color(0xFF6EE7B7),
-    onPrimary = Color(0xFF0A241C),
-    primaryContainer = Color(0xFF16382E),
-    onPrimaryContainer = Color(0xFFD1FAE5),
-    secondary = Color(0xFFFDBA74),
-    onSecondary = Color(0xFF331808),
-    secondaryContainer = Color(0xFF3B2418),
-    onSecondaryContainer = Color(0xFFFFEDD5),
-    background = Color(0xFF131514),
-    onBackground = Color(0xFFF2F1ED),
-    surface = Color(0xFF1C201E),
-    onSurface = Color(0xFFF2F1ED),
-    surfaceVariant = Color(0xFF262B28),
-    onSurfaceVariant = Color(0xFFA3AAA4),
-    outline = Color(0xFF3A413D),
-    outlineVariant = Color(0xFF2B312E),
+    primary = Color(0xFFFF8C38),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF331D0F),
+    onPrimaryContainer = Color(0xFFFFD8B8),
+    secondary = Color(0xFF60A5FA),
+    onSecondary = Color(0xFF0A192F),
+    secondaryContainer = Color(0xFF172554),
+    onSecondaryContainer = Color(0xFFDBEAFE),
+    background = Color(0xFF0F141C),
+    onBackground = Color(0xFFF3F4F6),
+    surface = Color(0xFF18202C),
+    onSurface = Color(0xFFF3F4F6),
+    surfaceVariant = Color(0xFF212B3A),
+    onSurfaceVariant = Color(0xFF94A3B8),
+    outline = Color(0xFF334155),
+    outlineVariant = Color(0xFF253042),
     error = Color(0xFFF87171),
     errorContainer = Color(0xFF3F1A1A),
     onErrorContainer = Color(0xFFFECACA),
@@ -148,23 +189,141 @@ internal fun PortalTheme(
     content: @Composable () -> Unit,
 ) {
     val base = if (dark) PortalDarkColors else PortalColors
-    val colors = if (hue == null) base else {
-        val angle = hue.toFloat()
-        base.copy(
-            primary = if (dark) Color.hsl(angle, 0.67f, 0.72f) else Color.hsl(angle, 0.58f, 0.34f),
-            onPrimary = if (dark) Color.hsl(angle, 0.45f, 0.10f) else Color.White,
-            primaryContainer = if (dark) Color.hsl(angle, 0.34f, 0.22f) else Color.hsl(angle, 0.46f, 0.92f),
-            onPrimaryContainer = if (dark) Color.hsl(angle, 0.65f, 0.90f) else Color.hsl(angle, 0.56f, 0.24f),
-            background = if (dark) Color.hsl(angle, 0.14f, 0.08f) else Color.hsl(angle, 0.09f, 0.965f),
-            surface = if (dark) Color.hsl(angle, 0.14f, 0.12f) else Color.White,
-            surfaceVariant = if (dark) Color.hsl(angle, 0.15f, 0.17f) else Color.hsl(angle, 0.13f, 0.92f),
-            outlineVariant = if (dark) Color.hsl(angle, 0.16f, 0.21f) else Color.hsl(angle, 0.10f, 0.90f),
-        )
+    val (colors, brandColors) = when (hue) {
+        null -> {
+            val brand = if (dark) {
+                PortalBrandColors(
+                    start = Color(0xFFD95800),
+                    end = Color(0xFFFF7A1A),
+                    deep = Color(0xFFB84500),
+                    softBg = Color(0x28FF8C38),
+                    softBorder = Color(0x52FF8C38),
+                )
+            } else {
+                PortalBrandColors(
+                    start = Color(0xFFFF6A00),
+                    end = Color(0xFFFF8C24),
+                    deep = Color(0xFFE55A00),
+                    softBg = Color(0x1AFF6A00),
+                    softBorder = Color(0x38FF6A00),
+                )
+            }
+            base to brand
+        }
+        215 -> {
+            val scheme = if (dark) {
+                base.copy(
+                    primary = Color(0xFF60A5FA),
+                    onPrimary = Color(0xFF081A33),
+                    primaryContainer = Color(0xFF15294A),
+                    onPrimaryContainer = Color(0xFFDBEAFE),
+                )
+            } else {
+                base.copy(
+                    primary = Color(0xFF1677FF),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFEBF3FF),
+                    onPrimaryContainer = Color(0xFF0958D9),
+                    background = Color(0xFFF4F6FA),
+                    surfaceVariant = Color(0xFFEDF1F7),
+                )
+            }
+            val brand = if (dark) {
+                PortalBrandColors(
+                    start = Color(0xFF0E56C4),
+                    end = Color(0xFF2979FF),
+                    deep = Color(0xFF093E94),
+                    softBg = Color(0x2660A5FA),
+                    softBorder = Color(0x4D60A5FA),
+                )
+            } else {
+                PortalBrandColors(
+                    start = Color(0xFF1677FF),
+                    end = Color(0xFF389BFF),
+                    deep = Color(0xFF0958D9),
+                    softBg = Color(0x1A1677FF),
+                    softBorder = Color(0x381677FF),
+                )
+            }
+            scheme to brand
+        }
+        161 -> {
+            val scheme = if (dark) {
+                base.copy(
+                    primary = Color(0xFF34D399),
+                    onPrimary = Color(0xFF06291D),
+                    primaryContainer = Color(0xFF103528),
+                    onPrimaryContainer = Color(0xFFD1FAE5),
+                )
+            } else {
+                base.copy(
+                    primary = Color(0xFF07A876),
+                    onPrimary = Color.White,
+                    primaryContainer = Color(0xFFE7F8F2),
+                    onPrimaryContainer = Color(0xFF047854),
+                    background = Color(0xFFF3F6F5),
+                    surfaceVariant = Color(0xFFECF2F0),
+                )
+            }
+            val brand = if (dark) {
+                PortalBrandColors(
+                    start = Color(0xFF057D58),
+                    end = Color(0xFF10A87A),
+                    deep = Color(0xFF045E42),
+                    softBg = Color(0x2634D399),
+                    softBorder = Color(0x4D34D399),
+                )
+            } else {
+                PortalBrandColors(
+                    start = Color(0xFF07A876),
+                    end = Color(0xFF14BD8B),
+                    deep = Color(0xFF05855D),
+                    softBg = Color(0x1A07A876),
+                    softBorder = Color(0x3807A876),
+                )
+            }
+            scheme to brand
+        }
+        else -> {
+            val angle = hue.toFloat()
+            val lightL = if (hue in 45..175) 0.40f else 0.48f
+            val scheme = if (dark) {
+                base.copy(
+                    primary = Color.hsl(angle, 0.84f, 0.66f),
+                    onPrimary = Color(0xFF0A1018),
+                    primaryContainer = Color.hsl(angle, 0.42f, 0.20f),
+                    onPrimaryContainer = Color.hsl(angle, 0.82f, 0.88f),
+                )
+            } else {
+                base.copy(
+                    primary = Color.hsl(angle, 0.86f, lightL),
+                    onPrimary = Color.White,
+                    primaryContainer = Color.hsl(angle, 0.78f, 0.94f),
+                    onPrimaryContainer = Color.hsl(angle, 0.78f, 0.26f),
+                    background = Color.hsl(angle, 0.14f, 0.968f),
+                    surface = Color.White,
+                    surfaceVariant = Color.hsl(angle, 0.14f, 0.945f),
+                    outlineVariant = Color.hsl(angle, 0.12f, 0.905f),
+                )
+            }
+            val brandStart = if (dark) Color.hsl(angle, 0.74f, 0.38f) else Color.hsl(angle, 0.86f, lightL)
+            val brandEnd = if (dark) Color.hsl((angle + 16f) % 360f, 0.78f, 0.48f) else Color.hsl((angle + 16f) % 360f, 0.88f, (lightL + 0.08f).coerceAtMost(0.62f))
+            val brandDeep = if (dark) Color.hsl(angle, 0.76f, 0.28f) else Color.hsl(angle, 0.88f, (lightL - 0.08f).coerceAtLeast(0.28f))
+            val brand = PortalBrandColors(
+                start = brandStart,
+                end = brandEnd,
+                deep = brandDeep,
+                softBg = scheme.primary.copy(alpha = if (dark) 0.16f else 0.10f),
+                softBorder = scheme.primary.copy(alpha = if (dark) 0.32f else 0.22f),
+            )
+            scheme to brand
+        }
     }
     CompositionLocalProvider(
         LocalPortalDark provides dark,
         LocalHasBackground provides hasBackground,
         LocalElderMode provides elderMode,
+        LocalPortalBrandColors provides brandColors,
     ) {
         MaterialTheme(
             colorScheme = colors,
@@ -293,8 +452,7 @@ internal fun PortalTopBar(
         label = "back-press",
     )
     Surface(
-        color = if (hasBg) MaterialTheme.colorScheme.surface.copy(alpha = 0.92f)
-        else MaterialTheme.colorScheme.background,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.94f else 1f),
         tonalElevation = 0.dp,
     ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
@@ -358,24 +516,30 @@ internal fun PortalTopBar(
                 }
                 Box(modifier = Modifier.widthIn(min = 68.dp), contentAlignment = Alignment.CenterEnd) {
                     if (actionLabel != null && onAction != null) {
-                        Text(
-                            text = actionLabel,
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !busy, onClick = onAction)
-                                .padding(horizontal = 6.dp, vertical = 8.dp),
-                        )
+                        Surface(
+                            onClick = onAction,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                            )
+                        }
                     }
                 }
             }
-            Box(Modifier.fillMaxWidth().height(2.dp)) {
-                if (showProgress) {
+            if (showProgress) {
+                Box(Modifier.fillMaxWidth().height(2.dp)) {
                     LinearProgressIndicator(Modifier.fillMaxSize())
                 }
+            } else {
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -702,9 +866,12 @@ internal fun PortalCard(
     val dark = LocalPortalDark.current
     val hasBg = LocalHasBackground.current
     val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
-    val border = if (dark || hasBg) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant) else null
+    val border = BorderStroke(
+        0.6.dp,
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (dark || hasBg) 0.95f else 0.75f),
+    )
     val colors = CardDefaults.cardColors(containerColor = surfaceColor)
-    val elevation = CardDefaults.cardElevation(defaultElevation = if (dark || hasBg) 0.dp else 1.dp)
+    val elevation = CardDefaults.cardElevation(defaultElevation = if (dark || hasBg) 0.dp else 1.5.dp)
     if (onClick != null) {
         val interaction = remember { MutableInteractionSource() }
         val pressed by interaction.collectIsPressedAsState()
@@ -733,6 +900,121 @@ internal fun PortalCard(
             elevation = elevation,
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        }
+    }
+}
+
+@Composable
+internal fun PortalSectionAccentHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    badge: String? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val brand = LocalPortalBrandColors.current
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.5.dp)
+                    .height(15.dp)
+                    .clip(CircleShape)
+                    .background(accentColor),
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!badge.isNullOrBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = brand.softBg,
+                    border = BorderStroke(0.75.dp, brand.softBorder),
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+    }
+}
+
+@Composable
+internal fun PortalHeroBannerCard(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(if (LocalPortalDark.current) 0.dp else 4.dp, shape)
+            .clip(shape)
+            .background(portalBrandBrush())
+            .padding(16.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+@Composable
+internal fun PortalHeroMetricTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White.copy(alpha = 0.16f),
+        border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.20f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.84f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -42,11 +43,13 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.LocalTime
 
 private enum class Screen {
     Loading, Login, Register, Workspace, Profile, Password, Repairs, RepairMessages, Meals, Pets,
@@ -86,6 +89,8 @@ internal fun AccountScreen(
     var squareInSubPage by remember { mutableStateOf(false) }
     var requestedNotif by remember { mutableStateOf(false) }
     var initialInboxMessageId by remember { mutableLongStateOf(0L) }
+    var householdsReturnScreen by remember { mutableStateOf(Screen.Workspace) }
+    var showServiceSearch by remember { mutableStateOf(false) }
 
     fun navigate(target: Screen) {
         screen = target
@@ -254,9 +259,17 @@ internal fun AccountScreen(
 
     val openProfile = { navigate(Screen.Profile); call { profile = api.session() } }
     val openMessages = { initialInboxMessageId = 0L; navigate(Screen.RepairMessages) }
+    val openHouseholds: (Screen) -> Unit = { returnTarget ->
+        householdsReturnScreen = returnTarget
+        navigate(Screen.Households)
+    }
     val workspaceBackLabel = if (workspacePage == WorkspacePage.Square) "返回广场" else "工作台"
     val activeStaff = staffModule
     val rootBg = if (LocalHasBackground.current) Color.Transparent else MaterialTheme.colorScheme.background
+    val heroStatusBar = screen == Screen.Workspace &&
+        !(workspacePage == WorkspacePage.Square && !squareInSubPage) &&
+        !LocalHasBackground.current
+    PortalStatusBarStyle(lightIcons = LocalPortalDark.current || heroStatusBar)
 
     @Composable
     fun MainContent(onOpenDrawer: () -> Unit) {
@@ -286,103 +299,139 @@ internal fun AccountScreen(
                                             unreadCount, onOpenDrawer, openProfile, openMessages,
                                             onPickBackground = onPickBackground,
                                             onClearBackground = onClearBackground,
+                                            brandHero = false,
                                         )
                                     }
                                 } else {
                                     Column(Modifier.fillMaxSize().imePadding()) {
-                                        WorkspaceHeading(
-                                            current, bitmap, busy, appearance, onAppearanceChange,
-                                            unreadCount, onOpenDrawer, openProfile, openMessages,
-                                            onPickBackground = onPickBackground,
-                                            onClearBackground = onClearBackground,
-                                        )
+                                        if (activePage != WorkspacePage.Home) {
+                                            WorkspaceHeading(
+                                                current, bitmap, busy, appearance, onAppearanceChange,
+                                                unreadCount, onOpenDrawer, openProfile, openMessages,
+                                                onPickBackground = onPickBackground,
+                                                onClearBackground = onClearBackground,
+                                                brandHero = true,
+                                            )
+                                        }
                                         Column(
                                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                                .padding(horizontal = 16.dp, vertical = 12.dp)
                                                 .then(if (workspacePages.size <= 1) Modifier.navigationBarsPadding() else Modifier),
-                                            verticalArrangement = Arrangement.spacedBy(11.dp),
                                         ) {
-                                            if (message.isNotBlank()) PortalBanner(message, isError = error)
                                             if (activePage == WorkspacePage.Home) {
-                                                if (role == "RESIDENT") {
-                                                    WarmHomeGreeting(
-                                                        profile = current,
-                                                        elderMode = appearance.elderMode,
-                                                        onToggleElder = { enabled ->
-                                                            onAppearanceChange(appearance.copy(elderMode = enabled))
-                                                        },
-                                                    )
-                                                    WarmMedicationHeroCard(
-                                                        healthBoard = latestHealthBoard,
+                                                BigTechHomeHeroSection(
+                                                    profile = current,
+                                                    role = role,
+                                                    bitmap = bitmap,
+                                                    busy = busy,
+                                                    appearance = appearance,
+                                                    onAppearanceChange = onAppearanceChange,
+                                                    unreadCount = unreadCount,
+                                                    feedData = workbench.data,
+                                                    canOpenSchedule = WorkspacePage.Schedule in workspacePages,
+                                                    onOpenDrawer = onOpenDrawer,
+                                                    onOpenProfile = openProfile,
+                                                    onOpenMessages = openMessages,
+                                                    onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
+                                                    onOpenSearch = { showServiceSearch = true },
+                                                    onPickBackground = onPickBackground,
+                                                    onClearBackground = onClearBackground,
+                                                )
+                                            }
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                if (message.isNotBlank()) PortalBanner(message, isError = error)
+                                                if (activePage == WorkspacePage.Home) {
+                                                    if (role == "RESIDENT") {
+                                                        BigTechQuickDock(
+                                                            busy = busy,
+                                                            onOpenHealth = { navigate(Screen.Health) },
+                                                            onOpenMeals = { navigate(Screen.Meals) },
+                                                            onOpenCalendar = { navigate(Screen.Calendar) },
+                                                            onOpenMutual = { navigate(Screen.Mutual) },
+                                                            onOpenRepairs = { navigate(Screen.Repairs) },
+                                                            onOpenBills = { navigate(Screen.Bills) },
+                                                            onOpenPets = { navigate(Screen.Pets) },
+                                                            onOpenHouseholds = { openHouseholds(Screen.Workspace) },
+                                                        )
+                                                        BigTechMedicationHeroCard(
+                                                            healthBoard = latestHealthBoard,
+                                                            busy = busy,
+                                                            onTakeDose = { planId, medicineName ->
+                                                                call {
+                                                                    api.send(
+                                                                        "/health/medications/$planId/dose",
+                                                                        "POST",
+                                                                        JSONObject().put("taken", true),
+                                                                    )
+                                                                    latestHealthBoard = api.get("/health")
+                                                                    message = "已记录「$medicineName」今日服药完成。"
+                                                                }
+                                                            },
+                                                            onOpenHealth = { navigate(Screen.Health) },
+                                                        )
+                                                        WorkbenchContent(
+                                                            feed = workbench,
+                                                            section = WorkbenchSection.UpcomingCompact,
+                                                            openLink = ::openWorkbenchLink,
+                                                            onOpenAllUpcoming = if (WorkspacePage.Schedule in workspacePages) {
+                                                                { workspacePage = WorkspacePage.Schedule }
+                                                            } else null,
+                                                        )
+                                                    } else {
+                                                        WorkbenchElderModeCard(
+                                                            enabled = appearance.elderMode,
+                                                            onToggle = { enabled ->
+                                                                onAppearanceChange(appearance.copy(elderMode = enabled))
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                                val section = when (activePage) {
+                                                    WorkspacePage.Home -> WorkbenchSection.Tasks
+                                                    WorkspacePage.Schedule -> WorkbenchSection.Upcoming
+                                                    WorkspacePage.Operations -> WorkbenchSection.Operations
+                                                    else -> null
+                                                }
+                                                if (section != null) WorkbenchContent(workbench, section, ::openWorkbenchLink)
+                                                if (role == "RESIDENT" && activePage == WorkspacePage.Services) {
+                                                    ResidentServicesHub(
                                                         busy = busy,
-                                                        onTakeDose = { planId, medicineName ->
-                                                            call {
-                                                                api.send(
-                                                                    "/health/medications/$planId/dose",
-                                                                    "POST",
-                                                                    JSONObject().put("taken", true),
-                                                                )
-                                                                latestHealthBoard = api.get("/health")
-                                                                message = "已记录「$medicineName」今日服药完成。"
-                                                            }
-                                                        },
-                                                        onOpenHealth = { navigate(Screen.Health) },
-                                                    )
-                                                    WarmQuickDock(
-                                                        busy = busy,
-                                                        onOpenHealth = { navigate(Screen.Health) },
-                                                        onOpenMeals = { navigate(Screen.Meals) },
-                                                        onOpenCalendar = { navigate(Screen.Calendar) },
+                                                        onSearchClick = { showServiceSearch = true },
                                                         onOpenMutual = { navigate(Screen.Mutual) },
+                                                        onOpenMeals = { navigate(Screen.Meals) },
                                                         onOpenRepairs = { navigate(Screen.Repairs) },
+                                                        onOpenBills = { navigate(Screen.Bills) },
+                                                        onOpenPlans = { navigate(Screen.Plans) },
+                                                        onOpenHealth = { navigate(Screen.Health) },
+                                                        onOpenHouseholds = { openHouseholds(Screen.Workspace) },
+                                                        onOpenPets = { navigate(Screen.Pets) },
+                                                        onOpenCalendar = { navigate(Screen.Calendar) },
+                                                        onOpenSquare = { workspacePage = WorkspacePage.Square },
+                                                        onOpenIncidents = { navigate(Screen.Incidents) },
+                                                        onOpenProfile = openProfile,
                                                     )
-                                                    QuickOverviewStrip(
-                                                        feedData = workbench.data,
-                                                        unreadCount = unreadCount,
-                                                        canOpenSchedule = WorkspacePage.Schedule in workspacePages,
-                                                        onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
-                                                        onOpenMessages = openMessages,
-                                                    )
-                                                } else {
-                                                    QuickOverviewStrip(
-                                                        feedData = workbench.data,
-                                                        unreadCount = unreadCount,
-                                                        canOpenSchedule = WorkspacePage.Schedule in workspacePages,
-                                                        onOpenSchedule = { workspacePage = WorkspacePage.Schedule },
-                                                        onOpenMessages = openMessages,
-                                                    )
-                                                    WorkbenchElderModeCard(
-                                                        enabled = appearance.elderMode,
-                                                        onToggle = { enabled ->
-                                                            onAppearanceChange(appearance.copy(elderMode = enabled))
+                                                } else if (!(role == "RESIDENT" && activePage == WorkspacePage.Home)) {
+                                                    Workspace(
+                                                        role, activePage, busy,
+                                                        openRepairs = { navigate(Screen.Repairs) },
+                                                        openMeals = { navigate(Screen.Meals) },
+                                                        openPets = { navigate(Screen.Pets) },
+                                                        openBills = { navigate(Screen.Bills) },
+                                                        openCalendar = { navigate(Screen.Calendar) },
+                                                        openPlans = { navigate(Screen.Plans) },
+                                                        openIncidents = { navigate(Screen.Incidents) },
+                                                        openMutual = { navigate(Screen.Mutual) },
+                                                        openHealth = { navigate(Screen.Health) },
+                                                        openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
+                                                        openOperations = {
+                                                            openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
                                                         },
                                                     )
                                                 }
-                                            }
-                                            val section = when (activePage) {
-                                                WorkspacePage.Home -> WorkbenchSection.Tasks
-                                                WorkspacePage.Schedule -> WorkbenchSection.Upcoming
-                                                WorkspacePage.Operations -> WorkbenchSection.Operations
-                                                else -> null
-                                            }
-                                            if (section != null) WorkbenchContent(workbench, section, ::openWorkbenchLink)
-                                            if (!(role == "RESIDENT" && activePage == WorkspacePage.Home)) {
-                                                Workspace(
-                                                    role, activePage, busy,
-                                                    openRepairs = { navigate(Screen.Repairs) },
-                                                    openMeals = { navigate(Screen.Meals) },
-                                                    openPets = { navigate(Screen.Pets) },
-                                                    openBills = { navigate(Screen.Bills) },
-                                                    openCalendar = { navigate(Screen.Calendar) },
-                                                    openPlans = { navigate(Screen.Plans) },
-                                                    openIncidents = { navigate(Screen.Incidents) },
-                                                    openMutual = { navigate(Screen.Mutual) },
-                                                    openHealth = { navigate(Screen.Health) },
-                                                    openStaff = { module -> staffModule = module; navigate(Screen.Staff) },
-                                                    openOperations = {
-                                                        openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
-                                                    },
-                                                )
                                             }
                                         }
                                     }
@@ -442,7 +491,7 @@ internal fun AccountScreen(
                     )
                     Screen.Households -> HouseholdScreen(
                         api,
-                        onBack = { navigate(Screen.Profile) },
+                        onBack = { navigate(householdsReturnScreen) },
                         onExpired = { unbind("会话已失效，请重新登录。") },
                     )
                     Screen.Bills -> BillScreen(
@@ -640,7 +689,7 @@ internal fun AccountScreen(
                         onOpenHouseholds = {
                             scope.launch {
                                 drawerState.close()
-                                navigate(Screen.Households)
+                                openHouseholds(Screen.Workspace)
                             }
                         },
                         onOpenConnection = {
@@ -718,6 +767,53 @@ internal fun AccountScreen(
             if (!busy) navigate(Screen.Login)
         }
         MainContent(onOpenDrawer = {})
+    }
+
+    if (current != null && showServiceSearch) {
+        QuickServiceSearchDialog(
+            role = role,
+            onDismiss = { showServiceSearch = false },
+            onSelect = { target ->
+                showServiceSearch = false
+                when (target) {
+                    "健康与用药" -> navigate(Screen.Health)
+                    "社区助餐" -> navigate(Screen.Meals)
+                    "家庭日历" -> navigate(Screen.Calendar)
+                    "邻里互助" -> navigate(Screen.Mutual)
+                    "报修与便民" -> navigate(Screen.Repairs)
+                    "水电账单" -> navigate(Screen.Bills)
+                    "宠物照护" -> navigate(Screen.Pets)
+                    "周期计划" -> navigate(Screen.Plans)
+                    "异常中心" -> navigate(Screen.Incidents)
+                    "家庭档案与授权" -> openHouseholds(Screen.Workspace)
+                    "邻里广场" -> {
+                        workspacePage = if (role == "ADMIN") WorkspacePage.Community else WorkspacePage.Square
+                        navigate(Screen.Workspace)
+                    }
+                    "站内消息" -> openMessages()
+                    "个人信息" -> openProfile()
+                    "运营概览" -> openWorkbenchLink(WorkbenchLink("运营概览", "/admin/operations"))
+                    else -> {
+                        val mod = when (role) {
+                            "PARTNER" -> StaffModule.RepairDispatches
+                            "RESTAURANT" -> when (target) {
+                                "助餐订单" -> StaffModule.MealOrders
+                                "周期订单变更" -> StaffModule.PlanChanges
+                                else -> StaffModule.RestaurantMenu
+                            }
+                            "COURIER" -> StaffModule.CourierDeliveries
+                            "CARER" -> if (target == "照护需求与任务") StaffModule.CarerTasks else StaffModule.PlanChanges
+                            "ADMIN" -> adminModuleForName(target)
+                            else -> null
+                        }
+                        if (mod != null) {
+                            staffModule = mod
+                            navigate(Screen.Staff)
+                        }
+                    }
+                }
+            },
+        )
     }
 
     activeDueDose?.let { due ->
@@ -963,71 +1059,328 @@ private fun DrawerItemRow(
 }
 
 @Composable
-private fun WarmHomeGreeting(
+private fun BigTechHomeHeroSection(
     profile: JSONObject,
-    elderMode: Boolean,
-    onToggleElder: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
+    role: String,
+    bitmap: Bitmap?,
+    busy: Boolean,
+    appearance: PortalAppearance,
+    onAppearanceChange: (PortalAppearance) -> Unit,
+    unreadCount: Long,
+    feedData: JSONObject?,
+    canOpenSchedule: Boolean,
+    onOpenDrawer: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenMessages: () -> Unit,
+    onOpenSchedule: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onPickBackground: (() -> Unit)?,
+    onClearBackground: (() -> Unit)?,
 ) {
-    val colors = MaterialTheme.colorScheme
     val displayName = profile.field("displayName").ifBlank { "居民" }
     val community = profile.field("communityName").ifBlank { "桂雨苑社区" }
-    Row(
-        modifier = modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "$community · 欢迎回来",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${displayName}的家",
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+    val roleLabel = profile.field("roleName").ifBlank { "社区账号" }
+    val hasBg = LocalHasBackground.current
+    val greetingPeriod = remember {
+        val h = LocalTime.now().hour
+        when {
+            h < 11 -> "早上好"
+            h < 14 -> "中午好"
+            h < 18 -> "下午好"
+            else -> "晚上好"
         }
-        Spacer(Modifier.width(12.dp))
-        Surface(
-            onClick = { onToggleElder(!elderMode) },
-            shape = RoundedCornerShape(999.dp),
-            color = if (elderMode) colors.primaryContainer else colors.surface,
-            border = BorderStroke(
-                0.9.dp,
-                if (elderMode) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant,
+    }
+    val elderMode = appearance.elderMode
+    val headerBrush = if (hasBg) {
+        Brush.verticalGradient(
+            listOf(
+                LocalPortalBrandColors.current.start.copy(alpha = 0.88f),
+                LocalPortalBrandColors.current.end.copy(alpha = 0.84f),
             ),
-            shadowElevation = 0.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+        )
+    } else {
+        portalBrandBrush()
+    }
+
+    Box(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
+                    .background(headerBrush)
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 52.dp),
             ) {
-                PortalVectorIcon(
-                    PortalIconKind.Typeface,
-                    if (elderMode) colors.primary else colors.onSurfaceVariant,
-                    size = 14.dp,
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Row 1: Drawer + Community Pill + Quick Controls (Elder, Palette, Messages, Avatar)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            onClick = onOpenDrawer,
+                            enabled = !busy,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.18f),
+                            modifier = Modifier.size(34.dp).semantics { contentDescription = "打开侧边栏" },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                PortalVectorIcon(PortalIconKind.Menu, Color.White, size = 18.dp)
+                            }
+                        }
+
+                        Surface(
+                            onClick = onOpenDrawer,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color.White.copy(alpha = 0.18f),
+                            modifier = Modifier.weight(1f, fill = false),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                PortalVectorIcon(PortalIconKind.Location, Color.White, size = 13.dp)
+                                Text(
+                                    text = "$community · $roleLabel",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.weight(1f))
+
+                        Surface(
+                            onClick = { onAppearanceChange(appearance.copy(elderMode = !elderMode)) },
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (elderMode) Color.White else Color.White.copy(alpha = 0.18f),
+                        ) {
+                            Text(
+                                text = if (elderMode) "大字开" else "长辈版",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (elderMode) MaterialTheme.colorScheme.primary else Color.White,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            )
+                        }
+
+                        PortalAppearanceButtons(
+                            appearance = appearance,
+                            apply = onAppearanceChange,
+                            onPickBackground = onPickBackground,
+                            onClearBackground = onClearBackground,
+                            tint = Color.White,
+                            buttonBackground = Color.White.copy(alpha = 0.18f),
+                        )
+
+                        Surface(
+                            onClick = onOpenMessages,
+                            enabled = !busy,
+                            shape = CircleShape,
+                            color = Color.White.copy(alpha = 0.18f),
+                            modifier = Modifier.size(34.dp).semantics {
+                                contentDescription = if (unreadCount > 0) "消息，有未读消息" else "消息"
+                            },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                PortalVectorIcon(PortalIconKind.Envelope, Color.White, size = 17.dp)
+                                if (unreadCount > 0) {
+                                    UnreadBadge(
+                                        unreadCount,
+                                        Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp),
+                                    )
+                                }
+                            }
+                        }
+
+                        PortalAvatar(
+                            profile.field("avatarId"),
+                            profile.field("initial"),
+                            bitmap,
+                            "当前头像",
+                            Modifier
+                                .size(32.dp)
+                                .border(1.5.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                                .clip(CircleShape)
+                                .clickable(enabled = !busy, onClick = onOpenProfile),
+                        )
+                    }
+
+                    // Row 2: Greeting
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "$greetingPeriod，$displayName",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White.copy(alpha = 0.86f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = if (role == "RESIDENT") "社区一站式管家为您守护" else "${roleLabel}协作工作台",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+
+                    // Row 3: Quick Search Capsule
+                    QuickSearchCapsule(
+                        placeholder = "搜报修、助餐菜品、账单、家庭档案…",
+                        onClick = onOpenSearch,
+                    )
+                }
+            }
+            Spacer(Modifier.height(42.dp))
+        }
+
+        QuickOverviewStrip(
+            feedData = feedData,
+            unreadCount = unreadCount,
+            canOpenSchedule = canOpenSchedule,
+            onOpenSchedule = onOpenSchedule,
+            onOpenMessages = onOpenMessages,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun QuickSearchCapsule(
+    placeholder: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val brand = LocalPortalBrandColors.current
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = Color.White,
+        shadowElevation = 2.dp,
+        modifier = modifier.fillMaxWidth().height(42.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(start = 14.dp, end = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            PortalVectorIcon(PortalIconKind.Search, Color(0xFF9CA3AF), size = 16.dp)
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF9CA3AF),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = brand.softBg,
+                border = BorderStroke(0.75.dp, brand.softBorder),
+            ) {
                 Text(
-                    text = if (elderMode) "大字已开" else "长辈大字",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "直达",
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (elderMode) colors.primary else colors.onSurfaceVariant,
-                    maxLines = 1,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
         }
     }
 }
 
+private data class QuickDockItem(
+    val label: String,
+    val icon: PortalIconKind,
+    val start: Color,
+    val end: Color,
+    val onClick: () -> Unit,
+)
+
 @Composable
-private fun WarmMedicationHeroCard(
+private fun BigTechQuickDock(
+    busy: Boolean,
+    onOpenHealth: () -> Unit,
+    onOpenMeals: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenMutual: () -> Unit,
+    onOpenRepairs: () -> Unit,
+    onOpenBills: () -> Unit,
+    onOpenPets: () -> Unit,
+    onOpenHouseholds: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val entries = listOf(
+        QuickDockItem("健康用药", PortalIconKind.Health, Color(0xFFF43F5E), Color(0xFFF97316), onOpenHealth),
+        QuickDockItem("社区助餐", PortalIconKind.Meal, Color(0xFFF59E0B), Color(0xFFEA580C), onOpenMeals),
+        QuickDockItem("家庭日历", PortalIconKind.Calendar, Color(0xFF3B82F6), Color(0xFF4F46E5), onOpenCalendar),
+        QuickDockItem("邻里互助", PortalIconKind.Heart, Color(0xFF10B981), Color(0xFF0D9488), onOpenMutual),
+        QuickDockItem("报修便民", PortalIconKind.Repair, Color(0xFF06B6D4), Color(0xFF2563EB), onOpenRepairs),
+        QuickDockItem("水电账单", PortalIconKind.Bill, Color(0xFF38BDF8), Color(0xFF0284C7), onOpenBills),
+        QuickDockItem("宠物照护", PortalIconKind.Pet, Color(0xFF8B5CF6), Color(0xFF7C3AED), onOpenPets),
+        QuickDockItem("家庭档案", PortalIconKind.Community, Color(0xFF475569), Color(0xFF1E293B), onOpenHouseholds),
+    )
+    val cols = if (LocalElderMode.current) 3 else 4
+    val rows = entries.chunked(cols)
+    PortalCard(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            rows.forEach { rowEntries ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    rowEntries.forEach { entry ->
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = !busy, onClick = entry.onClick)
+                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            PortalSquircleIconBadge(
+                                icon = entry.icon,
+                                startColor = entry.start,
+                                endColor = entry.end,
+                                sizeDp = 44,
+                                cornerDp = 14,
+                            )
+                            Text(
+                                text = entry.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                            )
+                        }
+                    }
+                    repeat(cols - rowEntries.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BigTechMedicationHeroCard(
     healthBoard: JSONObject?,
     busy: Boolean,
     onTakeDose: (Long, String) -> Unit,
@@ -1035,42 +1388,50 @@ private fun WarmMedicationHeroCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
+    val elderMode = LocalElderMode.current
     val doses = healthBoard?.optJSONArray("todayDoses")?.entries().orEmpty()
     val takenCount = healthBoard?.optInt("takenToday") ?: doses.count { it.optBoolean("taken", false) }
     val totalCount = healthBoard?.optInt("totalToday") ?: doses.size
     val nextDose = doses.firstOrNull { !it.optBoolean("taken", false) }
     val latestBp = healthBoard?.optJSONObject("latestBp")
+    val ratio = if (totalCount > 0) (takenCount.toFloat() / totalCount.toFloat()).coerceIn(0f, 1f) else 0f
 
     PortalCard(modifier = modifier, onClick = onOpenHealth) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = colors.primaryContainer,
+        PortalSectionAccentHeader(
+            title = "今日健康守护",
+            badge = if (totalCount > 0) "$takenCount/$totalCount 已服" else null,
+            trailing = {
+                if (latestBp != null) {
+                    val sys = latestBp.optInt("systolic")
+                    val dia = latestBp.optInt("diastolic")
+                    val level = latestBp.field("levelLabel").ifBlank { "血压" }
+                    val bpTone = if (level.contains("正常")) PortalTone.Success else PortalTone.Warning
+                    StatusPill("血压 $sys/$dia · $level", bpTone)
+                } else {
+                    Text(
+                        text = "健康中心 ›",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            },
+        )
+
+        if (totalCount > 0) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceVariant),
             ) {
-                Text(
-                    text = if (totalCount > 0) "今日服药 · $takenCount/$totalCount" else "每日健康守护",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                )
-            }
-            if (latestBp != null) {
-                val sys = latestBp.optInt("systolic")
-                val dia = latestBp.optInt("diastolic")
-                val level = latestBp.field("levelLabel").ifBlank { "血压" }
-                val bpTone = if (level.contains("正常")) PortalTone.Success else PortalTone.Warning
-                StatusPill("血压 $sys/$dia · $level", bpTone)
-            } else {
-                Text(
-                    text = "健康中心 ›",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.primary,
-                    fontWeight = FontWeight.Medium,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(ratio.coerceAtLeast(0.06f))
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(portalBrandBrush()),
                 )
             }
         }
@@ -1080,24 +1441,70 @@ private fun WarmMedicationHeroCard(
             val medName = nextDose.field("medicineName")
             val remindTime = nextDose.field("remindTime")
             val timing = nextDose.field("mealTimingLabel")
-            Text(
-                text = medName,
-                style = MaterialTheme.typography.titleLarge,
-                color = colors.onSurface,
-            )
-            Text(
-                text = listOf(remindTime, timing).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(2.dp))
-            Button(
-                onClick = { if (planId > 0L) onTakeDose(planId, medName) else onOpenHealth() },
-                enabled = !busy,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(46.dp),
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = colors.surfaceVariant.copy(alpha = 0.55f),
+                border = BorderStroke(0.5.dp, colors.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("我已服药", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                if (elderMode) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(medName, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (remindTime.isNotBlank()) MedicationMiniPill(remindTime)
+                            if (timing.isNotBlank()) MedicationMiniPill(timing)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(portalBrandBrush())
+                                .clickable(enabled = !busy) {
+                                    if (planId > 0L) onTakeDose(planId, medName) else onOpenHealth()
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("我已服药", color = Color.White, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = medName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = colors.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (remindTime.isNotBlank()) MedicationMiniPill(remindTime)
+                                if (timing.isNotBlank()) MedicationMiniPill(timing)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(portalBrandBrush())
+                                .clickable(enabled = !busy) {
+                                    if (planId > 0L) onTakeDose(planId, medName) else onOpenHealth()
+                                }
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("我已服药", color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
             }
         } else if (totalCount > 0) {
             Text(
@@ -1132,62 +1539,256 @@ private fun WarmMedicationHeroCard(
 }
 
 @Composable
-private fun WarmQuickDock(
-    busy: Boolean,
-    onOpenHealth: () -> Unit,
-    onOpenMeals: () -> Unit,
-    onOpenCalendar: () -> Unit,
-    onOpenMutual: () -> Unit,
-    onOpenRepairs: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val entries = listOf(
-        Triple("健康用药", serviceStyle("健康与用药"), onOpenHealth),
-        Triple("社区助餐", serviceStyle("社区助餐"), onOpenMeals),
-        Triple("家庭日历", serviceStyle("家庭日历"), onOpenCalendar),
-        Triple("邻里互助", serviceStyle("邻里互助"), onOpenMutual),
-        Triple("报修便民", serviceStyle("报修与便民"), onOpenRepairs),
-    )
-    val elderMode = LocalElderMode.current
-    val rows = if (elderMode) entries.chunked(3) else listOf(entries)
-    Column(
-        modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+private fun MedicationMiniPill(text: String) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        rows.forEach { rowEntries ->
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun ResidentServicesHub(
+    busy: Boolean,
+    onSearchClick: () -> Unit,
+    onOpenMutual: () -> Unit,
+    onOpenMeals: () -> Unit,
+    onOpenRepairs: () -> Unit,
+    onOpenBills: () -> Unit,
+    onOpenPlans: () -> Unit,
+    onOpenHealth: () -> Unit,
+    onOpenHouseholds: () -> Unit,
+    onOpenPets: () -> Unit,
+    onOpenCalendar: () -> Unit,
+    onOpenSquare: () -> Unit,
+    onOpenIncidents: () -> Unit,
+    onOpenProfile: () -> Unit,
+) {
+    val cols = if (LocalElderMode.current) 3 else 4
+
+    QuickSearchCapsule(
+        placeholder = "输入服务名称快速直达…",
+        onClick = onSearchClick,
+    )
+
+    // Featured Promo / Activity Banner
+    Surface(
+        onClick = onOpenMutual,
+        enabled = !busy,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.Transparent,
+        shadowElevation = if (LocalPortalDark.current) 0.dp else 3.dp,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF334155))))
+                .padding(16.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                rowEntries.forEach { (label, style, action) ->
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(enabled = !busy, onClick = action)
-                            .padding(vertical = 6.dp, horizontal = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color.White.copy(alpha = 0.16f),
                     ) {
-                        PortalIconBadge(
-                            icon = style.icon,
-                            background = style.bg,
-                            foreground = style.fg,
-                            sizeDp = 46,
-                            cornerDp = 15,
-                        )
                         Text(
-                            text = label,
+                            text = "月度互助榜 · 进行中",
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                         )
                     }
+                    Text(
+                        text = "当月互助前 5 名享社区好礼",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "月末自动核算排名并下发待领取提醒",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
                 }
-                if (elderMode) {
-                    repeat(3 - rowEntries.size) { Spacer(Modifier.weight(1f)) }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color.White,
+                ) {
+                    Text(
+                        text = "看榜单",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0F172A),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+    }
+
+    val groups = listOf(
+        "高频便民服务" to listOf(
+            QuickDockItem("社区助餐", PortalIconKind.Meal, Color(0xFFF59E0B), Color(0xFFEA580C), onOpenMeals),
+            QuickDockItem("报修便民", PortalIconKind.Repair, Color(0xFF06B6D4), Color(0xFF2563EB), onOpenRepairs),
+            QuickDockItem("水电账单", PortalIconKind.Bill, Color(0xFF38BDF8), Color(0xFF0284C7), onOpenBills),
+            QuickDockItem("周期计划", PortalIconKind.Recurring, Color(0xFF6366F1), Color(0xFF4338CA), onOpenPlans),
+        ),
+        "健康与家庭守护" to listOf(
+            QuickDockItem("健康用药", PortalIconKind.Health, Color(0xFFF43F5E), Color(0xFFF97316), onOpenHealth),
+            QuickDockItem("家庭档案", PortalIconKind.Community, Color(0xFF475569), Color(0xFF1E293B), onOpenHouseholds),
+            QuickDockItem("宠物照护", PortalIconKind.Pet, Color(0xFF8B5CF6), Color(0xFF7C3AED), onOpenPets),
+            QuickDockItem("家庭日历", PortalIconKind.Calendar, Color(0xFF3B82F6), Color(0xFF4F46E5), onOpenCalendar),
+        ),
+        "社区邻里互动" to listOf(
+            QuickDockItem("邻里广场", PortalIconKind.Square, Color(0xFFEC4899), Color(0xFFE11D48), onOpenSquare),
+            QuickDockItem("邻里互助", PortalIconKind.Heart, Color(0xFF10B981), Color(0xFF0D9488), onOpenMutual),
+            QuickDockItem("异常中心", PortalIconKind.Incident, Color(0xFFEF4444), Color(0xFFB91C1C), onOpenIncidents),
+            QuickDockItem("个人设置", PortalIconKind.Monitor, Color(0xFF64748B), Color(0xFF334155), onOpenProfile),
+        ),
+    )
+
+    groups.forEach { (groupTitle, items) ->
+        PortalCard {
+            PortalSectionAccentHeader(groupTitle)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items.chunked(cols).forEach { rowItems ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowItems.forEach { entry ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = !busy, onClick = entry.onClick)
+                                    .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                PortalSquircleIconBadge(
+                                    icon = entry.icon,
+                                    startColor = entry.start,
+                                    endColor = entry.end,
+                                    sizeDp = 44,
+                                    cornerDp = 14,
+                                )
+                                Text(
+                                    text = entry.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 2,
+                                )
+                            }
+                        }
+                        repeat(cols - rowItems.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickServiceSearchDialog(
+    role: String,
+    onDismiss: () -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val allEntries = remember(role) {
+        when (role) {
+            "RESIDENT" -> listOf(
+                "健康与用药", "社区助餐", "家庭日历", "邻里互助", "报修与便民",
+                "水电账单", "宠物照护", "家庭档案与授权", "周期计划", "异常中心",
+                "邻里广场", "站内消息", "个人信息",
+            )
+            "ADMIN" -> listOf(
+                "运营概览", "楼栋服务分布", "月度互助礼品", "水电管理", "户号关联",
+                "报修与便民", "异常中心", "账号审核", "宠物照护审核", "拒绝派单申请",
+                "社区基础资料", "合作人员", "家庭业务交接", "家庭归属核对",
+                "帖子审核", "处理举报", "活动管理", "愿望清单", "站内消息", "个人信息",
+            )
+            else -> workspaceItems(role, WorkspacePage.Home) + listOf("站内消息", "个人信息")
+        }.distinct()
+    }
+    val filtered = remember(query, allEntries) {
+        val q = query.trim()
+        if (q.isEmpty()) allEntries else allEntries.filter { it.contains(q, ignoreCase = true) }
+    }
+    Dialog(onDismissRequest = onDismiss) {
+        PortalCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("快速直达服务", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onDismiss) { Text("关闭") }
+            }
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("输入关键字，如：报修、电费、健康、家庭…") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (filtered.isEmpty()) {
+                    Text(
+                        "未找到匹配的服务入口",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 12.dp),
+                    )
+                } else {
+                    filtered.forEach { name ->
+                        val style = serviceStyle(name)
+                        Surface(
+                            onClick = { onSelect(name) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                PortalIconBadge(style.icon, style.bg, style.fg, sizeDp = 32, cornerDp = 9)
+                                Column(Modifier.weight(1f)) {
+                                    Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(
+                                        style.subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                PortalVectorIcon(PortalIconKind.ChevronRight, MaterialTheme.colorScheme.onSurfaceVariant, size = 15.dp)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1249,6 +1850,7 @@ private fun QuickOverviewStrip(
     canOpenSchedule: Boolean,
     onOpenSchedule: () -> Unit,
     onOpenMessages: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val taskCount = remember(feedData) {
         feedData?.optJSONArray("groups")?.entries().orEmpty().sumOf { group ->
@@ -1260,13 +1862,13 @@ private fun QuickOverviewStrip(
     }
     val dark = LocalPortalDark.current
     val hasBg = LocalHasBackground.current
-    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.92f else 1f)
+    val surfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.94f else 1f)
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         color = surfaceColor,
-        shadowElevation = if (dark || hasBg) 0.dp else 1.dp,
-        border = if (dark || hasBg) BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant) else null,
+        shadowElevation = if (dark || hasBg) 0.dp else 4.dp,
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
@@ -1275,7 +1877,7 @@ private fun QuickOverviewStrip(
             OverviewMetricTile(
                 label = "待办事务",
                 value = if (feedData == null) "—" else taskCount.toString(),
-                highlightColor = if (taskCount > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                highlightColor = if (taskCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             VerticalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
@@ -1394,15 +1996,14 @@ private fun LoginForm(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(40.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                PortalVectorIcon(PortalIconKind.Community, tint = MaterialTheme.colorScheme.onPrimary, size = 20.dp)
-            }
-        }
+        val brand = LocalPortalBrandColors.current
+        PortalSquircleIconBadge(
+            icon = PortalIconKind.Community,
+            startColor = brand.start,
+            endColor = brand.end,
+            sizeDp = 48,
+            cornerDp = 15,
+        )
         Text(
             "社区一站式服务",
             color = MaterialTheme.colorScheme.onBackground,
@@ -1568,13 +2169,23 @@ private fun WorkspaceHeading(
     onClearBackground: (() -> Unit)? = null,
     refresh: (() -> Unit)? = null,
     refreshEnabled: Boolean = true,
+    brandHero: Boolean = false,
 ) {
     val hasBg = LocalHasBackground.current
     val hasUnread = unreadCount > 0
-    Surface(
-        color = if (hasBg) MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
-        else MaterialTheme.colorScheme.background,
-    ) {
+    val titleColor = if (brandHero) Color.White else MaterialTheme.colorScheme.onSurface
+    val subColor = if (brandHero) Color.White.copy(alpha = 0.84f) else MaterialTheme.colorScheme.onSurfaceVariant
+    val headerModifier = if (brandHero) {
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
+            .background(portalBrandBrush())
+    } else {
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.94f else 1f))
+    }
+    Box(modifier = headerModifier) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1585,7 +2196,7 @@ private fun WorkspaceHeading(
                     enabled = !busy,
                     modifier = Modifier.semantics { contentDescription = "打开侧边栏" },
                 ) {
-                    PortalVectorIcon(PortalIconKind.Menu, MaterialTheme.colorScheme.onSurfaceVariant)
+                    PortalVectorIcon(PortalIconKind.Menu, subColor)
                 }
                 Surface(
                     onClick = openProfile,
@@ -1606,20 +2217,26 @@ private fun WorkspaceHeading(
                             profile.field("initial"),
                             bitmap,
                             "当前头像",
-                            Modifier.size(34.dp),
+                            Modifier
+                                .size(34.dp)
+                                .then(
+                                    if (brandHero) Modifier.border(1.2.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                                    else Modifier,
+                                ),
                         )
                         Column(Modifier.weight(1f)) {
                             Text(
                                 profile.field("displayName").ifBlank { "社区账号" },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
+                                color = titleColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 profile.field("communityName") + " · " + profile.field("roleName"),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = subColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1631,6 +2248,8 @@ private fun WorkspaceHeading(
                     apply = onAppearanceChange,
                     onPickBackground = onPickBackground,
                     onClearBackground = onClearBackground,
+                    tint = if (brandHero) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                    buttonBackground = if (brandHero) Color.White.copy(alpha = 0.18f) else Color.Transparent,
                 )
                 if (refresh != null) {
                     IconButton(
@@ -1638,7 +2257,7 @@ private fun WorkspaceHeading(
                         enabled = refreshEnabled,
                         modifier = Modifier.semantics { contentDescription = "刷新广场" },
                     ) {
-                        PortalVectorIcon(PortalIconKind.Refresh, MaterialTheme.colorScheme.onSurfaceVariant)
+                        PortalVectorIcon(PortalIconKind.Refresh, subColor)
                     }
                 }
                 IconButton(
@@ -1649,7 +2268,7 @@ private fun WorkspaceHeading(
                     },
                 ) {
                     Box {
-                        PortalVectorIcon(PortalIconKind.Envelope, MaterialTheme.colorScheme.onSurfaceVariant)
+                        PortalVectorIcon(PortalIconKind.Envelope, if (brandHero) Color.White else subColor)
                         if (hasUnread) {
                             UnreadBadge(
                                 unreadCount,
@@ -1658,6 +2277,9 @@ private fun WorkspaceHeading(
                         }
                     }
                 }
+            }
+            if (!brandHero) {
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             }
         }
     }
@@ -1672,32 +2294,37 @@ private fun WorkspaceNavigation(
 ) {
     val hasBg = LocalHasBackground.current
     val colors = MaterialTheme.colorScheme
-    Column {
-        HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
-        NavigationBar(
-            containerColor = colors.surface.copy(alpha = if (hasBg) 0.94f else 1f),
-            tonalElevation = 0.dp,
-        ) {
-            pages.forEach { page ->
-                val selected = activePage == page
-                val ink = if (selected) colors.primary else colors.onSurfaceVariant
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { if (page != activePage) select(page) },
-                    enabled = enabled,
-                    icon = { PortalVectorIcon(page.icon, ink) },
-                    label = {
-                        Text(
-                            page.label,
-                            color = ink,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                        )
-                    },
-                    colors = NavigationBarItemDefaults.colors(
-                        indicatorColor = colors.primaryContainer.copy(alpha = 0.72f),
-                    ),
-                )
+    Surface(
+        color = colors.surface.copy(alpha = if (hasBg) 0.94f else 1f),
+        shadowElevation = if (LocalPortalDark.current) 0.dp else 6.dp,
+    ) {
+        Column {
+            HorizontalDivider(thickness = 0.5.dp, color = colors.outlineVariant)
+            NavigationBar(
+                containerColor = Color.Transparent,
+                tonalElevation = 0.dp,
+            ) {
+                pages.forEach { page ->
+                    val selected = activePage == page
+                    val ink = if (selected) colors.primary else colors.onSurfaceVariant
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { if (page != activePage) select(page) },
+                        enabled = enabled,
+                        icon = { PortalVectorIcon(page.icon, ink) },
+                        label = {
+                            Text(
+                                page.label,
+                                color = ink,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                            )
+                        },
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = colors.primaryContainer.copy(alpha = 0.78f),
+                        ),
+                    )
+                }
             }
         }
     }
@@ -1818,7 +2445,7 @@ private fun Workspace(
         target?.let { item to it }
     }
     if (page == WorkspacePage.Home && items.isNotEmpty()) {
-        Text("常用入口", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        PortalSectionAccentHeader("常用入口")
     }
     val dark = LocalPortalDark.current
     val hasBg = LocalHasBackground.current

@@ -1,6 +1,8 @@
 package com.community.portal.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -24,7 +26,7 @@ import java.util.Locale
 
 internal data class WorkbenchLink(val title: String, val href: String, val queue: Boolean = false)
 
-internal enum class WorkbenchSection { Tasks, Upcoming, Operations, RecentIncidents, RecentHistory }
+internal enum class WorkbenchSection { Tasks, Upcoming, UpcomingCompact, Operations, RecentIncidents, RecentHistory }
 
 private const val recentIncidentsPath = "/app/workbench/recent-incidents"
 private const val recentHistoryPath = "/app/workbench/recent-history"
@@ -48,8 +50,13 @@ internal fun rememberWorkbenchFeed(api: AccountApi, resume: Int, onExpired: () -
 }
 
 @Composable
-internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
-    openLink: (WorkbenchLink) -> Unit, showLoading: Boolean = false) {
+internal fun WorkbenchContent(
+    feed: WorkbenchFeed,
+    section: WorkbenchSection,
+    openLink: (WorkbenchLink) -> Unit,
+    showLoading: Boolean = false,
+    onOpenAllUpcoming: (() -> Unit)? = null,
+) {
     val data = feed.data
     if (data == null) {
         if (feed.error.isNotBlank()) {
@@ -63,7 +70,7 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
     when (section) {
         WorkbenchSection.Tasks -> data.optJSONArray("groups")?.entries().orEmpty().forEach { group ->
             PortalCard {
-                Text(group.field("label"), style = MaterialTheme.typography.titleMedium)
+                PortalSectionAccentHeader(group.field("label"))
                 val items = group.optJSONArray("items")?.entries().orEmpty()
                 if (items.isEmpty()) Text("暂无待办。", style = MaterialTheme.typography.bodySmall)
                 items.forEachIndexed { index, task ->
@@ -82,8 +89,14 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
         WorkbenchSection.Upcoming -> WorkbenchRows(
             "近期预约与账单提醒", "未来两周暂无预约或到期账单。", data, "upcoming", maxCollapsed = 3, openLink = openLink,
         )
+        WorkbenchSection.UpcomingCompact -> WorkbenchCompactUpcoming(
+            data = data,
+            openLink = openLink,
+            onOpenAll = onOpenAllUpcoming,
+        )
         WorkbenchSection.Operations -> {
             PortalCard {
+                PortalSectionAccentHeader("日常运营摘要")
                 WorkbenchRow("近期异常", count = data.optJSONArray("incidents")?.length()?.toLong()) {
                     openLink(WorkbenchLink("近期异常", recentIncidentsPath))
                 }
@@ -97,6 +110,102 @@ internal fun WorkbenchContent(feed: WorkbenchFeed, section: WorkbenchSection,
             WorkbenchRows("近期异常", "暂无需要跟进的异常。", data, "incidents", openLink = openLink)
         WorkbenchSection.RecentHistory ->
             WorkbenchRows("最近办理记录", "暂无办理记录。", data, "history", openLink = openLink)
+    }
+}
+
+@Composable
+private fun WorkbenchCompactUpcoming(
+    data: JSONObject,
+    openLink: (WorkbenchLink) -> Unit,
+    onOpenAll: (() -> Unit)?,
+) {
+    val items = data.optJSONArray("upcoming")?.entries().orEmpty()
+    val visible = items.take(2)
+    val colors = MaterialTheme.colorScheme
+    PortalCard {
+        PortalSectionAccentHeader(
+            title = "近期预约与账单提醒",
+            accentColor = Color(0xFF1677FF),
+            trailing = if (items.isNotEmpty() && onOpenAll != null) {
+                {
+                    Text(
+                        text = "全部 ${items.size} 条 ›",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onOpenAll)
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                    )
+                }
+            } else null,
+        )
+        if (visible.isEmpty()) {
+            Text(
+                text = "未来两周暂无待办预约或到期账单",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                visible.forEach { row ->
+                    val title = row.field("title")
+                    val context = row.field("context")
+                    val href = row.field("href")
+                    val isBill = title.contains("账单") || title.contains("电费") || title.contains("水费") ||
+                        context.contains("¥") || context.contains("待缴")
+                    val barColor = if (isBill) Color(0xFFF59E0B) else Color(0xFF10B981)
+                    Surface(
+                        onClick = { openLink(WorkbenchLink(title, href)) },
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.surfaceVariant.copy(alpha = 0.55f),
+                        border = BorderStroke(0.5.dp, colors.outlineVariant),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
+                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.5.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(barColor),
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (context.isNotBlank()) {
+                                    Text(
+                                        text = context,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            PortalVectorIcon(PortalIconKind.ChevronRight, colors.onSurfaceVariant, size = 15.dp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -120,20 +229,18 @@ private fun WorkbenchRows(
     var expanded by remember(key, items.size) { mutableStateOf(false) }
     val visible = if (maxCollapsed > 0 && !expanded) items.take(maxCollapsed) else items
     PortalCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            if (items.isNotEmpty()) {
-                Text(
-                    text = "共 ${items.size} 条",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        PortalSectionAccentHeader(
+            title = title,
+            trailing = if (items.isNotEmpty()) {
+                {
+                    Text(
+                        text = "共 ${items.size} 条",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else null,
+        )
         if (items.isEmpty()) Text(empty, style = MaterialTheme.typography.bodySmall)
         visible.forEachIndexed { index, row ->
             if (index > 0) HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)

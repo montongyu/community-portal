@@ -12,9 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -63,6 +65,29 @@ internal fun PortalIconBadge(
         contentAlignment = Alignment.Center,
     ) {
         PortalVectorIcon(icon = icon, tint = resolvedFg, size = (sizeDp * 0.54f).dp)
+    }
+}
+
+@Composable
+internal fun PortalSquircleIconBadge(
+    icon: PortalIconKind,
+    startColor: Color,
+    endColor: Color,
+    modifier: Modifier = Modifier,
+    sizeDp: Int = 46,
+    cornerDp: Int = 15,
+) {
+    val shape = RoundedCornerShape(cornerDp.dp)
+    val dark = LocalPortalDark.current
+    Box(
+        modifier = modifier
+            .size(sizeDp.dp)
+            .shadow(if (dark) 0.dp else 2.dp, shape)
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(startColor, endColor))),
+        contentAlignment = Alignment.Center,
+    ) {
+        PortalVectorIcon(icon = icon, tint = Color.White, size = (sizeDp * 0.48f).dp)
     }
 }
 

@@ -436,9 +436,10 @@ internal fun HealthScreen(
                     val memberChoices = members.map { it.optLong("itemId").toString() to it.field("label") }
                     val latestBp = data.optJSONObject("latestBp")
                     val latestGlucose = data.optJSONObject("latestGlucose")
+                    val memberName = data.field("selectedMemberName").ifBlank { "当前家庭成员" }
 
-                    PortalCard {
-                        if (memberChoices.size > 1) {
+                    if (memberChoices.size > 1) {
+                        PortalCard {
                             ChoiceMenu(
                                 label = "当前守护家人",
                                 selected = selectedMemberId?.toString().orEmpty(),
@@ -452,47 +453,63 @@ internal fun HealthScreen(
                                     error = ""
                                 }
                             }
-                        } else {
-                            val memberName = data.field("selectedMemberName")
-                            if (memberName.isNotBlank()) {
+                        }
+                    }
+
+                    PortalHeroBannerCard {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    text = "当前守护对象：$memberName",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = "健康与用药守护",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.84f),
+                                )
+                                Text(
+                                    text = memberName,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.18f),
+                                border = BorderStroke(0.6.dp, Color.White.copy(alpha = 0.24f)),
+                            ) {
+                                Text(
+                                    text = "7日依从 ${data.optInt("adherenceTaken7d", 0)}/${data.optInt("adherenceTotal7d", 0)}",
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 )
                             }
                         }
 
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PortalMetricTile(
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PortalHeroMetricTile(
                                 label = "今日服药",
-                                value = "${data.optInt("takenToday", 0)} / ${data.optInt("totalToday", 0)} 项",
-                                modifier = Modifier.weight(1f),
-                                accent = true,
-                            )
-                            PortalMetricTile(
-                                label = "7日依从率",
-                                value = "${data.optInt("adherenceTaken7d", 0)} / ${data.optInt("adherenceTotal7d", 0)} 次",
+                                value = "${data.optInt("takenToday", 0)}/${data.optInt("totalToday", 0)}",
                                 modifier = Modifier.weight(1f),
                             )
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PortalMetricTile(
+                            PortalHeroMetricTile(
                                 label = "最近血压",
                                 value = if (latestBp != null) {
                                     "${latestBp.optInt("systolic")}/${latestBp.optInt("diastolic")}"
-                                } else {
-                                    "待记录"
-                                },
+                                } else "待记录",
                                 modifier = Modifier.weight(1f),
                             )
-                            PortalMetricTile(
-                                label = "最近血糖",
+                            PortalHeroMetricTile(
+                                label = "空腹血糖",
                                 value = if (latestGlucose != null) {
-                                    "${latestGlucose.field("glucoseMmol")} mmol"
-                                } else {
-                                    "待记录"
-                                },
+                                    latestGlucose.field("glucoseMmol")
+                                } else "待记录",
                                 modifier = Modifier.weight(1f),
                             )
                         }
