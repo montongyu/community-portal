@@ -949,6 +949,9 @@ internal fun SquareScreen(
                                 ) {
                                     if (error.isNotBlank()) PortalBanner(error, isError = true)
                                     if (notice.isNotBlank()) PortalBanner(notice, isError = false)
+                                    if (data == null && !loading) {
+                                        PortalEmptyCard("暂时无法加载帖子详情，请点击右上角刷新重试。")
+                                    }
                                     data?.let { detail ->
                                         val post = detail.getJSONObject("post")
                                         val id = post.optLong("id")
@@ -1219,7 +1222,7 @@ internal fun SquareScreen(
                                                                                 replyParentId = repId
                                                                                 replyParentAuthor = rep.field("author").ifBlank { "居民" }
                                                                             }
-                                                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                                                            .padding(horizontal = 10.dp, vertical = 7.dp),
                                                                     )
                                                                 }
                                                                 if (detail.optBoolean("canPin", false)) {
@@ -1242,7 +1245,7 @@ internal fun SquareScreen(
                                                                                     }
                                                                                 }
                                                                             }
-                                                                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                                                                            .padding(horizontal = 10.dp, vertical = 7.dp),
                                                                     )
                                                                 }
                                                             }
@@ -1460,6 +1463,9 @@ internal fun SquareScreen(
                             ) {
                                 if (error.isNotBlank()) PortalBanner(error, isError = true)
                                 if (notice.isNotBlank()) PortalBanner(notice, isError = false)
+                                if (wishDetail == null && !loading) {
+                                    PortalEmptyCard("暂时无法加载建议详情，请点击右上角刷新重试。")
+                                }
                                 wishDetail?.let { data ->
                                     val w = data.getJSONObject("wish")
                                     val id = w.optLong("id")
@@ -2089,11 +2095,18 @@ private fun SquareWishCard(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    "${wish.field("author")} · ${shortSquareTime(wish.field("createdAt"))}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.onSurfaceVariant,
-                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(
+                        wish.field("author"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Text(
+                        shortSquareTime(wish.field("createdAt")),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

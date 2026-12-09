@@ -74,11 +74,11 @@ internal fun CarerPetScreen(
     // Detail inputs
     var applyStart by remember(selectedId) { mutableStateOf("09:30") }
     var applyNote by remember(selectedId) { mutableStateOf("") }
-    var messageNote by remember(selectedId) { mutableStateOf("") }
+    val messageNotes = remember(selectedId) { mutableStateMapOf<Long, String>() }
     var newStart by remember(selectedId) { mutableStateOf(PortalDateTimeInput()) }
     var newEnd by remember(selectedId) { mutableStateOf(PortalDateTimeInput()) }
     var rescheduleReason by remember(selectedId) { mutableStateOf("") }
-    var rescheduleDecisionNote by remember(selectedId) { mutableStateOf("") }
+    val rescheduleDecisionNotes = remember(selectedId) { mutableStateMapOf<Long, String>() }
     var refuseReason by remember(selectedId) { mutableStateOf("") }
     var doorsOk by remember(selectedId) { mutableStateOf(true) }
     var petOk by remember(selectedId) { mutableStateOf(true) }
@@ -251,7 +251,8 @@ internal fun CarerPetScreen(
                                     }
                                 }
                             }
-                            if (showQualPanel) {
+                            PortalExpandable(showQualPanel) {
+                                Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 qualItems.forEach { q ->
                                     val kind = q.field("kind")
                                     val status = q.field("status")
@@ -278,13 +279,9 @@ internal fun CarerPetScreen(
                                     }
                                     val reviews = q.optJSONArray("reviews")?.entries().orEmpty()
                                     reviews.forEach { r ->
-                                        Text(
-                                            "审核结果：${r.field("label")} · ${r.field("reviewer")} · ${r.field("reviewedAt")}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                                        PortalInfoRow("审核记录", "${r.field("label")} · ${r.field("reviewer")}（${r.field("reviewedAt")}）")
                                         if (r.field("note").isNotBlank()) {
-                                            Text("审核意见：${r.field("note")}", style = MaterialTheme.typography.bodySmall)
+                                            PortalInfoRow("审核意见", r.field("note"))
                                         }
                                     }
                                     if (q.optBoolean("canSubmit", false)) {
@@ -302,6 +299,7 @@ internal fun CarerPetScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                         ) { Text(if (status == "REJECTED") "修改后重新申请" else "提交资格申请") }
                                     }
+                                }
                                 }
                             }
                         }
@@ -389,13 +387,19 @@ internal fun CarerPetScreen(
                             val progressState = d.field("progressState").ifBlank { task.field("status") }
                             val progressTone = if (otherSelected) PortalTone.Neutral else statusTone(progressState)
 
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("照护 #${task.optLong("id")} · ${task.field("kind")}", style = MaterialTheme.typography.titleLarge)
-                                StatusPill(progressState, progressTone)
+                            PortalCard {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "照护 #${task.optLong("id")} · ${task.field("kind")}",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    )
+                                    StatusPill(progressState, progressTone)
+                                }
                             }
                             if (otherSelected) {
                                 PortalBanner(
@@ -557,9 +561,10 @@ internal fun CarerPetScreen(
                                                 Text(m.field("note"), style = MaterialTheme.typography.bodySmall)
                                             }
                                             if (app.optBoolean("canMessage", false)) {
+                                                val msgDraft = messageNotes[appId].orEmpty()
                                                 OutlinedTextField(
-                                                    value = messageNote,
-                                                    onValueChange = { messageNote = it },
+                                                    value = msgDraft,
+                                                    onValueChange = { messageNotes[appId] = it },
                                                     modifier = Modifier.fillMaxWidth(),
                                                     enabled = !busy,
                                                     label = { Text("发送沟通消息") },
@@ -568,11 +573,11 @@ internal fun CarerPetScreen(
                                                     onClick = {
                                                         postDetailAction(
                                                             "/staff/pets/$selectedId/applications/$appId/message",
-                                                            JSONObject().put("note", messageNote.trim()),
+                                                            JSONObject().put("note", msgDraft.trim()),
                                                             "沟通消息已发送。",
-                                                        ) { messageNote = "" }
+                                                        ) { messageNotes.remove(appId) }
                                                     },
-                                                    enabled = !busy && messageNote.isNotBlank(),
+                                                    enabled = !busy && msgDraft.isNotBlank(),
                                                     modifier = Modifier.fillMaxWidth(),
                                                 ) { Text("发送沟通消息") }
                                             }
@@ -644,29 +649,30 @@ internal fun CarerPetScreen(
                                             val canDecide = ch.optBoolean("canDecide", false)
                                             val canWithdraw = ch.optBoolean("canWithdraw", false)
                                             if (canDecide || canWithdraw) {
-                                                OutlinedTextField(rescheduleDecisionNote, { rescheduleDecisionNote = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("处理说明 *") })
+                                                val decNote = rescheduleDecisionNotes[changeId].orEmpty()
+                                                OutlinedTextField(decNote, { rescheduleDecisionNotes[changeId] = it }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text("处理说明 *") })
                                                 if (canDecide) {
                                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                                         Button(
                                                             onClick = {
                                                                 postDetailAction(
                                                                     "/staff/pets/$selectedId/reschedule/$changeId",
-                                                                    JSONObject().put("decision", "ACCEPTED").put("note", rescheduleDecisionNote.trim()),
+                                                                    JSONObject().put("decision", "ACCEPTED").put("note", decNote.trim()),
                                                                     "已确认新时段。",
-                                                                ) { rescheduleDecisionNote = "" }
+                                                                ) { rescheduleDecisionNotes.remove(changeId) }
                                                             },
-                                                            enabled = !busy && rescheduleDecisionNote.isNotBlank(),
+                                                            enabled = !busy && decNote.isNotBlank(),
                                                             modifier = Modifier.weight(1f),
                                                         ) { Text("确认新时段") }
                                                         OutlinedButton(
                                                             onClick = {
                                                                 postDetailAction(
                                                                     "/staff/pets/$selectedId/reschedule/$changeId",
-                                                                    JSONObject().put("decision", "REJECTED").put("note", rescheduleDecisionNote.trim()),
+                                                                    JSONObject().put("decision", "REJECTED").put("note", decNote.trim()),
                                                                     "已拒绝改约。",
-                                                                ) { rescheduleDecisionNote = "" }
+                                                                ) { rescheduleDecisionNotes.remove(changeId) }
                                                             },
-                                                            enabled = !busy && rescheduleDecisionNote.isNotBlank(),
+                                                            enabled = !busy && decNote.isNotBlank(),
                                                             modifier = Modifier.weight(1f),
                                                         ) { Text("拒绝改约") }
                                                     }
@@ -676,11 +682,11 @@ internal fun CarerPetScreen(
                                                         onClick = {
                                                             postDetailAction(
                                                                 "/staff/pets/$selectedId/reschedule/$changeId",
-                                                                JSONObject().put("decision", "WITHDRAWN").put("note", rescheduleDecisionNote.trim()),
+                                                                JSONObject().put("decision", "WITHDRAWN").put("note", decNote.trim()),
                                                                 "已撤回改约申请。",
-                                                            ) { rescheduleDecisionNote = "" }
+                                                            ) { rescheduleDecisionNotes.remove(changeId) }
                                                         },
-                                                        enabled = !busy && rescheduleDecisionNote.isNotBlank(),
+                                                        enabled = !busy && decNote.isNotBlank(),
                                                         modifier = Modifier.fillMaxWidth(),
                                                     ) { Text("撤回改约") }
                                                 }

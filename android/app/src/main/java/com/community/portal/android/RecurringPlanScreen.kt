@@ -20,6 +20,12 @@ import java.time.LocalTime
 
 private enum class PlanPage { List, Detail, Create, Edit, Preview }
 
+private enum class PlanDetailTab(val label: String) {
+    Days("近期安排"),
+    Rules("计划规则"),
+    History("变更记录"),
+}
+
 internal enum class LinkedKind { MEAL, PET }
 
 private data class LinkedRecord(val kind: LinkedKind, val id: Long)
@@ -79,6 +85,7 @@ internal fun RecurringPlanScreen(
     var formOptions by remember { mutableStateOf<JSONObject?>(null) }
     var formState by remember { mutableStateOf<PlanFormState?>(null) }
     var previewData by remember { mutableStateOf<JSONObject?>(null) }
+    var detailTab by remember(selectedPlanId) { mutableStateOf(PlanDetailTab.Days) }
 
     fun problem(failure: Exception, fallback: String = "暂时无法连接服务器，请重试。"): String {
         if (failure is CancellationException) throw failure
@@ -356,15 +363,18 @@ internal fun RecurringPlanScreen(
                     { error = ""; notice = ""; reload++ }
                 } else null,
             )
-            Column(
-                Modifier.weight(1f)
-                    .verticalScroll(scroll)
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (error.isNotBlank()) PortalBanner(error, isError = true)
-                if (notice.isNotBlank()) PortalBanner(notice, isError = false)
+            Column(Modifier.weight(1f)) {
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (error.isNotBlank()) PortalBanner(error, isError = true, modifier = Modifier.padding(top = 10.dp))
+                    if (notice.isNotBlank()) PortalBanner(notice, isError = false, modifier = Modifier.padding(top = 10.dp))
+                }
+                Column(
+                    Modifier.weight(1f)
+                        .verticalScroll(scroll)
+                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
 
                 PortalPageTransition(page) { activePage ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -426,10 +436,10 @@ internal fun RecurringPlanScreen(
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
-                                        Text(
-                                            "›",
-                                            style = MaterialTheme.typography.titleLarge,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        PortalVectorIcon(
+                                            icon = PortalIconKind.ChevronRight,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            size = 18.dp,
                                         )
                                     }
                                 }
@@ -452,298 +462,331 @@ internal fun RecurringPlanScreen(
                             val canCreate = current.optBoolean("canCreate", false)
                             val canReschedulePlan = current.optBoolean("canReschedule", false)
 
-                            Text(
-                                "计划 #${plan.optLong("id")} · ${plan.field("businessLabel")} · ${plan.field("name")}",
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-
                             PortalCard {
                                 Row(
                                     Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("计划规则", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                    StatusPill(
-                                        "窗口 ${current.optInt("windowDays", 14)} 天",
-                                        PortalTone.Primary,
-                                    )
-                                }
-                                if (latest != null) {
-                                    val weekdays = latest.stringList("weekdayLabels").joinToString("、")
                                     Text(
-                                        "自 ${latest.field("effectiveOn")} 起至 ${latest.field("endsOn")} · 每周 $weekdays · " +
-                                            "${shortTime(latest.field("startTime"))}–${shortTime(latest.field("endTime"))}",
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        "计划 #${plan.optLong("id")} · ${plan.field("name")}",
+                                        style = MaterialTheme.typography.titleLarge,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    )
+                                    StatusPill(
+                                        plan.field("businessLabel"),
+                                        if (plan.field("business") == "MEAL") PortalTone.Warning else PortalTone.Success,
                                     )
                                 }
                                 Text(
-                                    "当前生成窗口：${current.field("today")} 至 ${current.field("until")}",
+                                    "当前窗口：${current.field("today")} 至 ${current.field("until")}（${current.optInt("windowDays", 14)} 天）",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                if (versions.size > 1) {
-                                    TextButton(
-                                        onClick = { showHistoryVersions = !showHistoryVersions },
-                                        contentPadding = PaddingValues(0.dp),
-                                    ) {
-                                        Text(if (showHistoryVersions) "收起历史计划规则" else "查看历史计划规则（${versions.size - 1}）")
-                                    }
-                                    PortalExpandable(showHistoryVersions) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            versions.drop(1).forEach { v ->
-                                                val vDays = v.stringList("weekdayLabels").joinToString("、")
-                                                Text(
-                                                    "自 ${v.field("effectiveOn")} 生效 · ${v.field("startsOn")} 至 ${v.field("endsOn")} · " +
-                                                        "$vDays · ${shortTime(v.field("startTime"))}–${shortTime(v.field("endTime"))}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                                if (canCreate || canReschedulePlan) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (canCreate) {
-                                            Button(
-                                                onClick = { submitGenerate(null) },
-                                                enabled = !busy,
-                                                shape = RoundedCornerShape(10.dp),
-                                            ) { Text("生成近期安排") }
-                                        }
-                                        if (canReschedulePlan) {
-                                            OutlinedButton(
-                                                onClick = { openEdit() },
-                                                enabled = !busy,
-                                                shape = RoundedCornerShape(10.dp),
-                                            ) { Text("修改后续计划") }
-                                        }
-                                    }
-                                }
                             }
 
-                            Text("每次安排", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            if (days.isEmpty()) {
-                                PortalEmptyCard("当前窗口内没有需要生成的日期。")
-                            } else {
-                                days.forEach { day ->
-                                    val origDate = day.field("date")
-                                    val schedule = day.getJSONObject("schedule")
-                                    val schedDay = schedule.field("day")
-                                    val schedStart = shortTime(schedule.field("start"))
-                                    val schedEnd = shortTime(schedule.field("end"))
-                                    val state = day.field("state")
-                                    val stateLabel = day.field("stateLabel")
-                                    val occurrenceId = day.optLong("occurrenceId", 0L)
-                                    val mealOrderId = day.optLong("mealOrderId", 0L)
-                                    val petTaskId = day.optLong("petTaskId", 0L)
-                                    val businessState = day.field("businessState")
-                                    val agreedLabel = day.field("agreedLabel")
-                                    val failure = day.field("failure")
-                                    val eligible = day.optBoolean("eligible", true)
-                                    val pending = day.optJSONObject("pending")
-                                    val canRetry = day.optBoolean("canRetry", false)
-                                    val canPauseOrCancel = day.optBoolean("canPauseOrCancel", false)
-                                    val canReschedule = day.optBoolean("canReschedule", false)
-                                    val isClosed = state == "PAUSED" || state == "CANCELLED"
+                            PortalSegmentedTabs(
+                                options = PlanDetailTab.entries.map { it to it.label },
+                                selected = detailTab,
+                                onSelect = { detailTab = it },
+                                enabled = !busy,
+                            )
 
-                                    PortalCard {
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text("原定 $origDate", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                                StatusPill(stateLabel, occurrenceTone(state))
-                                                if (pending != null) StatusPill("待业务确认", PortalTone.Warning)
-                                            }
-                                        }
-                                            Text("服务时段 $schedDay · $schedStart–$schedEnd")
-                                            if (mealOrderId > 0) {
-                                                OutlinedButton(
-                                                    onClick = { linked = LinkedRecord(LinkedKind.MEAL, mealOrderId) },
-                                                    enabled = !busy,
+                            PortalTabContent(detailTab) { activeTab ->
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    when (activeTab) {
+                                        PlanDetailTab.Rules -> {
+                                            PortalCard {
+                                                Row(
+                                                    Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    Text(
-                                                        if (businessState.isBlank()) "查看助餐订单 #$mealOrderId"
-                                                        else "查看助餐订单 #$mealOrderId · $businessState",
-                                                    )
+                                                    Text("计划规则", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                                    StatusPill("窗口 ${current.optInt("windowDays", 14)} 天", PortalTone.Primary)
                                                 }
-                                            } else if (petTaskId > 0) {
-                                                OutlinedButton(
-                                                    onClick = { linked = LinkedRecord(LinkedKind.PET, petTaskId) },
-                                                    enabled = !busy,
-                                                ) {
-                                                    Text(
-                                                        if (businessState.isBlank()) "查看宠物任务 #$petTaskId"
-                                                        else "查看宠物任务 #$petTaskId · $businessState",
-                                                    )
+                                                if (latest != null) {
+                                                    val weekdays = latest.stringList("weekdayLabels").joinToString("、")
+                                                    PortalInfoRow("生效区间", "${latest.field("effectiveOn")} 至 ${latest.field("endsOn")}")
+                                                    PortalInfoRow("每周安排", weekdays)
+                                                    PortalInfoRow("服务时段", "${shortTime(latest.field("startTime"))}–${shortTime(latest.field("endTime"))}")
                                                 }
-                                            }
-                                            if (agreedLabel.isNotBlank()) {
-                                                Text("双方约定到访 $agreedLabel", style = MaterialTheme.typography.bodySmall)
-                                            }
-                                            if (failure.isNotBlank()) {
-                                                Text(failure, color = MaterialTheme.colorScheme.error)
-                                                if (occurrenceId > 0) {
-                                                    Text(
-                                                        "发生记录 #$occurrenceId",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                            }
-                                            if (!eligible && occurrenceId > 0 && mealOrderId == 0L && petTaskId == 0L && !isClosed) {
-                                                Text(
-                                                    "这个日期已从后续规则移除。",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            if (pending != null) {
-                                                Text(
-                                                    "${pending.field("kindLabel")}待对方确认，当前安排按原时段保留。",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.primary,
-                                                )
-                                            }
-
-                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                if (canRetry) {
-                                                    OutlinedButton(
-                                                        onClick = { submitGenerate(origDate) },
-                                                        enabled = !busy,
-                                                    ) { Text("重试这一天") }
-                                                }
-                                                if (canPauseOrCancel) {
-                                                    val active = openAction == OpenDayAction(origDate, DayPanel.PauseCancel)
+                                                PortalInfoRow("生成窗口", "${current.field("today")} 至 ${current.field("until")}")
+                                                if (versions.size > 1) {
                                                     TextButton(
-                                                        onClick = {
-                                                            openAction = if (active) null else OpenDayAction(origDate, DayPanel.PauseCancel)
-                                                            pauseCancelReason = ""
-                                                            error = ""
-                                                        },
-                                                        enabled = !busy,
-                                                    ) { Text(if (active) "收起暂停/取消" else "暂停或取消本次") }
-                                                }
-                                                if (canReschedule) {
-                                                    val active = openAction == OpenDayAction(origDate, DayPanel.Reschedule)
-                                                    TextButton(
-                                                        onClick = {
-                                                            if (active) {
-                                                                openAction = null
-                                                            } else {
-                                                                openAction = OpenDayAction(origDate, DayPanel.Reschedule)
-                                                                moveDate = schedDay
-                                                                moveStart = schedStart
-                                                                moveEnd = schedEnd
-                                                                moveReason = ""
-                                                                error = ""
+                                                        onClick = { showHistoryVersions = !showHistoryVersions },
+                                                        contentPadding = PaddingValues(0.dp),
+                                                    ) {
+                                                        Text(if (showHistoryVersions) "收起历史计划规则" else "查看历史计划规则（${versions.size - 1}）")
+                                                    }
+                                                    PortalExpandable(showHistoryVersions) {
+                                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                            versions.drop(1).forEach { v ->
+                                                                val vDays = v.stringList("weekdayLabels").joinToString("、")
+                                                                Text(
+                                                                    "自 ${v.field("effectiveOn")} 生效 · ${v.field("startsOn")} 至 ${v.field("endsOn")} · " +
+                                                                        "$vDays · ${shortTime(v.field("startTime"))}–${shortTime(v.field("endTime"))}",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
                                                             }
-                                                        },
-                                                        enabled = !busy,
-                                                    ) { Text(if (active) "收起改约" else "改约本次") }
+                                                        }
+                                                    }
                                                 }
-                                            }
-
-                                            PortalExpandable(openAction == OpenDayAction(origDate, DayPanel.PauseCancel)) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    HorizontalDivider()
-                                                    Text(
-                                                        "只调整原定 $origDate 的安排。已接单或双方已确认时，须对方确认。",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                    OutlinedTextField(
-                                                        value = pauseCancelReason,
-                                                        onValueChange = { if (it.length <= 250) pauseCancelReason = it },
-                                                        label = { Text("变更原因") },
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        enabled = !busy,
-                                                    )
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                        OutlinedButton(
-                                                            onClick = { submitPauseOrCancel(origDate, "PAUSE") },
-                                                            enabled = !busy,
-                                                        ) { Text("暂停本次") }
-                                                        OutlinedButton(
-                                                            onClick = { submitPauseOrCancel(origDate, "CANCEL") },
-                                                            enabled = !busy,
-                                                        ) { Text("取消本次") }
+                                                if (canCreate || canReschedulePlan) {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        if (canCreate) {
+                                                            Button(
+                                                                onClick = { submitGenerate(null) },
+                                                                enabled = !busy,
+                                                                shape = RoundedCornerShape(10.dp),
+                                                                modifier = Modifier.weight(1f),
+                                                            ) { Text("生成近期安排") }
+                                                        }
+                                                        if (canReschedulePlan) {
+                                                            OutlinedButton(
+                                                                onClick = { openEdit() },
+                                                                enabled = !busy,
+                                                                shape = RoundedCornerShape(10.dp),
+                                                                modifier = Modifier.weight(1f),
+                                                            ) { Text("修改后续计划") }
+                                                        }
                                                     }
                                                 }
                                             }
+                                        }
 
-                                            PortalExpandable(openAction == OpenDayAction(origDate, DayPanel.Reschedule)) {
-                                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                                    HorizontalDivider()
-                                                    Text(
-                                                        "只改原定 $origDate 的安排，保留此原定日期及关联记录。",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                    PortalDateChoice("新服务日期", moveDate, !busy) { moveDate = it }
-                                                    PortalTimeChoice("新开始", moveStart, !busy) { moveStart = it }
-                                                    PortalTimeChoice("新结束", moveEnd, !busy) { moveEnd = it }
-                                                    OutlinedTextField(
-                                                        value = moveReason,
-                                                        onValueChange = { if (it.length <= 250) moveReason = it },
-                                                        label = { Text("改约原因") },
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        enabled = !busy,
-                                                    )
-                                                    Button(
-                                                        onClick = { submitReschedule(origDate) },
-                                                        enabled = !busy,
-                                                    ) { Text("提交这一次的改约") }
+                                        PlanDetailTab.Days -> {
+                                            if (days.isEmpty()) {
+                                                PortalEmptyCard("当前窗口内没有需要生成的日期。")
+                                            } else {
+                                                days.forEach { day ->
+                                                    val origDate = day.field("date")
+                                                    val schedule = day.getJSONObject("schedule")
+                                                    val schedDay = schedule.field("day")
+                                                    val schedStart = shortTime(schedule.field("start"))
+                                                    val schedEnd = shortTime(schedule.field("end"))
+                                                    val state = day.field("state")
+                                                    val stateLabel = day.field("stateLabel")
+                                                    val occurrenceId = day.optLong("occurrenceId", 0L)
+                                                    val mealOrderId = day.optLong("mealOrderId", 0L)
+                                                    val petTaskId = day.optLong("petTaskId", 0L)
+                                                    val businessState = day.field("businessState")
+                                                    val agreedLabel = day.field("agreedLabel")
+                                                    val failure = day.field("failure")
+                                                    val eligible = day.optBoolean("eligible", true)
+                                                    val pending = day.optJSONObject("pending")
+                                                    val canRetry = day.optBoolean("canRetry", false)
+                                                    val canPauseOrCancel = day.optBoolean("canPauseOrCancel", false)
+                                                    val canReschedule = day.optBoolean("canReschedule", false)
+                                                    val isClosed = state == "PAUSED" || state == "CANCELLED"
+
+                                                    PortalCard {
+                                                        Row(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Text(
+                                                                "原定 $origDate",
+                                                                style = MaterialTheme.typography.titleMedium,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                            )
+                                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                                StatusPill(stateLabel, occurrenceTone(state))
+                                                                if (pending != null) StatusPill("待确认", PortalTone.Warning)
+                                                            }
+                                                        }
+                                                        PortalInfoRow("服务时段", "$schedDay · $schedStart–$schedEnd")
+                                                        if (mealOrderId > 0) {
+                                                            OutlinedButton(
+                                                                onClick = { linked = LinkedRecord(LinkedKind.MEAL, mealOrderId) },
+                                                                enabled = !busy,
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                            ) {
+                                                                Text(
+                                                                    if (businessState.isBlank()) "查看助餐订单 #$mealOrderId"
+                                                                    else "查看助餐订单 #$mealOrderId · $businessState",
+                                                                )
+                                                            }
+                                                        } else if (petTaskId > 0) {
+                                                            OutlinedButton(
+                                                                onClick = { linked = LinkedRecord(LinkedKind.PET, petTaskId) },
+                                                                enabled = !busy,
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                            ) {
+                                                                Text(
+                                                                    if (businessState.isBlank()) "查看宠物任务 #$petTaskId"
+                                                                    else "查看宠物任务 #$petTaskId · $businessState",
+                                                                )
+                                                            }
+                                                        }
+                                                        if (agreedLabel.isNotBlank()) {
+                                                            PortalInfoRow("约定到访", agreedLabel)
+                                                        }
+                                                        if (failure.isNotBlank()) {
+                                                            Text(failure, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                                                            if (occurrenceId > 0) {
+                                                                Text(
+                                                                    "发生记录 #$occurrenceId",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                            }
+                                                        }
+                                                        if (!eligible && occurrenceId > 0 && mealOrderId == 0L && petTaskId == 0L && !isClosed) {
+                                                            Text(
+                                                                "这个日期已从后续规则移除。",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            )
+                                                        }
+                                                        if (pending != null) {
+                                                            Text(
+                                                                "${pending.field("kindLabel")}待对方确认，当前安排按原时段保留。",
+                                                                style = MaterialTheme.typography.bodySmall,
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                            )
+                                                        }
+
+                                                        @OptIn(ExperimentalLayoutApi::class)
+                                                        FlowRow(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                                        ) {
+                                                            if (canRetry) {
+                                                                OutlinedButton(
+                                                                    onClick = { submitGenerate(origDate) },
+                                                                    enabled = !busy,
+                                                                ) { Text("重试这一天") }
+                                                            }
+                                                            if (canPauseOrCancel) {
+                                                                val active = openAction == OpenDayAction(origDate, DayPanel.PauseCancel)
+                                                                TextButton(
+                                                                    onClick = {
+                                                                        openAction = if (active) null else OpenDayAction(origDate, DayPanel.PauseCancel)
+                                                                        pauseCancelReason = ""
+                                                                        error = ""
+                                                                    },
+                                                                    enabled = !busy,
+                                                                ) { Text(if (active) "收起暂停/取消" else "暂停或取消本次") }
+                                                            }
+                                                            if (canReschedule) {
+                                                                val active = openAction == OpenDayAction(origDate, DayPanel.Reschedule)
+                                                                TextButton(
+                                                                    onClick = {
+                                                                        if (active) {
+                                                                            openAction = null
+                                                                        } else {
+                                                                            openAction = OpenDayAction(origDate, DayPanel.Reschedule)
+                                                                            moveDate = schedDay
+                                                                            moveStart = schedStart
+                                                                            moveEnd = schedEnd
+                                                                            moveReason = ""
+                                                                            error = ""
+                                                                        }
+                                                                    },
+                                                                    enabled = !busy,
+                                                                ) { Text(if (active) "收起改约" else "改约本次") }
+                                                            }
+                                                        }
+
+                                                        PortalExpandable(openAction == OpenDayAction(origDate, DayPanel.PauseCancel)) {
+                                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                HorizontalDivider()
+                                                                Text(
+                                                                    "只调整原定 $origDate 的安排。已接单或双方已确认时，须对方确认。",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                                OutlinedTextField(
+                                                                    value = pauseCancelReason,
+                                                                    onValueChange = { if (it.length <= 250) pauseCancelReason = it },
+                                                                    label = { Text("变更原因") },
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    enabled = !busy,
+                                                                )
+                                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                    OutlinedButton(
+                                                                        onClick = { submitPauseOrCancel(origDate, "PAUSE") },
+                                                                        enabled = !busy,
+                                                                        modifier = Modifier.weight(1f),
+                                                                    ) { Text("暂停本次") }
+                                                                    OutlinedButton(
+                                                                        onClick = { submitPauseOrCancel(origDate, "CANCEL") },
+                                                                        enabled = !busy,
+                                                                        modifier = Modifier.weight(1f),
+                                                                    ) { Text("取消本次") }
+                                                                }
+                                                            }
+                                                        }
+
+                                                        PortalExpandable(openAction == OpenDayAction(origDate, DayPanel.Reschedule)) {
+                                                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                                HorizontalDivider()
+                                                                Text(
+                                                                    "只改原定 $origDate 的安排，保留此原定日期及关联记录。",
+                                                                    style = MaterialTheme.typography.bodySmall,
+                                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                                )
+                                                                PortalDateChoice("新服务日期", moveDate, !busy) { moveDate = it }
+                                                                PortalTimeChoice("新开始", moveStart, !busy) { moveStart = it }
+                                                                PortalTimeChoice("新结束", moveEnd, !busy) { moveEnd = it }
+                                                                OutlinedTextField(
+                                                                    value = moveReason,
+                                                                    onValueChange = { if (it.length <= 250) moveReason = it },
+                                                                    label = { Text("改约原因") },
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                    enabled = !busy,
+                                                                )
+                                                                Button(
+                                                                    onClick = { submitReschedule(origDate) },
+                                                                    enabled = !busy,
+                                                                    modifier = Modifier.fillMaxWidth(),
+                                                                ) { Text("提交这一次的改约") }
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
-                                }
-                            }
 
-                            if (history.isNotEmpty()) {
-                                Text("单次变更记录", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                history.forEach { entry ->
-                                    PortalCard {
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                "${entry.field("originalDate")} · ${entry.field("kindLabel")}",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                            StatusPill(entry.field("decisionLabel"), decisionTone(entry.field("decision")))
-                                        }
-                                        Text(
-                                            "原 ${entry.field("oldDate")} ${shortTime(entry.field("oldStart"))}–${shortTime(entry.field("oldEnd"))}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                        val newDate = entry.field("newDate")
-                                        if (newDate.isNotBlank()) {
-                                            Text(
-                                                "申请 $newDate ${shortTime(entry.field("newStart"))}–${shortTime(entry.field("newEnd"))}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                            )
-                                        }
-                                        Text(entry.field("reason"))
-                                        Text(
-                                            "${entry.field("requesterName")} · ${entry.field("requestedAt")}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                        val decidedAt = entry.field("decidedAt")
-                                        if (decidedAt.isNotBlank()) {
-                                            Text(
-                                                "${entry.field("deciderName")} 处理于 $decidedAt",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                        PlanDetailTab.History -> {
+                                            if (history.isEmpty()) {
+                                                PortalEmptyCard("暂无单次变更记录。")
+                                            } else {
+                                                history.forEach { entry ->
+                                                    PortalCard {
+                                                        Row(
+                                                            Modifier.fillMaxWidth(),
+                                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                        ) {
+                                                            Text(
+                                                                "${entry.field("originalDate")} · ${entry.field("kindLabel")}",
+                                                                style = MaterialTheme.typography.titleSmall,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                            )
+                                                            StatusPill(entry.field("decisionLabel"), decisionTone(entry.field("decision")))
+                                                        }
+                                                        PortalInfoRow("原时段", "${entry.field("oldDate")} ${shortTime(entry.field("oldStart"))}–${shortTime(entry.field("oldEnd"))}")
+                                                        val newDate = entry.field("newDate")
+                                                        if (newDate.isNotBlank()) {
+                                                            PortalInfoRow("申请时段", "$newDate ${shortTime(entry.field("newStart"))}–${shortTime(entry.field("newEnd"))}")
+                                                        }
+                                                        if (entry.field("reason").isNotBlank()) {
+                                                            Text(entry.field("reason"), style = MaterialTheme.typography.bodyMedium)
+                                                        }
+                                                        PortalInfoRow("发起人", "${entry.field("requesterName")}（${entry.field("requestedAt")}）")
+                                                        val decidedAt = entry.field("decidedAt")
+                                                        if (decidedAt.isNotBlank()) {
+                                                            PortalInfoRow("处理记录", "${entry.field("deciderName")}（$decidedAt）")
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -783,6 +826,7 @@ internal fun RecurringPlanScreen(
                 }
                 }
                 }
+            }
             }
         }
     }

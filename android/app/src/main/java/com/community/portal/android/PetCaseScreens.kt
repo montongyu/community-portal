@@ -33,14 +33,16 @@ internal fun PetExtraSection(
     var repStart by remember { mutableStateOf("09:30") }
     var repReason by remember { mutableStateOf("") }
     var repHandover by remember { mutableStateOf("") }
-    var handoverNote by remember { mutableStateOf("") }
+    val handoverNotes = remember { mutableStateMapOf<Long, String>() }
+    var showReplacementForm by remember { mutableStateOf(false) }
 
     // Review / Report / Appeal inputs
     var rating by remember { mutableStateOf("5") }
     var reviewNote by remember { mutableStateOf("") }
     var reportKind by remember { mutableStateOf("REPORT") }
     var reportNote by remember { mutableStateOf("") }
-    var followNote by remember { mutableStateOf("") }
+    val followNotes = remember { mutableStateMapOf<Long, String>() }
+    var showReportForm by remember { mutableStateOf(false) }
     var pickedPhoto by remember { mutableStateOf<Uri?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) pickedPhoto = uri
@@ -92,39 +94,52 @@ internal fun PetExtraSection(
                 .map { it.getLong("id").toString() to it.field("name") }
             val history = rb.optJSONArray("history")?.entries().orEmpty()
             if (rb.optBoolean("canPropose") || history.isNotEmpty()) PortalCard {
-                Text("照护换人办理", style = MaterialTheme.typography.titleMedium)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("照护换人办理", style = MaterialTheme.typography.titleMedium)
+                    if (rb.optBoolean("canPropose") && candidates.isNotEmpty() && history.isNotEmpty()) {
+                        TextButton(onClick = { showReplacementForm = !showReplacementForm }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                            Text(if (showReplacementForm) "收起提议" else "＋ 发起换人")
+                        }
+                    }
+                }
                 if (rb.optBoolean("canPropose") && candidates.isNotEmpty()) {
-                    ChoiceMenu("候选照护者", selectedCandidate, candidates, !saving) { selectedCandidate = it }
-                    PortalTimeChoice("新照护开始时间", repStart, !saving) { repStart = it }
-                    OutlinedTextField(repReason, { repReason = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("换人原因 *") })
-                    OutlinedTextField(repHandover, { repHandover = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("交接安排说明") })
-                    Button(
-                        onClick = {
-                            val cid = selectedCandidate.toLongOrNull()
-                            if (cid == null) error = "请选择候选照护者。"
-                            else {
-                                postReplacement(
-                                    "/pet-cases/$taskId/replacements",
-                                    JSONObject()
-                                        .put("candidateId", cid)
-                                        .put("startTime", repStart.trim())
-                                        .put("reason", repReason.trim())
-                                        .put("handover", repHandover.trim()),
-                                    "换人提议已发起，等待双方确认。",
-                                )
-                                repReason = ""
-                                repHandover = ""
-                            }
-                        },
-                        enabled = !saving && repReason.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("发起换人提议") }
+                    PortalExpandable(showReplacementForm || history.isEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ChoiceMenu("候选照护者", selectedCandidate, candidates, !saving) { selectedCandidate = it }
+                            PortalTimeChoice("新照护开始时间", repStart, !saving) { repStart = it }
+                            OutlinedTextField(repReason, { repReason = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("换人原因 *") })
+                            OutlinedTextField(repHandover, { repHandover = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("交接安排说明") })
+                            Button(
+                                onClick = {
+                                    val cid = selectedCandidate.toLongOrNull()
+                                    if (cid == null) error = "请选择候选照护者。"
+                                    else {
+                                        postReplacement(
+                                            "/pet-cases/$taskId/replacements",
+                                            JSONObject()
+                                                .put("candidateId", cid)
+                                                .put("startTime", repStart.trim())
+                                                .put("reason", repReason.trim())
+                                                .put("handover", repHandover.trim()),
+                                            "换人提议已发起，等待双方确认。",
+                                        )
+                                        repReason = ""
+                                        repHandover = ""
+                                        showReplacementForm = false
+                                    }
+                                },
+                                enabled = !saving && repReason.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("发起换人提议") }
+                        }
+                    }
                 }
                 if (history.isEmpty() && !rb.optBoolean("canPropose")) {
                     Text("当前暂无可办理的换人记录。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 history.forEach { h ->
                     val rid = h.getLong("id")
+                    val handoverInput = handoverNotes[rid].orEmpty()
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Text("${h.field("former")} → ${h.field("candidate")}", style = MaterialTheme.typography.titleSmall)
@@ -157,13 +172,13 @@ internal fun PetExtraSection(
                         }
                     }
                     if (h.optBoolean("canHandover")) {
-                        OutlinedTextField(handoverNote, { handoverNote = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("登记钥匙/入户交接记录") })
+                        OutlinedTextField(handoverInput, { handoverNotes[rid] = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("登记钥匙/入户交接记录") })
                         OutlinedButton(
                             onClick = {
-                                postReplacement("/pet-cases/$taskId/replacements/$rid/handover", JSONObject().put("note", handoverNote.trim()), "交接记录已保存。")
-                                handoverNote = ""
+                                postReplacement("/pet-cases/$taskId/replacements/$rid/handover", JSONObject().put("note", handoverInput.trim()), "交接记录已保存。")
+                                handoverNotes.remove(rid)
                             },
-                            enabled = !saving && handoverNote.isNotBlank(),
+                            enabled = !saving && handoverInput.isNotBlank(),
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("保存交接记录") }
                     }
@@ -211,45 +226,58 @@ internal fun PetExtraSection(
 
             if (cb.optBoolean("canWrite") || reports.isNotEmpty()) {
                 PortalCard {
-                    Text("举报、争议与申诉", style = MaterialTheme.typography.titleMedium)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("举报、争议与申诉", style = MaterialTheme.typography.titleMedium)
+                        if (cb.optBoolean("canWrite") && reports.isNotEmpty()) {
+                            TextButton(onClick = { showReportForm = !showReportForm }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                                Text(if (showReportForm) "收起表单" else "＋ 发起举报/争议")
+                            }
+                        }
+                    }
                     if (cb.optBoolean("canWrite")) {
-                        ChoiceMenu("事项类型", reportKind, listOf("REPORT" to "举报", "DISPUTE" to "争议"), !saving) { reportKind = it }
-                        OutlinedTextField(reportNote, { reportNote = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("情况说明 *") })
-                        OutlinedButton(
-                            onClick = { picker.launch("image/*") },
-                            enabled = !saving,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (pickedPhoto == null) "选择附件照片（可选）" else "已选照片 · 点击重选") }
-                        Button(
-                            onClick = {
-                                scope.launch {
-                                    saving = true
-                                    error = ""
-                                    notice = ""
-                                    try {
-                                        caseBoard = api.submitStaffDish(
-                                            "/pet-cases/$taskId/records/report",
-                                            mapOf("kind" to reportKind, "note" to reportNote.trim()),
-                                            pickedPhoto,
-                                        )
-                                        reportNote = ""
-                                        pickedPhoto = null
-                                        notice = "已提交举报/争议，并自动关联至异常中心。"
-                                    } catch (failure: Exception) {
-                                        error = problem(failure)
-                                    } finally {
-                                        saving = false
-                                    }
-                                }
-                            },
-                            enabled = !saving && reportNote.isNotBlank(),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("提交举报 / 争议") }
+                        PortalExpandable(showReportForm || reports.isEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ChoiceMenu("事项类型", reportKind, listOf("REPORT" to "举报", "DISPUTE" to "争议"), !saving) { reportKind = it }
+                                OutlinedTextField(reportNote, { reportNote = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("情况说明 *") })
+                                OutlinedButton(
+                                    onClick = { picker.launch("image/*") },
+                                    enabled = !saving,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text(if (pickedPhoto == null) "选择附件照片（可选）" else "已选照片 · 点击重选") }
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            saving = true
+                                            error = ""
+                                            notice = ""
+                                            try {
+                                                caseBoard = api.submitStaffDish(
+                                                    "/pet-cases/$taskId/records/report",
+                                                    mapOf("kind" to reportKind, "note" to reportNote.trim()),
+                                                    pickedPhoto,
+                                                )
+                                                reportNote = ""
+                                                pickedPhoto = null
+                                                showReportForm = false
+                                                notice = "已提交举报/争议，并自动关联至异常中心。"
+                                            } catch (failure: Exception) {
+                                                error = problem(failure)
+                                            } finally {
+                                                saving = false
+                                            }
+                                        }
+                                    },
+                                    enabled = !saving && reportNote.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("提交举报 / 争议") }
+                            }
+                        }
                     }
 
                     reports.forEach { rep ->
                         val reportId = rep.getLong("id")
                         val entries = rep.optJSONArray("entries")?.entries().orEmpty()
+                        val followInput = followNotes[reportId].orEmpty()
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text("${rep.field("kindLabel")} #$reportId · 异常 #${rep.getLong("incidentId")}", style = MaterialTheme.typography.titleSmall)
@@ -257,10 +285,10 @@ internal fun PetExtraSection(
                         }
                         if (rep.field("result").isNotBlank()) PortalInfoRow("处理结论", rep.field("result"))
                         entries.forEach { e ->
-                            PortalInfoRow("${e.field("kindLabel")} · ${e.field("author")}", "${e.field("note")}（${e.field("recordedAt")}）")
+                            PortalInfoRow("${e.field("kindLabel")}（${e.field("author")}）", "${e.field("note")}（${e.field("recordedAt")}）")
                         }
                         if (cb.optBoolean("canWrite")) {
-                            OutlinedTextField(followNote, { followNote = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("补充材料或申诉理由") })
+                            OutlinedTextField(followInput, { followNotes[reportId] = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("补充材料或申诉理由") })
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
                                     onClick = {
@@ -271,10 +299,10 @@ internal fun PetExtraSection(
                                             try {
                                                 caseBoard = api.submitStaffDish(
                                                     "/pet-cases/$taskId/records/$reportId",
-                                                    mapOf("kind" to "EVIDENCE", "note" to followNote.trim()),
+                                                    mapOf("kind" to "EVIDENCE", "note" to followInput.trim()),
                                                     pickedPhoto,
                                                 )
-                                                followNote = ""
+                                                followNotes.remove(reportId)
                                                 pickedPhoto = null
                                                 notice = "补充材料已提交。"
                                             } catch (failure: Exception) {
@@ -284,7 +312,7 @@ internal fun PetExtraSection(
                                             }
                                         }
                                     },
-                                    enabled = !saving && followNote.isNotBlank(),
+                                    enabled = !saving && followInput.isNotBlank(),
                                     modifier = Modifier.weight(1f),
                                 ) { Text("补充材料") }
                                 if (rep.optBoolean("canAppeal")) {
@@ -297,10 +325,10 @@ internal fun PetExtraSection(
                                                 try {
                                                     caseBoard = api.submitStaffDish(
                                                         "/pet-cases/$taskId/records/$reportId",
-                                                        mapOf("kind" to "APPEAL", "note" to followNote.trim()),
+                                                        mapOf("kind" to "APPEAL", "note" to followInput.trim()),
                                                         pickedPhoto,
                                                     )
-                                                    followNote = ""
+                                                    followNotes.remove(reportId)
                                                     pickedPhoto = null
                                                     notice = "申诉已提交管理员复核。"
                                                 } catch (failure: Exception) {
@@ -310,7 +338,7 @@ internal fun PetExtraSection(
                                                 }
                                             }
                                         },
-                                        enabled = !saving && followNote.isNotBlank(),
+                                        enabled = !saving && followInput.isNotBlank(),
                                         modifier = Modifier.weight(1f),
                                     ) { Text("提交申诉") }
                                 }
@@ -331,7 +359,7 @@ internal fun AdminPetAppealSection(
 ) {
     val scope = rememberCoroutineScope()
     var board by remember(incidentId) { mutableStateOf<JSONObject?>(null) }
-    var reviewNote by remember { mutableStateOf("") }
+    val reviewNotes = remember { mutableStateMapOf<Long, String>() }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
@@ -347,12 +375,14 @@ internal fun AdminPetAppealSection(
         Text("关联宠物举报与申诉复核", style = MaterialTheme.typography.titleMedium)
         if (notice.isNotEmpty()) PortalBanner(notice, isError = false)
         if (error.isNotEmpty()) PortalBanner(error, isError = true)
-        OutlinedTextField(reviewNote, { reviewNote = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("申诉复核结论") })
         reports.forEach { rep ->
             val entries = rep.optJSONArray("entries")?.entries().orEmpty()
             entries.forEach { e ->
-                PortalInfoRow("${e.field("kindLabel")} · ${e.field("author")}", "${e.field("note")}（${e.field("recordedAt")}）")
+                val eid = e.getLong("id")
+                PortalInfoRow("${e.field("kindLabel")}（${e.field("author")}）", "${e.field("note")}（${e.field("recordedAt")}）")
                 if (e.field("kind") == "APPEAL" && !e.optBoolean("reviewed")) {
+                    val noteVal = reviewNotes[eid].orEmpty()
+                    OutlinedTextField(noteVal, { reviewNotes[eid] = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("申诉复核结论") })
                     Button(
                         onClick = {
                             scope.launch {
@@ -361,11 +391,11 @@ internal fun AdminPetAppealSection(
                                 notice = ""
                                 try {
                                     board = api.send(
-                                        "/pet-cases/admin/incidents/$incidentId/appeals/${e.getLong("id")}/review",
+                                        "/pet-cases/admin/incidents/$incidentId/appeals/$eid/review",
                                         "POST",
-                                        JSONObject().put("note", reviewNote.trim().ifBlank { "管理员已完成申诉复核" }),
+                                        JSONObject().put("note", noteVal.trim().ifBlank { "管理员已完成申诉复核" }),
                                     )
-                                    reviewNote = ""
+                                    reviewNotes.remove(eid)
                                     notice = "申诉复核结论已登记。"
                                 } catch (failure: Exception) {
                                     if (failure is CancellationException) throw failure

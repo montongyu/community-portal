@@ -45,6 +45,7 @@ internal fun IncidentScreen(
     var notice by remember { mutableStateOf("") }
     var outcome by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var listFilter by remember { mutableStateOf("ALL") }
     var originTarget by remember { mutableStateOf<IncidentOriginTarget?>(null) }
 
     fun problem(failure: Exception, fallback: String = "暂时无法连接服务器，请重试。"): String {
@@ -163,10 +164,27 @@ internal fun IncidentScreen(
                     when (activePage) {
                         IncidentPage.List -> {
                             val list = incidents
-                            if (list != null && list.isEmpty()) {
-                                PortalEmptyCard("暂无与您相关的异常记录。")
+                            PortalSegmentedTabs(
+                                options = listOf("ALL" to "全部", "ACTIVE" to "处理中", "DONE" to "已完成"),
+                                selected = listFilter,
+                                onSelect = { listFilter = it },
+                                enabled = !busy,
+                            )
+                            val filtered = list.orEmpty().filter { inc ->
+                                val st = inc.field("statusLabel")
+                                val done = st.contains("完成") || st.contains("关闭") || st.contains("结案")
+                                when (listFilter) {
+                                    "ACTIVE" -> !done
+                                    "DONE" -> done
+                                    else -> true
+                                }
                             }
-                            list.orEmpty().forEach { inc ->
+                            if (list != null && filtered.isEmpty()) {
+                                PortalEmptyCard(
+                                    if (list.isEmpty()) "暂无与您相关的异常记录。" else "当前筛选条件下暂无异常记录。",
+                                )
+                            }
+                            filtered.forEach { inc ->
                                 val id = inc.optLong("id")
                                 PortalCard(onClick = {
                                     if (!busy) {
@@ -183,7 +201,11 @@ internal fun IncidentScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Text("异常 #$id · ${inc.field("categoryLabel")}", style = MaterialTheme.typography.titleMedium)
+                                        Text(
+                                            "异常 #$id · ${inc.field("categoryLabel")}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        )
                                         StatusPill(inc.field("statusLabel"), statusTone(inc.field("statusLabel")))
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -198,14 +220,10 @@ internal fun IncidentScreen(
                                     if (inc.field("description").isNotBlank()) {
                                         Text(inc.field("description"), style = MaterialTheme.typography.bodyMedium)
                                     }
-                                    Text(
-                                        listOf(inc.field("detectedAt"), inc.field("handler").takeIf { it.isNotBlank() }?.let { "负责人 $it" })
-                                            .filterNotNull()
-                                            .filter { it.isNotBlank() }
-                                            .joinToString(" · "),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
+                                    PortalInfoRow("发现时间", inc.field("detectedAt"))
+                                    if (inc.field("handler").isNotBlank()) {
+                                        PortalInfoRow("当前负责人", inc.field("handler"))
+                                    }
                                 }
                             }
                         }
@@ -217,8 +235,16 @@ internal fun IncidentScreen(
                                 val id = inc.optLong("id")
                                 val revision = current.optInt("revision", 0)
                                 PortalCard {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("异常 #$id · ${inc.field("categoryLabel")}", style = MaterialTheme.typography.titleLarge)
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "异常 #$id · ${inc.field("categoryLabel")}",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        )
                                         StatusPill(inc.field("statusLabel"), statusTone(inc.field("statusLabel")))
                                     }
                                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -294,24 +320,29 @@ internal fun IncidentScreen(
 
                                 val events = current.optJSONArray("events")?.entries().orEmpty()
                                 if (events.isNotEmpty()) {
-                                    Text("处理时间线", style = MaterialTheme.typography.titleMedium)
-                                    events.forEach { ev ->
-                                        PortalCard {
-                                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                                Text(ev.field("actionLabel"), style = MaterialTheme.typography.titleSmall)
-                                                Text(ev.field("happenedAt"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            }
-                                            val transition = listOf(ev.field("oldStatusLabel"), ev.field("newStatusLabel"))
-                                                .filter { it.isNotBlank() }.joinToString(" → ")
-                                            if (transition.isNotBlank()) {
-                                                Text(transition, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                            }
-                                            if (ev.field("feedbackOutcomeLabel").isNotBlank()) {
-                                                StatusPill(ev.field("feedbackOutcomeLabel"), statusTone(ev.field("feedbackOutcomeLabel")))
-                                            }
-                                            if (ev.field("publicNote").isNotBlank()) Text(ev.field("publicNote"))
-                                            if (ev.field("actorName").isNotBlank()) {
-                                                Text(ev.field("actorName"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    PortalCard {
+                                        Text("处理时间线", style = MaterialTheme.typography.titleMedium)
+                                        events.forEachIndexed { idx, ev ->
+                                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(ev.field("actionLabel"), style = MaterialTheme.typography.titleSmall)
+                                                    Text(ev.field("happenedAt"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                                val transition = listOf(ev.field("oldStatusLabel"), ev.field("newStatusLabel"))
+                                                    .filter { it.isNotBlank() }.joinToString(" → ")
+                                                if (transition.isNotBlank()) {
+                                                    Text(transition, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                                                }
+                                                if (ev.field("feedbackOutcomeLabel").isNotBlank()) {
+                                                    StatusPill(ev.field("feedbackOutcomeLabel"), statusTone(ev.field("feedbackOutcomeLabel")))
+                                                }
+                                                if (ev.field("publicNote").isNotBlank()) {
+                                                    Text(ev.field("publicNote"), style = MaterialTheme.typography.bodyMedium)
+                                                }
+                                                if (ev.field("actorName").isNotBlank()) {
+                                                    Text(ev.field("actorName"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
                                             }
                                         }
                                     }

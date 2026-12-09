@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -491,9 +492,22 @@ internal fun AccountScreen(
                                 }
                                 when (activeScreen) {
                                     Screen.Loading -> {
-                                        Heading("检查登录状态")
-                                        Button(onClick = { call { enter(api.session()) } }, enabled = !busy) { Text("重试") }
-                                        if (!busy) TextButton(onClick = { navigate(Screen.Login) }) { Text("返回登录") }
+                                        PortalCard {
+                                            Text("检查登录状态", style = MaterialTheme.typography.titleMedium)
+                                            Button(
+                                                onClick = { call { enter(api.session()) } },
+                                                enabled = !busy,
+                                                shape = RoundedCornerShape(12.dp),
+                                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                                            ) { Text("重试") }
+                                            if (!busy) {
+                                                OutlinedButton(
+                                                    onClick = { navigate(Screen.Login) },
+                                                    shape = RoundedCornerShape(12.dp),
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                ) { Text("返回登录") }
+                                            }
+                                        }
                                     }
                                     Screen.Login -> LoginForm(busy, onLogin = { username, password ->
                                         if (username.isBlank() || password.isEmpty()) {
@@ -523,7 +537,6 @@ internal fun AccountScreen(
                                         } },
                                         upload = { upload.launch("image/*") },
                                         password = { navigate(Screen.Password) },
-                                        households = { navigate(Screen.Households) },
                                         serverSettings = connectionScreen,
                                         signOut = { call {
                                             runCatching { api.send("/logout", "POST") }
@@ -713,7 +726,7 @@ internal fun AccountScreen(
             onDismissRequest = { activeDueDose = null },
             title = { Text("该吃药了 · ${due.field("remindTime")}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = due.field("medicineName"),
                         style = MaterialTheme.typography.titleMedium,
@@ -725,6 +738,14 @@ internal fun AccountScreen(
                             .joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                     )
+                    OutlinedButton(
+                        onClick = {
+                            snoozeDoseAlert(context, planId, 10L)
+                            activeDueDose = null
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("10 分钟后再提醒") }
                 }
             },
             confirmButton = {
@@ -739,16 +760,8 @@ internal fun AccountScreen(
                 }
             },
             dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = {
-                        snoozeDoseAlert(context, planId, 10L)
-                        activeDueDose = null
-                    }) {
-                        Text("10 分钟后再提醒")
-                    }
-                    TextButton(onClick = { activeDueDose = null }) {
-                        Text("关闭")
-                    }
+                TextButton(onClick = { activeDueDose = null }) {
+                    Text("关闭")
                 }
             },
         )
@@ -1135,36 +1148,47 @@ private fun WarmQuickDock(
         Triple("邻里互助", serviceStyle("邻里互助"), onOpenMutual),
         Triple("报修便民", serviceStyle("报修与便民"), onOpenRepairs),
     )
-    Row(
+    val elderMode = LocalElderMode.current
+    val rows = if (elderMode) entries.chunked(3) else listOf(entries)
+    Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        entries.forEach { (label, style, action) ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(enabled = !busy, onClick = action)
-                    .padding(vertical = 6.dp, horizontal = 2.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+        rows.forEach { rowEntries ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                PortalIconBadge(
-                    icon = style.icon,
-                    background = style.bg,
-                    foreground = style.fg,
-                    sizeDp = 46,
-                    cornerDp = 15,
-                )
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                rowEntries.forEach { (label, style, action) ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(enabled = !busy, onClick = action)
+                            .padding(vertical = 6.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        PortalIconBadge(
+                            icon = style.icon,
+                            background = style.bg,
+                            foreground = style.fg,
+                            sizeDp = 46,
+                            cornerDp = 15,
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                        )
+                    }
+                }
+                if (elderMode) {
+                    repeat(3 - rowEntries.size) { Spacer(Modifier.weight(1f)) }
+                }
             }
         }
     }
@@ -1491,7 +1515,6 @@ private fun RegisterForm(
             ) { Text("提交注册") }
         }
     }
-    TextButton(onClick = cancel, enabled = !busy) { Text("‹ 返回登录") }
 }
 
 private enum class WorkspacePage(val label: String, val icon: PortalIconKind) {
@@ -1512,7 +1535,7 @@ private fun workspacePages(role: String) = when (role) {
 private fun workspaceItems(role: String, page: WorkspacePage): List<String> = when (role) {
     "RESIDENT" -> when (page) {
         WorkspacePage.Home -> listOf("健康与用药", "家庭日历", "邻里互助", "社区助餐")
-        WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "健康与用药", "水电账单", "异常中心")
+        WorkspacePage.Services -> listOf("报修与便民", "社区助餐", "宠物照护", "邻里互助", "健康与用药", "水电账单", "周期计划", "异常中心")
         WorkspacePage.Schedule -> listOf("家庭日历", "周期计划")
         else -> emptyList()
     }
@@ -1852,6 +1875,12 @@ private fun Workspace(
 
 internal fun JSONObject.field(name: String): String = if (isNull(name)) "" else optString(name)
 
+private enum class ProfileTab(val label: String) {
+    Basic("基本资料"),
+    Avatar("头像设置"),
+    Security("账号安全"),
+}
+
 @Composable
 private fun ProfileForm(
     profile: JSONObject,
@@ -1861,10 +1890,10 @@ private fun ProfileForm(
     chooseAvatar: (String) -> Unit,
     upload: () -> Unit,
     password: () -> Unit,
-    households: () -> Unit,
     serverSettings: () -> Unit,
     signOut: () -> Unit,
 ) {
+    var activeTab by rememberSaveable { mutableStateOf(ProfileTab.Basic) }
     var name by remember(profile.field("displayName")) { mutableStateOf(profile.field("displayName")) }
     var phone by remember(profile.field("phone")) { mutableStateOf(profile.field("phone")) }
     var email by remember(profile.field("email")) { mutableStateOf(profile.field("email")) }
@@ -1900,102 +1929,115 @@ private fun ProfileForm(
                     )
                     StatusPill(profile.getString("roleName"), PortalTone.Primary)
                 }
-                Text(
-                    profile.getString("communityName") + " · 账号 " + profile.getString("username"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
-        if (profile.field("role") == "RESIDENT") {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            OutlinedButton(
-                onClick = households,
-                enabled = !busy,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("家庭档案与授权") }
-        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PortalInfoRow("登录账号", profile.getString("username"))
+        PortalInfoRow("所属社区", profile.getString("communityName"))
     }
-    PortalCard {
-        Text("基本资料", style = MaterialTheme.typography.titleMedium)
-        Entry("姓名", name, { name = it }, !busy)
-        Entry("手机号", phone, { phone = it }, !busy)
-        Entry("邮箱", email, { email = it }, !busy)
-        Button(
-            onClick = { save(obj("displayName" to name, "phone" to phone, "email" to email)) },
-            enabled = !busy,
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(46.dp),
-        ) { Text("保存个人资料") }
-    }
-    PortalCard {
-        Text("预设头像与安全", style = MaterialTheme.typography.titleMedium)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            choices.chunked(3).forEach { rowChoices ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rowChoices.forEach { (id, label) ->
-                        val selected = id == currentAvatarId
-                        Surface(
-                            onClick = { chooseAvatar(id) },
+
+    PortalSegmentedTabs(
+        options = ProfileTab.entries.map { it to it.label },
+        selected = activeTab,
+        onSelect = { activeTab = it },
+        enabled = !busy,
+    )
+
+    PortalTabContent(activeTab) { tab ->
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (tab) {
+                ProfileTab.Basic -> {
+                    PortalCard {
+                        Text("基本资料", style = MaterialTheme.typography.titleMedium)
+                        Entry("姓名", name, { name = it }, !busy)
+                        Entry("手机号", phone, { phone = it }, !busy)
+                        Entry("邮箱", email, { email = it }, !busy)
+                        Button(
+                            onClick = { save(obj("displayName" to name, "phone" to phone, "email" to email)) },
                             enabled = !busy,
-                            modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                            border = BorderStroke(
-                                if (selected) 1.5.dp else 1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            ),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                PortalAvatar(id, currentInitial, null, label, Modifier.size(40.dp))
-                                Text(
-                                    label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text("保存个人资料") }
+                    }
+                }
+                ProfileTab.Avatar -> {
+                    PortalCard {
+                        Text("选择预设头像", style = MaterialTheme.typography.titleMedium)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            choices.chunked(3).forEach { rowChoices ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    rowChoices.forEach { (id, label) ->
+                                        val selected = id == currentAvatarId
+                                        Surface(
+                                            onClick = { chooseAvatar(id) },
+                                            enabled = !busy,
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                                            border = BorderStroke(
+                                                if (selected) 1.5.dp else 1.dp,
+                                                if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                            ),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                            ) {
+                                                PortalAvatar(id, currentInitial, null, label, Modifier.size(40.dp))
+                                                Text(
+                                                    label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(3 - rowChoices.size) { Spacer(Modifier.weight(1f)) }
+                                }
                             }
                         }
+                        Spacer(Modifier.height(2.dp))
+                        OutlinedButton(
+                            onClick = upload,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text("上传自定义头像") }
                     }
-                    repeat(3 - rowChoices.size) { Spacer(Modifier.weight(1f)) }
+                }
+                ProfileTab.Security -> {
+                    PortalCard {
+                        Text("安全与连接设置", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(
+                            onClick = password,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text("修改登录密码") }
+                        OutlinedButton(
+                            onClick = serverSettings,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text("设置后端服务器地址") }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        OutlinedButton(
+                            onClick = signOut,
+                            enabled = !busy,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                        ) { Text("退出登录") }
+                    }
                 }
             }
         }
-        Spacer(Modifier.height(2.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(
-                onClick = upload,
-                enabled = !busy,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f),
-            ) { Text("上传自定义头像") }
-            OutlinedButton(
-                onClick = password,
-                enabled = !busy,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f),
-            ) { Text("修改密码") }
-        }
-    }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        TextButton(onClick = serverSettings, enabled = !busy) { Text("设置后端地址") }
-        OutlinedButton(
-            onClick = signOut,
-            enabled = !busy,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
-        ) { Text("退出登录") }
     }
 }
 
@@ -2016,5 +2058,4 @@ private fun PasswordForm(busy: Boolean, back: () -> Unit, save: (JSONObject) -> 
             modifier = Modifier.fillMaxWidth().height(46.dp),
         ) { Text("保存新密码") }
     }
-    TextButton(onClick = back, enabled = !busy) { Text("‹ 取消") }
 }

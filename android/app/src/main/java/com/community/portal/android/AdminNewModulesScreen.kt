@@ -61,6 +61,7 @@ internal fun AdminCommunityMapScreen(
     var windowDays by rememberSaveable { mutableIntStateOf(14) }
     var snapshot by remember { mutableStateOf<JSONObject?>(null) }
     var zoneDetail by remember { mutableStateOf<JSONObject?>(null) }
+    var loadingZone by remember { mutableStateOf(false) }
     var reload by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -163,7 +164,7 @@ internal fun AdminCommunityMapScreen(
                                 }
                             }
 
-                            Text("楼栋热力分区（点击查看近 14 天明细）", style = MaterialTheme.typography.titleMedium)
+                            Text("楼栋热力分区（点击查看近 $windowDays 天明细）", style = MaterialTheme.typography.titleMedium)
                             val zones = data.optJSONArray("zones")?.entries().orEmpty()
                             if (zones.isEmpty()) {
                                 PortalEmptyCard("统计窗口内暂无楼栋工单分布。")
@@ -182,12 +183,17 @@ internal fun AdminCommunityMapScreen(
                                             PortalCard(
                                                 modifier = Modifier.weight(1f),
                                                 onClick = {
-                                                    val code = zone.field("code")
-                                                    scope.launch {
-                                                        try {
-                                                            zoneDetail = api.get("/admin/community-map/zones/$code")
-                                                        } catch (failure: Exception) {
-                                                            error = problem(failure)
+                                                    if (!loadingZone) {
+                                                        val code = zone.field("code")
+                                                        loadingZone = true
+                                                        scope.launch {
+                                                            try {
+                                                                zoneDetail = api.get("/admin/community-map/zones/$code?days=$windowDays")
+                                                            } catch (failure: Exception) {
+                                                                error = problem(failure)
+                                                            } finally {
+                                                                loadingZone = false
+                                                            }
                                                         }
                                                     }
                                                 },
@@ -236,7 +242,7 @@ internal fun AdminCommunityMapScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (events.isEmpty()) {
-                        Text("近 14 天暂无服务记录。", style = MaterialTheme.typography.bodySmall)
+                        Text("近 $windowDays 天暂无服务记录。", style = MaterialTheme.typography.bodySmall)
                     } else {
                         events.forEachIndexed { idx, ev ->
                             if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -430,11 +436,7 @@ internal fun AdminMutualGiftsScreen(
                             )
                         }
                         if (rows.isEmpty()) {
-                            Text(
-                                "该月份暂无已确认的互助记录。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            PortalEmptyCard("该月份暂无已确认的互助记录。")
                         } else {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             rows.forEachIndexed { idx, row ->
@@ -459,21 +461,19 @@ internal fun AdminMutualGiftsScreen(
                                         )
                                     }
                                     if (hasAward) {
-                                        val pillBg = if (claimed) Color(0xFFEAF4ED) else Color(0xFFFDF4E3)
-                                        val pillBorder = if (claimed) Color(0xFF4F8A63) else Color(0xFFD9A441)
-                                        val pillText = if (claimed) Color(0xFF2F6242) else Color(0xFF8A5B12)
+                                        val pillTone = if (claimed) PortalTone.Success else PortalTone.Warning
                                         val claimedAt = row.field("claimedAt")
                                         val shortTime = if (claimedAt.length >= 16) claimedAt.substring(5, 16) else claimedAt
                                         Surface(
                                             onClick = { toggleClaimed(awardId) },
                                             enabled = !busy,
                                             shape = RoundedCornerShape(999.dp),
-                                            color = pillBg,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, pillBorder),
+                                            color = pillTone.backgroundColor(),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, pillTone.contentColor().copy(alpha = 0.4f)),
                                         ) {
                                             Text(
                                                 text = if (claimed) "已领取 $shortTime" else "待领取",
-                                                color = pillText,
+                                                color = pillTone.contentColor(),
                                                 style = MaterialTheme.typography.labelMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

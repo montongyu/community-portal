@@ -204,12 +204,13 @@ internal fun AdminBillsScreen(api: AccountApi, onBack: () -> Unit, onExpired: ()
         AdminBillPage.Correction -> "账单详情"
     }
     val enabled = !loading && !working
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         PortalTopBar(title, backLabel, ::back, loading || working,
             actionLabel = if (page != AdminBillPage.Correction) "刷新" else null,
             onAction = { error = ""; attempt++ })
-        if (error.isNotBlank()) PortalBanner(error, true, Modifier.padding(12.dp))
-        if (notice.isNotBlank()) PortalBanner(notice, false, Modifier.padding(12.dp))
+        if (error.isNotBlank()) PortalBanner(error, true, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        if (notice.isNotBlank()) PortalBanner(notice, false, Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         PortalPageTransition(page, Modifier.weight(1f), page != AdminBillPage.List) { visible ->
             val scroll = when (visible) {
                 AdminBillPage.List -> listScroll
@@ -220,12 +221,20 @@ internal fun AdminBillsScreen(api: AccountApi, onBack: () -> Unit, onExpired: ()
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (visible) {
                     AdminBillPage.List -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = enabled, onClick = {
-                                draft = BillDraft()
-                                navigate(AdminBillPage.New)
-                            }) { Text("录入账单") }
-                            OutlinedButton(enabled = enabled, onClick = { showingReminders = true }) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = enabled,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    draft = BillDraft()
+                                    navigate(AdminBillPage.New)
+                                },
+                            ) { Text("录入账单") }
+                            OutlinedButton(
+                                enabled = enabled,
+                                modifier = Modifier.weight(1f),
+                                onClick = { showingReminders = true },
+                            ) {
                                 Text("人工提醒")
                             }
                         }
@@ -277,7 +286,7 @@ internal fun AdminBillsScreen(api: AccountApi, onBack: () -> Unit, onExpired: ()
                         PortalCard {
                             AdminBillSummary(bill)
                             current?.let { PortalInfoRow("资料来源", it.field("source")) }
-                            if (current != null) OutlinedButton(enabled = enabled, onClick = {
+                            if (current != null) OutlinedButton(enabled = enabled, modifier = Modifier.fillMaxWidth(), onClick = {
                                 draft = BillDraft(version = version, amount = current.money("amountDue"),
                                     due = current.field("dueDate"), source = current.field("source"))
                                 navigate(AdminBillPage.Correction)
@@ -293,19 +302,35 @@ internal fun AdminBillsScreen(api: AccountApi, onBack: () -> Unit, onExpired: ()
                             if (pending.optBoolean("hasReceipt")) TextButton(enabled = enabled,
                                 onClick = { showReceipt(pending.getLong("id")) }) { Text("查看缴费凭证") }
                             BillField("核对依据或退回理由", basis, { basis = it.take(400) }, enabled, multiline = true)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                listOf("CONFIRMED" to "核对通过", "RETURNED" to "退回补充").forEach { (decision, label) ->
-                                    OutlinedButton(enabled = enabled && basis.isNotBlank(), onClick = {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    enabled = enabled && basis.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
                                         perform {
                                             detail = api.send("/admin/bills/$id/review", "POST", JSONObject()
                                                 .put("version", pending.getInt("versionNo"))
-                                                .put("feedbackId", pending.getLong("id")).put("decision", decision)
+                                                .put("feedbackId", pending.getLong("id")).put("decision", "CONFIRMED")
                                                 .put("basis", basis.trim()))
                                             basis = ""
-                                            notice = if (decision == "CONFIRMED") "缴费反馈已核对。" else "已退回居民补充。"
+                                            notice = "缴费反馈已核对。"
                                         }
-                                    }) { Text(label) }
-                                }
+                                    },
+                                ) { Text("核对通过") }
+                                OutlinedButton(
+                                    enabled = enabled && basis.isNotBlank(),
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        perform {
+                                            detail = api.send("/admin/bills/$id/review", "POST", JSONObject()
+                                                .put("version", pending.getInt("versionNo"))
+                                                .put("feedbackId", pending.getLong("id")).put("decision", "RETURNED")
+                                                .put("basis", basis.trim()))
+                                            basis = ""
+                                            notice = "已退回居民补充。"
+                                        }
+                                    },
+                                ) { Text("退回补充") }
                             }
                         }
                         historyState.SaveableStateProvider(id) {
@@ -325,6 +350,7 @@ internal fun AdminBillsScreen(api: AccountApi, onBack: () -> Unit, onExpired: ()
                 }
             }
         }
+    }
     }
     receipt?.let { BillReceiptDialog(it) { receipt = null } }
 }
@@ -368,6 +394,6 @@ private fun AdminBillEditor(draft: BillDraft, accounts: List<JSONObject>, create
         BillField("资料来源", draft.source, { change(draft.copy(source = it.take(400))) }, enabled, multiline = true)
         if (!create) BillField("更正原因", draft.reason, { change(draft.copy(reason = it.take(400))) },
             enabled, multiline = true)
-        Button(onClick = save, enabled = enabled) { Text(if (create) "保存账单" else "保存更正") }
+        Button(onClick = save, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text(if (create) "保存账单" else "保存更正") }
     }
 }

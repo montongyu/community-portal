@@ -231,7 +231,7 @@ internal fun FamilyCalendarScreen(api: AccountApi, onBack: () -> Unit, onExpired
                         val ym = YearMonth.parse(it.field("month"))
                         "${ym.year} 年 ${ym.monthValue} 月"
                     } ?: "家庭日历"
-                    Column {
+                    Column(Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(headerText, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         view?.let {
                             Text(
@@ -393,9 +393,25 @@ internal fun FamilyCalendarScreen(api: AccountApi, onBack: () -> Unit, onExpired
                                     )
                                     if (target?.category != CalendarCategory.MEMO) {
                                         val subject = row.getJSONObject("subject").field("label")
-                                        val meta = listOf(subject, row.field("status")).filter { it.isNotBlank() }.joinToString(" · ")
-                                        if (meta.isNotBlank()) {
-                                            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        val statusLabel = row.field("status")
+                                        if (subject.isNotBlank() || statusLabel.isNotBlank()) {
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                if (subject.isNotBlank()) {
+                                                    Text(
+                                                        subject,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                                if (statusLabel.isNotBlank()) {
+                                                    StatusPill(statusLabel, statusTone(statusLabel))
+                                                }
+                                            }
                                         }
                                         if (row.field("nextStep").isNotBlank()) {
                                             Text(row.field("nextStep"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -423,7 +439,7 @@ private fun MonthGrid(days: List<JSONObject>, selected: String, today: String, e
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth()) {
             listOf("一", "二", "三", "四", "五", "六", "日").forEach { day ->
-                Box(Modifier.weight(1f).height(30.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
                     Text("周$day", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
@@ -431,7 +447,7 @@ private fun MonthGrid(days: List<JSONObject>, selected: String, today: String, e
         for (week in days.chunked(7)) {
             Row(Modifier.fillMaxWidth()) {
                 for (day in week) {
-                    val cell = Modifier.weight(1f).height(46.dp).padding(1.dp)
+                    val cell = Modifier.weight(1f).heightIn(min = 48.dp).padding(1.dp)
                     if (!day.optBoolean("inMonth")) {
                         Box(cell)
                         continue
@@ -503,9 +519,16 @@ private fun MemoDialog(draft: MemoDraft, saving: Boolean, uncertain: Boolean, er
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (draft.mode) {
                 MemoMode.Read -> {
-                    Text(draft.date + " · 全天")
-                    Text(draft.title, style = MaterialTheme.typography.titleMedium)
-                    if (draft.body.isNotBlank()) Text(draft.body)
+                    StatusPill("全天 · ${draft.date}", PortalTone.Neutral)
+                    Text(draft.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    if (draft.body.isNotBlank()) Text(draft.body, style = MaterialTheme.typography.bodyMedium)
+                    OutlinedButton(
+                        enabled = !saving,
+                        onClick = { change(draft.copy(mode = MemoMode.Delete)) },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("删除备忘录") }
                 }
                 MemoMode.Edit -> {
                     PortalDateChoice("备忘录日期", draft.date, !saving && !uncertain) { change(draft.copy(date = it)) }
@@ -514,7 +537,7 @@ private fun MemoDialog(draft: MemoDraft, saving: Boolean, uncertain: Boolean, er
                     OutlinedTextField(draft.body, { change(draft.copy(body = it)) }, Modifier.fillMaxWidth(),
                         label = { Text("内容（选填）") }, enabled = !saving && !uncertain, minLines = 2, maxLines = 6)
                 }
-                MemoMode.Delete -> Text("删除 ${draft.date} 的「${draft.title}」？")
+                MemoMode.Delete -> Text("确认删除 ${draft.date} 的「${draft.title}」吗？")
             }
             if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         }
@@ -522,12 +545,16 @@ private fun MemoDialog(draft: MemoDraft, saving: Boolean, uncertain: Boolean, er
         when (draft.mode) {
             MemoMode.Read -> Button(enabled = !saving, onClick = { change(draft.copy(mode = MemoMode.Edit)) }) { Text("编辑备忘录") }
             MemoMode.Edit -> Button(enabled = !saving && !uncertain, onClick = save) { Text("保存备忘录") }
-            MemoMode.Delete -> Button(enabled = !saving, onClick = save) { Text("确认删除") }
+            MemoMode.Delete -> Button(
+                enabled = !saving,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                onClick = save,
+            ) { Text("确认删除") }
         }
     }, dismissButton = {
-        if (draft.mode == MemoMode.Read) {
-            TextButton(enabled = !saving, onClick = { change(draft.copy(mode = MemoMode.Delete)) }) { Text("删除备忘录") }
-        }
         TextButton(enabled = !saving, onClick = {
             if (draft.mode == MemoMode.Delete) change(draft.copy(mode = MemoMode.Read)) else close()
         }) { Text(if (draft.mode == MemoMode.Read) "关闭" else "取消") }

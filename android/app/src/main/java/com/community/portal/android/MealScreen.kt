@@ -285,15 +285,16 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                 MealPage.Menu -> LazyColumn(state = menuScroll, contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
+                        PortalSegmentedTabs(
+                            options = listOf(MealPage.Menu to "社区菜单", MealPage.Orders to "我的订单"),
+                            selected = MealPage.Menu,
+                            onSelect = { next -> if (next == MealPage.Orders) navigate(MealPage.Orders) },
+                            enabled = !saving,
+                        )
+                    }
+                    item {
                         PortalCard {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text("选择餐厅与时段", style = MaterialTheme.typography.titleMedium)
-                                OutlinedButton(onClick = { navigate(MealPage.Orders) }) { Text("我的订单") }
-                            }
+                            Text("选择餐厅与时段", style = MaterialTheme.typography.titleMedium)
                             val restaurants = choices?.entries("restaurants").orEmpty()
                             val diners = choices?.entries("diners").orEmpty()
                             if (choices != null && restaurants.isEmpty()) Text("本社区暂无开放餐厅。", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -386,6 +387,16 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                 }
                 MealPage.Orders -> LazyColumn(state = ordersScroll, contentPadding = PaddingValues(vertical = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (!uncertain) {
+                        item {
+                            PortalSegmentedTabs(
+                                options = listOf(MealPage.Menu to "社区菜单", MealPage.Orders to "我的订单"),
+                                selected = MealPage.Orders,
+                                onSelect = { next -> if (next == MealPage.Menu) navigate(MealPage.Menu) },
+                                enabled = !saving,
+                            )
+                        }
+                    }
                     val entries = orders?.entries("entries").orEmpty()
                     if (orders != null && entries.isEmpty() && !loadingOrder) item { PortalEmptyCard("暂无可查看的助餐订单。") }
                     items(entries, key = { it.getLong("id") }) { entry ->
@@ -412,12 +423,12 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                     val last = orders?.optInt("lastPage", 1) ?: 1
                     if (last > 1) item {
                         val current = orders?.optInt("page", 1) ?: 1
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             TextButton(enabled = !loadingOrder && current > 1, onClick = {
                                 orderPage = current - 1
                                 scope.launch { ordersScroll.scrollToItem(0) }
                             }) { Text("上一页") }
-                            Text("$current / $last", Modifier.padding(top = 12.dp))
+                            Text("$current / $last", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             TextButton(enabled = !loadingOrder && current < last, onClick = {
                                 orderPage = current + 1
                                 scope.launch { ordersScroll.scrollToItem(0) }
@@ -456,19 +467,27 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                     }
                                 }
                             }
-                            item { Text("办理进度", style = MaterialTheme.typography.titleMedium) }
-                            items(value.entries("events")) { event ->
-                                PortalCard {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text(event.field("statusLabel"), style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            event.field("occurredAt").replace("T", " ").take(16),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
+                            val timeline = value.entries("events")
+                            if (timeline.isNotEmpty()) {
+                                item {
+                                    PortalCard {
+                                        Text("办理进度", style = MaterialTheme.typography.titleMedium)
+                                        timeline.forEachIndexed { idx, event ->
+                                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                    Text(event.field("statusLabel"), style = MaterialTheme.typography.titleSmall)
+                                                    Text(
+                                                        event.field("occurredAt").replace("T", " ").take(16),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                Text(event.field("operator"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                if (event.field("note").isNotBlank()) Text(event.field("note"), style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                        }
                                     }
-                                    Text(event.field("operator"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (event.field("note").isNotBlank()) Text(event.field("note"))
                                 }
                             }
                         }
@@ -822,31 +841,33 @@ private fun MealDishDetailSheet(
                         )
                     }
                 }
-                if (showProof) {
-                    if (proofLoading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    } else if (proofBitmap != null) {
-                        Image(
-                            bitmap = proofBitmap!!.asImageBitmap(),
-                            contentDescription = "食材证明",
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 260.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Fit,
-                        )
-                    } else if (!dish.optBoolean("hasProof")) {
-                        Text(
-                            dish.field("proofNote").ifBlank { "暂无证明图片。" },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Text(
-                            "暂无法加载证明图片。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                PortalExpandable(showProof) {
+                    Column(Modifier.padding(top = 6.dp)) {
+                        if (proofLoading) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        } else if (proofBitmap != null) {
+                            Image(
+                                bitmap = proofBitmap!!.asImageBitmap(),
+                                contentDescription = "食材证明",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(max = 260.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Fit,
+                            )
+                        } else if (!dish.optBoolean("hasProof")) {
+                            Text(
+                                dish.field("proofNote").ifBlank { "暂无证明图片。" },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                "暂无法加载证明图片。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                 }
             }

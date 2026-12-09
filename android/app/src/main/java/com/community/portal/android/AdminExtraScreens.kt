@@ -194,6 +194,7 @@ internal fun AdminExtraWorkScreen(
         }
     }
 
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         PortalTopBar(
             title = if (selectedId > 0L) "${module.title} #$selectedId" else module.title,
@@ -220,7 +221,7 @@ internal fun AdminExtraWorkScreen(
                         PortalCard {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("${inc.field("sourceLabel")} · ${inc.field("categoryLabel")}", style = MaterialTheme.typography.titleMedium)
-                                StatusPill(inc.field("statusLabel"), PortalTone.Warning)
+                                StatusPill(inc.field("statusLabel"), statusTone(inc.field("statusLabel")))
                             }
                             PortalInfoRow("严重程度", inc.field("severityLabel"))
                             PortalInfoRow("发现时间", inc.field("detectedAt"))
@@ -346,14 +347,16 @@ internal fun AdminExtraWorkScreen(
                                     reload++
                                 })
                         }
-                        if (loadedIncidentFilter != appliedIncidentFilter) return@Column
+                        if (loadedIncidentFilter != appliedIncidentFilter) {
+                            PortalEmptyCard("正在加载筛选结果…")
+                        } else {
                         val incidents = data.optJSONArray("incidents")?.entries().orEmpty()
                         if (incidents.isEmpty()) PortalEmptyCard("暂无符合条件的异常。")
                         incidents.forEach { inc ->
                             PortalCard(onClick = { if (!loading) selectedId = inc.getLong("id") }) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("#${inc.getLong("id")} · ${inc.field("categoryLabel")}", style = MaterialTheme.typography.titleMedium)
-                                    StatusPill(inc.field("statusLabel"), PortalTone.Warning)
+                                    StatusPill(inc.field("statusLabel"), statusTone(inc.field("statusLabel")))
                                 }
                                 val source = inc.field("sourceLabel") + inc.field("sourceId")
                                     .takeIf { it.isNotBlank() }?.let { " #$it" }.orEmpty()
@@ -362,6 +365,7 @@ internal fun AdminExtraWorkScreen(
                                 PortalInfoRow("负责人", inc.field("handler").ifBlank { "待分派" })
                                 Text(inc.field("description"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
                         }
                     }
 
@@ -374,152 +378,175 @@ internal fun AdminExtraWorkScreen(
                         var resEvidence by remember { mutableStateOf("") }
                         var reqVerifyNote by remember { mutableStateOf("") }
 
-                        PortalCard {
-                            Text("居民宠物发布核验申请（${residentReqs.size}）", style = MaterialTheme.typography.titleMedium)
-                            if (residentReqs.isEmpty()) {
-                                Text("暂无居民自主发起的住户核验申请。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            } else {
-                                OutlinedTextField(
-                                    value = reqVerifyNote,
-                                    onValueChange = { reqVerifyNote = it },
-                                    label = { Text("核验依据 / 驳回理由（驳回时必填）") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = !saving,
-                                )
-                                residentReqs.forEach { req ->
-                                    val rId = req.getLong("id")
-                                    val rStatus = req.field("status")
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text("${req.field("displayName")} · ${req.field("username")}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                                        StatusPill(
-                                            when (rStatus) {
-                                                "APPROVED" -> "已通过"
-                                                "REJECTED" -> "已驳回"
-                                                else -> "待审核"
-                                            },
-                                            when (rStatus) {
-                                                "APPROVED" -> PortalTone.Success
-                                                "REJECTED" -> PortalTone.Danger
-                                                else -> PortalTone.Warning
-                                            },
-                                        )
+                        var qualTab by remember { mutableStateOf("RESIDENT") }
+                        PortalSegmentedTabs(
+                            options = listOf(
+                                "RESIDENT" to "居民核验(${residentReqs.size})",
+                                "CARER" to "照护资格(${entries.size})",
+                                "MANUAL" to "手动登记",
+                            ),
+                            selected = qualTab,
+                            onSelect = { qualTab = it },
+                            enabled = !saving,
+                        )
+                        PortalTabContent(qualTab) { tabKey ->
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                when (tabKey) {
+                                    "RESIDENT" -> {
+                                        if (residentReqs.isEmpty()) {
+                                            PortalEmptyCard("暂无居民自主发起的住户核验申请。")
+                                        } else {
+                                            PortalCard {
+                                                OutlinedTextField(
+                                                    value = reqVerifyNote,
+                                                    onValueChange = { reqVerifyNote = it },
+                                                    label = { Text("核验依据 / 驳回理由（驳回时必填）") },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    enabled = !saving,
+                                                )
+                                            }
+                                            residentReqs.forEach { req ->
+                                                val rId = req.getLong("id")
+                                                val rStatus = req.field("status")
+                                                PortalCard {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text("${req.field("displayName")} · ${req.field("username")}", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                                                        StatusPill(
+                                                            when (rStatus) {
+                                                                "APPROVED" -> "已通过"
+                                                                "REJECTED" -> "已驳回"
+                                                                else -> "待审核"
+                                                            },
+                                                            when (rStatus) {
+                                                                "APPROVED" -> PortalTone.Success
+                                                                "REJECTED" -> PortalTone.Danger
+                                                                else -> PortalTone.Warning
+                                                            },
+                                                        )
+                                                    }
+                                                    PortalInfoRow("关联家庭", req.field("households").ifBlank { "暂未关联家庭档案" })
+                                                    if (req.field("phone").isNotBlank()) PortalInfoRow("联系电话", req.field("phone"))
+                                                    if (req.field("note").isNotBlank()) PortalInfoRow("居民说明", req.field("note"))
+                                                    PortalInfoRow("提交时间", req.field("submittedAt"))
+                                                    if (rStatus == "PENDING") {
+                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            Button(
+                                                                onClick = {
+                                                                    submit(
+                                                                        "/admin/pets/resident-verifications/$rId",
+                                                                        JSONObject().put("decision", "APPROVED").put("note", reqVerifyNote.trim()),
+                                                                        "已通过居民 ${req.field("displayName")} 的核验申请。",
+                                                                        updateList = true,
+                                                                    ) { reqVerifyNote = "" }
+                                                                },
+                                                                enabled = !saving,
+                                                                modifier = Modifier.weight(1f),
+                                                            ) { Text("通过核验") }
+                                                            OutlinedButton(
+                                                                onClick = {
+                                                                    if (reqVerifyNote.isBlank()) {
+                                                                        error = "驳回核验申请时请填写驳回理由。"
+                                                                    } else {
+                                                                        submit(
+                                                                            "/admin/pets/resident-verifications/$rId",
+                                                                            JSONObject().put("decision", "REJECTED").put("note", reqVerifyNote.trim()),
+                                                                            "已驳回核验申请。",
+                                                                            updateList = true,
+                                                                        ) { reqVerifyNote = "" }
+                                                                    }
+                                                                },
+                                                                enabled = !saving,
+                                                                modifier = Modifier.weight(1f),
+                                                            ) { Text("驳回") }
+                                                        }
+                                                    } else if (req.field("reviewNote").isNotBlank()) {
+                                                        PortalInfoRow("审核结果", "${req.field("reviewer")} · ${req.field("reviewNote")}")
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
-                                    PortalInfoRow("关联家庭", req.field("households").ifBlank { "暂未关联家庭档案" })
-                                    if (req.field("phone").isNotBlank()) PortalInfoRow("联系电话", req.field("phone"))
-                                    if (req.field("note").isNotBlank()) PortalInfoRow("居民说明", req.field("note"))
-                                    PortalInfoRow("提交时间", req.field("submittedAt"))
-                                    if (rStatus == "PENDING") {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    "CARER" -> {
+                                        if (entries.isEmpty()) {
+                                            PortalEmptyCard("暂无照护者资格申请。")
+                                        } else {
+                                            PortalCard {
+                                                OutlinedTextField(
+                                                    value = noteInput,
+                                                    onValueChange = { noteInput = it },
+                                                    label = { Text("审核意见（驳回时必填）") },
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    enabled = !saving,
+                                                )
+                                            }
+                                            entries.forEach { q ->
+                                                val status = q.field("status")
+                                                PortalCard {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text("${q.field("displayName")} · ${q.field("petTypeLabel")}", style = MaterialTheme.typography.titleMedium)
+                                                        StatusPill(
+                                                            when (status) {
+                                                                "APPROVED" -> "已通过"
+                                                                "REJECTED" -> "已驳回"
+                                                                else -> "待审核"
+                                                            },
+                                                            if (status == "PENDING") PortalTone.Warning else PortalTone.Success,
+                                                        )
+                                                    }
+                                                    PortalInfoRow("账号 / 提交", "${q.field("username")} · ${q.field("submittedAt")}")
+                                                    Text(q.field("experience"), style = MaterialTheme.typography.bodySmall)
+                                                    if (status == "PENDING") {
+                                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                            Button(
+                                                                onClick = {
+                                                                    submit(
+                                                                        "/admin/pets/qualifications/${q.getLong("accountId")}/${q.field("petType")}",
+                                                                        JSONObject().put("decision", "APPROVED").put("note", noteInput),
+                                                                        "已通过照护资格审核。",
+                                                                        updateList = true,
+                                                                    )
+                                                                },
+                                                                enabled = !saving,
+                                                                modifier = Modifier.weight(1f),
+                                                            ) { Text("通过") }
+                                                            OutlinedButton(
+                                                                onClick = {
+                                                                    submit(
+                                                                        "/admin/pets/qualifications/${q.getLong("accountId")}/${q.field("petType")}",
+                                                                        JSONObject().put("decision", "REJECTED").put("note", noteInput.ifBlank { "暂不符合条件" }),
+                                                                        "已驳回照护资格申请。",
+                                                                        updateList = true,
+                                                                    )
+                                                                },
+                                                                enabled = !saving,
+                                                                modifier = Modifier.weight(1f),
+                                                            ) { Text("驳回") }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    "MANUAL" -> {
+                                        PortalCard {
+                                            Text("手动登记居民宠物发布核验", style = MaterialTheme.typography.titleMedium)
+                                            OutlinedTextField(resUser, { resUser = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("居民账号（如 campus_resident）") })
+                                            OutlinedTextField(resEvidence, { resEvidence = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("核验依据") })
                                             Button(
                                                 onClick = {
                                                     submit(
-                                                        "/admin/pets/resident-verifications/$rId",
-                                                        JSONObject().put("decision", "APPROVED").put("note", reqVerifyNote.trim()),
-                                                        "已通过居民 ${req.field("displayName")} 的核验申请。",
+                                                        "/admin/pets/verify-resident",
+                                                        JSONObject().put("username", resUser.trim()).put("evidence", resEvidence.trim()),
+                                                        "已登记居民宠物核验。",
                                                         updateList = true,
-                                                    ) { reqVerifyNote = "" }
+                                                    )
+                                                    resUser = ""
+                                                    resEvidence = ""
                                                 },
-                                                enabled = !saving,
-                                                modifier = Modifier.weight(1f),
-                                            ) { Text("通过核验") }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    if (reqVerifyNote.isBlank()) {
-                                                        error = "驳回核验申请时请填写驳回理由。"
-                                                    } else {
-                                                        submit(
-                                                            "/admin/pets/resident-verifications/$rId",
-                                                            JSONObject().put("decision", "REJECTED").put("note", reqVerifyNote.trim()),
-                                                            "已驳回核验申请。",
-                                                            updateList = true,
-                                                        ) { reqVerifyNote = "" }
-                                                    }
-                                                },
-                                                enabled = !saving,
-                                                modifier = Modifier.weight(1f),
-                                            ) { Text("驳回") }
+                                                enabled = !saving && resUser.isNotBlank() && resEvidence.isNotBlank(),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("登记核验") }
                                         }
-                                    } else if (req.field("reviewNote").isNotBlank()) {
-                                        PortalInfoRow("审核结果", "${req.field("reviewer")} · ${req.field("reviewNote")}")
-                                    }
-                                }
-                            }
-                        }
-
-                        PortalCard {
-                            Text("手动登记居民宠物发布核验", style = MaterialTheme.typography.titleMedium)
-                            OutlinedTextField(resUser, { resUser = it }, Modifier.fillMaxWidth(), enabled = !saving, singleLine = true, label = { Text("居民账号（如 campus_resident）") })
-                            OutlinedTextField(resEvidence, { resEvidence = it }, Modifier.fillMaxWidth(), enabled = !saving, label = { Text("核验依据") })
-                            Button(
-                                onClick = {
-                                    submit(
-                                        "/admin/pets/verify-resident",
-                                        JSONObject().put("username", resUser.trim()).put("evidence", resEvidence.trim()),
-                                        "已登记居民宠物核验。",
-                                        updateList = true,
-                                    )
-                                    resUser = ""
-                                    resEvidence = ""
-                                },
-                                enabled = !saving && resUser.isNotBlank() && resEvidence.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("登记核验") }
-                        }
-                        if (entries.isEmpty()) PortalCard { Text("暂无照护者资格申请。", style = MaterialTheme.typography.bodyMedium) }
-                        else {
-                            PortalCard {
-                                OutlinedTextField(
-                                    value = noteInput,
-                                    onValueChange = { noteInput = it },
-                                    label = { Text("审核意见（驳回时必填）") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    enabled = !saving,
-                                )
-                            }
-                        }
-                        entries.forEach { q ->
-                            val status = q.field("status")
-                            PortalCard {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("${q.field("displayName")} · ${q.field("petTypeLabel")}", style = MaterialTheme.typography.titleMedium)
-                                    StatusPill(
-                                        when (status) {
-                                            "APPROVED" -> "已通过"
-                                            "REJECTED" -> "已驳回"
-                                            else -> "待审核"
-                                        },
-                                        if (status == "PENDING") PortalTone.Warning else PortalTone.Success,
-                                    )
-                                }
-                                PortalInfoRow("账号 / 提交", "${q.field("username")} · ${q.field("submittedAt")}")
-                                Text(q.field("experience"), style = MaterialTheme.typography.bodySmall)
-                                if (status == "PENDING") {
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(
-                                            onClick = {
-                                                submit(
-                                                    "/admin/pets/qualifications/${q.getLong("accountId")}/${q.field("petType")}",
-                                                    JSONObject().put("decision", "APPROVED").put("note", noteInput),
-                                                    "已通过照护资格审核。",
-                                                    updateList = true,
-                                                )
-                                            },
-                                            enabled = !saving,
-                                            modifier = Modifier.weight(1f),
-                                        ) { Text("通过") }
-                                        OutlinedButton(
-                                            onClick = {
-                                                submit(
-                                                    "/admin/pets/qualifications/${q.getLong("accountId")}/${q.field("petType")}",
-                                                    JSONObject().put("decision", "REJECTED").put("note", noteInput.ifBlank { "暂不符合条件" }),
-                                                    "已驳回照护资格申请。",
-                                                    updateList = true,
-                                                )
-                                            },
-                                            enabled = !saving,
-                                            modifier = Modifier.weight(1f),
-                                        ) { Text("驳回") }
                                     }
                                 }
                             }
@@ -530,7 +557,7 @@ internal fun AdminExtraWorkScreen(
                         val entries = data.optJSONArray("entries")?.entries().orEmpty()
                             .filter { (queueState != "PENDING" || it.optBoolean("pending")) &&
                                 (reviewId == null || it.optLong("id") == reviewId) }
-                        if (entries.isEmpty()) PortalCard { Text("暂无拒绝派单申请。", style = MaterialTheme.typography.bodyMedium) }
+                        if (entries.isEmpty()) PortalEmptyCard("暂无拒绝派单申请。")
                         else {
                             PortalCard {
                                 OutlinedTextField(
@@ -600,24 +627,16 @@ internal fun AdminExtraWorkScreen(
                         var pendingCatalogAction by remember { mutableStateOf<JSONObject?>(null) }
                         var enableStaffId by remember { mutableStateOf("") }
 
-                        PortalCard {
-                            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                                val tabs = listOf(
-                                    "RESTAURANTS" to "社区餐厅(${rests.size})",
-                                    "FACILITIES" to "公共设施(${facs.size})",
-                                    "SETTINGS" to "便民配置",
-                                )
-                                tabs.forEachIndexed { idx, (key, lbl) ->
-                                    SegmentedButton(
-                                        selected = catalogTab == key,
-                                        onClick = { catalogTab = key },
-                                        enabled = !saving,
-                                        shape = SegmentedButtonDefaults.itemShape(idx, tabs.size),
-                                        icon = {},
-                                    ) { Text(lbl, maxLines = 1) }
-                                }
-                            }
-                        }
+                        PortalSegmentedTabs(
+                            options = listOf(
+                                "RESTAURANTS" to "社区餐厅(${rests.size})",
+                                "FACILITIES" to "公共设施(${facs.size})",
+                                "SETTINGS" to "便民配置",
+                            ),
+                            selected = catalogTab,
+                            onSelect = { catalogTab = it },
+                            enabled = !saving,
+                        )
 
                         when (catalogTab) {
                             "RESTAURANTS" -> {
@@ -628,21 +647,23 @@ internal fun AdminExtraWorkScreen(
                                             Text(if (showAddRestaurant) "收起" else "＋ 新增")
                                         }
                                     }
-                                    if (showAddRestaurant) {
-                                        OutlinedTextField(value = noteInput, onValueChange = { noteInput = it }, label = { Text("餐厅名称") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                                        OutlinedTextField(value = extraInput, onValueChange = { extraInput = it }, label = { Text("餐厅地址") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                                        Button(
-                                            onClick = {
-                                                submit(
-                                                    "/admin/catalog/restaurants",
-                                                    JSONObject().put("name", noteInput).put("address", extraInput),
-                                                    "新餐厅已登记。",
-                                                    updateList = true,
-                                                ) { showAddRestaurant = false }
-                                            },
-                                            enabled = !saving && noteInput.isNotBlank(),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) { Text("登记餐厅") }
+                                    PortalExpandable(showAddRestaurant) {
+                                        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            OutlinedTextField(value = noteInput, onValueChange = { noteInput = it }, label = { Text("餐厅名称") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                            OutlinedTextField(value = extraInput, onValueChange = { extraInput = it }, label = { Text("餐厅地址") }, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                            Button(
+                                                onClick = {
+                                                    submit(
+                                                        "/admin/catalog/restaurants",
+                                                        JSONObject().put("name", noteInput).put("address", extraInput),
+                                                        "新餐厅已登记。",
+                                                        updateList = true,
+                                                    ) { showAddRestaurant = false }
+                                                },
+                                                enabled = !saving && noteInput.isNotBlank(),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("登记餐厅") }
+                                        }
                                     }
                                 }
                                 if (rests.isEmpty()) PortalEmptyCard("本社区暂无登记餐厅。")
@@ -700,28 +721,30 @@ internal fun AdminExtraWorkScreen(
                                             Text(if (showAddFacility) "收起" else "＋ 新增")
                                         }
                                     }
-                                    if (showAddFacility) {
-                                        ChoiceMenu("设施类别", facCat, listOf("LIGHTING" to "公共照明", "DRAINAGE" to "公共排水"), !saving) { facCat = it }
-                                        OutlinedTextField(value = facCode, onValueChange = { facCode = it }, label = { Text("设施编号（如 LAMP-09）") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                                        OutlinedTextField(value = facName, onValueChange = { facName = it }, label = { Text("设施名称") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                                        OutlinedTextField(value = facLoc, onValueChange = { facLoc = it }, label = { Text("所在位置") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
-                                        Button(
-                                            onClick = {
-                                                submit(
-                                                    "/admin/catalog/facilities",
-                                                    JSONObject().put("code", facCode).put("name", facName).put("location", facLoc).put("category", facCat),
-                                                    "公共设施已登记。",
-                                                    updateList = true,
-                                                ) {
-                                                    facCode = ""
-                                                    facName = ""
-                                                    facLoc = ""
-                                                    showAddFacility = false
-                                                }
-                                            },
-                                            enabled = !saving && facCode.isNotBlank() && facLoc.isNotBlank(),
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) { Text("登记设施") }
+                                    PortalExpandable(showAddFacility) {
+                                        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            ChoiceMenu("设施类别", facCat, listOf("LIGHTING" to "公共照明", "DRAINAGE" to "公共排水"), !saving) { facCat = it }
+                                            OutlinedTextField(value = facCode, onValueChange = { facCode = it }, label = { Text("设施编号（如 LAMP-09）") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                            OutlinedTextField(value = facName, onValueChange = { facName = it }, label = { Text("设施名称") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                            OutlinedTextField(value = facLoc, onValueChange = { facLoc = it }, label = { Text("所在位置") }, singleLine = true, modifier = Modifier.fillMaxWidth(), enabled = !saving)
+                                            Button(
+                                                onClick = {
+                                                    submit(
+                                                        "/admin/catalog/facilities",
+                                                        JSONObject().put("code", facCode).put("name", facName).put("location", facLoc).put("category", facCat),
+                                                        "公共设施已登记。",
+                                                        updateList = true,
+                                                    ) {
+                                                        facCode = ""
+                                                        facName = ""
+                                                        facLoc = ""
+                                                        showAddFacility = false
+                                                    }
+                                                },
+                                                enabled = !saving && facCode.isNotBlank() && facLoc.isNotBlank(),
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("登记设施") }
+                                        }
                                     }
                                 }
                                 if (facs.isEmpty()) PortalEmptyCard("本社区暂无登记公共设施。")
@@ -888,7 +911,7 @@ internal fun AdminExtraWorkScreen(
 
                     StaffModule.AdminHandoffs -> {
                         val entries = data.optJSONArray("entries")?.entries().orEmpty()
-                        if (entries.isEmpty()) PortalCard { Text("暂无家庭业务交接事项。", style = MaterialTheme.typography.bodyMedium) }
+                        if (entries.isEmpty()) PortalEmptyCard("暂无家庭业务交接事项。")
                         else {
                             PortalCard {
                                 OutlinedTextField(
@@ -951,11 +974,46 @@ internal fun AdminExtraWorkScreen(
                         val links = data.optJSONArray("utilityLinks")?.entries().orEmpty()
                             .filter { (queueState != "PENDING" || it.field("status") == "PENDING") &&
                                 (reviewId == null || it.optLong("id") == reviewId) }
-                        if (module == StaffModule.AdminHouseholdAudit) PortalCard {
-                            Text("家庭归属与户号核对概览", style = MaterialTheme.typography.titleMedium)
-                            PortalInfoRow("多家庭归属冲突", "${conflicts.size} 条")
-                            PortalInfoRow("待审户号关联申请", "${data.optLong("pendingUtilityLinks", 0)} 条")
-                            PortalInfoRow("本社区在册家庭", "${homes.size} 户")
+                        if (module == StaffModule.AdminHouseholdAudit) {
+                            var auditTab by remember { mutableStateOf("OVERVIEW") }
+                            PortalSegmentedTabs(
+                                options = listOf(
+                                    "OVERVIEW" to "核对概览",
+                                    "CONFLICTS" to "冲突(${conflicts.size})",
+                                    "HOMES" to "在册(${homes.size})",
+                                ),
+                                selected = auditTab,
+                                onSelect = { auditTab = it },
+                                enabled = !saving,
+                            )
+                            PortalTabContent(auditTab) { tabKey ->
+                                when (tabKey) {
+                                    "OVERVIEW" -> PortalCard {
+                                        Text("家庭归属与户号核对概览", style = MaterialTheme.typography.titleMedium)
+                                        PortalInfoRow("多家庭归属冲突", "${conflicts.size} 条")
+                                        PortalInfoRow("待审户号关联申请", "${data.optLong("pendingUtilityLinks", 0)} 条")
+                                        PortalInfoRow("本社区在册家庭", "${homes.size} 户")
+                                    }
+                                    "CONFLICTS" -> {
+                                        if (conflicts.isEmpty()) PortalEmptyCard("暂无多家庭归属冲突。")
+                                        else PortalCard {
+                                            Text("归属冲突明细", style = MaterialTheme.typography.titleMedium)
+                                            conflicts.forEach { c ->
+                                                PortalInfoRow("${c.field("displayName")}（${c.field("username")}）", "家庭 #${c.getLong("householdId")} ${c.field("householdName")}")
+                                            }
+                                        }
+                                    }
+                                    "HOMES" -> {
+                                        if (homes.isEmpty()) PortalEmptyCard("暂无在册家庭。")
+                                        else PortalCard {
+                                            Text("在册家庭列表", style = MaterialTheme.typography.titleMedium)
+                                            homes.forEach { h ->
+                                                PortalInfoRow("#${h.getLong("id")} ${h.field("name")}", "负责人：${h.field("ownerName")}")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if (module == StaffModule.AdminUtilityLinks && reviewId == null) {
                             AdminUtilityLinkForm(homes, data.optJSONArray("utilityKinds")?.entries().orEmpty(),
@@ -1018,26 +1076,11 @@ internal fun AdminExtraWorkScreen(
                                 }
                             }
                         }
-                        if (module == StaffModule.AdminHouseholdAudit && conflicts.isNotEmpty()) {
-                            PortalCard {
-                                Text("归属冲突明细", style = MaterialTheme.typography.titleMedium)
-                                conflicts.forEach { c ->
-                                    PortalInfoRow("${c.field("displayName")}（${c.field("username")}）", "家庭 #${c.getLong("householdId")} ${c.field("householdName")}")
-                                }
-                            }
-                        }
-                        if (module == StaffModule.AdminHouseholdAudit) PortalCard {
-                            Text("在册家庭列表", style = MaterialTheme.typography.titleMedium)
-                            if (homes.isEmpty()) Text("暂无在册家庭。", style = MaterialTheme.typography.bodySmall)
-                            homes.forEach { h ->
-                                PortalInfoRow("#${h.getLong("id")} ${h.field("name")}", "负责人：${h.field("ownerName")}")
-                            }
-                        }
                     }
 
                     StaffModule.AdminReports -> {
                         val reports = data.optJSONArray("reports")?.entries().orEmpty()
-                        if (reports.isEmpty()) PortalCard { Text("暂无邻里广场举报记录。", style = MaterialTheme.typography.bodyMedium) }
+                        if (reports.isEmpty()) PortalEmptyCard("暂无邻里广场举报记录。")
                         else {
                             PortalCard {
                                 OutlinedTextField(
@@ -1083,6 +1126,7 @@ internal fun AdminExtraWorkScreen(
             }
         }
         }
+    }
     }
     incidentPhoto?.let { image ->
         AlertDialog(

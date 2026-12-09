@@ -1,13 +1,16 @@
 package com.community.portal.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
@@ -295,9 +298,11 @@ private fun WorkbenchDestination(api: AccountApi, href: String, onBack: () -> Un
             }
             if (module == null) {
                 BackHandler(onBack = onBack)
-                Column {
-                    PortalTopBar("办理入口", "工作台", onBack, false)
-                    Box(Modifier.padding(16.dp)) { PortalEmptyCard("当前 App 暂未提供此记录的办理页。") }
+                Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        PortalTopBar("办理入口", "工作台", onBack, false)
+                        Box(Modifier.padding(16.dp)) { PortalEmptyCard("当前 App 暂未提供此记录的办理页。") }
+                    }
                 }
             } else {
                 val initialId = if (module in setOf(
@@ -327,12 +332,14 @@ private fun WorkbenchRecords(api: AccountApi, title: String, section: WorkbenchS
         return
     }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize()) {
-        PortalTopBar(title, "运营", onBack, false, actionLabel = "刷新", onAction = { reload++ })
-        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(16.dp)
-            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            val feed = rememberWorkbenchFeed(api, reload, onExpired)
-            WorkbenchContent(feed, section, { detail = it }, showLoading = true)
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            PortalTopBar(title, "运营", onBack, false, actionLabel = "刷新", onAction = { reload++ })
+            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll).padding(16.dp)
+                .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                val feed = rememberWorkbenchFeed(api, reload, onExpired)
+                WorkbenchContent(feed, section, { detail = it }, showLoading = true)
+            }
         }
     }
 }
@@ -347,6 +354,7 @@ private fun WorkbenchOperations(api: AccountApi, onBack: () -> Unit, onExpired: 
     var validation by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var showDateFilter by remember { mutableStateOf(false) }
     LaunchedEffect(query, attempt) {
         loading = true
         error = ""
@@ -362,55 +370,73 @@ private fun WorkbenchOperations(api: AccountApi, onBack: () -> Unit, onExpired: 
         }
     }
     BackHandler(onBack = onBack)
-    Column(Modifier.fillMaxSize().imePadding()) {
-        PortalTopBar("运营概览", "返回", onBack, loading)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
-            .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            if (error.isNotBlank()) PortalBanner(error, isError = true)
-            if (validation.isNotBlank()) PortalBanner(validation, isError = true)
-            PortalCard {
-                PortalDateChoice("开始日期", from, !loading) { from = it; validation = "" }
-                PortalDateChoice("结束日期", to, !loading) { to = it; validation = "" }
-                Button(enabled = !loading, onClick = {
-                    val start = runCatching { LocalDate.parse(from.trim()) }.getOrNull()
-                    val end = runCatching { LocalDate.parse(to.trim()) }.getOrNull()
-                    if (start == null || end == null || end < start) validation = "请输入有效的开始日期和结束日期。"
-                    else {
-                        query = "?from=$start&to=$end"
-                        attempt++
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            PortalTopBar("运营概览", "返回", onBack, loading)
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
+                .navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                if (error.isNotBlank()) PortalBanner(error, isError = true)
+                if (validation.isNotBlank()) PortalBanner(validation, isError = true)
+                PortalCard {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !loading) { showDateFilter = !showDateFilter }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            if (from.isNotBlank() && to.isNotBlank()) "统计区间：$from 至 $to" else "统计区间",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        Text(
+                            if (showDateFilter) "收起" else "调整时间",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
-                }) { Text("更新统计") }
-            }
-            val metrics = data?.optJSONArray("metrics")?.entries().orEmpty()
-            metrics.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    pair.forEach { row ->
-                        Column(Modifier.weight(1f)) {
-                            PortalCard {
-                                Text(
-                                    row.field("label"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    row.optLong("count").toString(),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                if (!row.isNull("average")) {
-                                    Text(
-                                        String.format(Locale.ROOT, "平均 %.1f 小时", row.optDouble("average")),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
+                    PortalExpandable(showDateFilter) {
+                        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PortalDateChoice("开始日期", from, !loading) { from = it; validation = "" }
+                            PortalDateChoice("结束日期", to, !loading) { to = it; validation = "" }
+                            Button(
+                                enabled = !loading,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    val start = runCatching { LocalDate.parse(from.trim()) }.getOrNull()
+                                    val end = runCatching { LocalDate.parse(to.trim()) }.getOrNull()
+                                    if (start == null || end == null || end < start) validation = "请输入有效的开始日期和结束日期。"
+                                    else {
+                                        query = "?from=$start&to=$end"
+                                        showDateFilter = false
+                                        attempt++
+                                    }
+                                },
+                            ) { Text("更新统计") }
                         }
                     }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+                val metrics = data?.optJSONArray("metrics")?.entries().orEmpty()
+                metrics.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        pair.forEach { row ->
+                            val valueText = if (!row.isNull("average")) {
+                                "${row.optLong("count")} · 均 ${String.format(Locale.ROOT, "%.1f", row.optDouble("average"))}h"
+                            } else {
+                                row.optLong("count").toString()
+                            }
+                            PortalMetricTile(
+                                label = row.field("label"),
+                                value = valueText,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }

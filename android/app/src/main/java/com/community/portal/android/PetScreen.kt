@@ -10,13 +10,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -281,10 +284,10 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                         val current = browse?.optInt("page", 1) ?: 1
                         val last = browse?.optInt("lastPage", 1) ?: 1
                         if (last > 1) item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { pageNumber = current - 1; scope.launch { scroll.scrollToItem(0) } },
                                     enabled = !loading && current > 1) { Text("上一页") }
-                                Text("$current / $last", Modifier.padding(top = 12.dp))
+                                Text("$current / $last", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(onClick = { pageNumber = current + 1; scope.launch { scroll.scrollToItem(0) } },
                                     enabled = !loading && current < last) { Text("下一页") }
                             }
@@ -312,14 +315,16 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                     )
                 }
                 PetPage.Detail -> detail?.let { model ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("照护任务 #$taskId", style = MaterialTheme.typography.titleLarge)
-                        val st = model.getJSONObject("task").field("status")
-                        StatusPill(st, statusTone(st))
+                    PortalCard(Modifier.padding(top = 8.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("照护任务 #$taskId", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                            val st = model.getJSONObject("task").field("status")
+                            StatusPill(st, statusTone(st))
+                        }
                     }
                     PortalSegmentedTabs(
                         options = PetTab.entries.map { it to it.label },
@@ -335,7 +340,7 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                                 PetTab.Care -> item { Care(model, !saving, ::prompt) }
                                 PetTab.Applications -> {
                                     val entries = model.rows("applications")
-                                    if (entries.isEmpty()) item { Text("暂无可查看的照护申请。") }
+                                    if (entries.isEmpty()) item { PortalEmptyCard("暂无可查看的照护申请。") }
                                     items(entries, key = { it.getLong("id") }) { candidate ->
                                         val id = candidate.getLong("id")
                                         val retry = messageRetry[id]
@@ -491,35 +496,69 @@ private fun PublishForm(
             }
         }
         if (data.rows("pets").isEmpty()) item {
-            Text("暂无可代办的宠物。请在「个人信息 → 家庭档案与授权」添加宠物或取得代办权限，再返回刷新。")
+            PortalEmptyCard("暂无可代办的宠物。请在「家庭档案与授权」添加宠物或取得代办权限，再返回刷新。")
         }
         if (!verified || data.rows("pets").isEmpty()) return@LazyColumn
-        item { ChoiceMenu("家庭宠物", draft["petId"].orEmpty(), options(data, "pets", "name"), editing) { draft["petId"] = it } }
-        item { ChoiceMenu("宠物类型", draft["petType"].orEmpty(), options(data, "kinds"), editing) { draft["petType"] = it } }
-        item { PortalDateChoice("照护日期", draft["date"].orEmpty(), editing) { draft["date"] = it } }
-        item { PortalTimeChoice("可到访开始", draft["start"].orEmpty(), editing) { draft["start"] = it } }
-        item { PortalTimeChoice("可到访结束", draft["end"].orEmpty(), editing) { draft["end"] = it } }
-        item { Field("预计时长（分钟）", draft["durationMinutes"].orEmpty(), { draft["durationMinutes"] = it }, editing, 3) }
-        item { Text("基础照护清单") }
-        items(options(data, "items")) { (id, label) ->
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .toggleable(id in chosen, enabled = editing, role = Role.Checkbox,
-                    onValueChange = { select(if (it) chosen + id else chosen - id) }),
-                verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = id in chosen, enabled = editing, onCheckedChange = null,
-                    modifier = Modifier.padding(horizontal = 12.dp))
-                Text(label)
+        item {
+            PortalCard {
+                Text("照护预约与时间", style = MaterialTheme.typography.titleMedium)
+                ChoiceMenu("家庭宠物", draft["petId"].orEmpty(), options(data, "pets", "name"), editing) { draft["petId"] = it }
+                ChoiceMenu("宠物类型", draft["petType"].orEmpty(), options(data, "kinds"), editing) { draft["petType"] = it }
+                PortalDateChoice("照护日期", draft["date"].orEmpty(), editing) { draft["date"] = it }
+                PortalTimeChoice("可到访开始", draft["start"].orEmpty(), editing) { draft["start"] = it }
+                PortalTimeChoice("可到访结束", draft["end"].orEmpty(), editing) { draft["end"] = it }
+                Field("预计时长（分钟）", draft["durationMinutes"].orEmpty(), { draft["durationMinutes"] = it }, editing, 3)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("基础照护清单", style = MaterialTheme.typography.titleSmall)
+                options(data, "items").forEach { (id, label) ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(
+                                id in chosen,
+                                enabled = editing,
+                                role = Role.Checkbox,
+                                onValueChange = { select(if (it) chosen + id else chosen - id) },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = id in chosen,
+                            enabled = editing,
+                            onCheckedChange = null,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
             }
         }
-        item { Field("服务报酬（元）", draft["fee"].orEmpty(), { draft["fee"] = it }, editing, 11, KeyboardType.Decimal) }
-        item { ChoiceMenu("计费方式", draft["feeBasis"].orEmpty(), options(data, "fees"), editing) { draft["feeBasis"] = it } }
-        for ((id, label, max) in listOf(Triple("careCard", "照护卡", 1200), Triple("address", "精确地址", 250),
-            Triple("contact", "联系方式", 100), Triple("handover", "交接说明", 500))) {
-            item { Field(label, draft[id].orEmpty(), { draft[id] = it }, editing, max, multiline = id in setOf("careCard", "handover")) }
-        }
         item {
-            Text("门锁密码请在线下单独交接。")
-            Button(enabled = enabled, onClick = submit) { Text(if (retry) "使用原申请重试" else "发布照护需求") }
+            PortalCard {
+                Text("报酬与交接信息", style = MaterialTheme.typography.titleMedium)
+                Field("服务报酬（元）", draft["fee"].orEmpty(), { draft["fee"] = it }, editing, 11, KeyboardType.Decimal)
+                ChoiceMenu("计费方式", draft["feeBasis"].orEmpty(), options(data, "fees"), editing) { draft["feeBasis"] = it }
+                for ((id, label, max) in listOf(
+                    Triple("careCard", "照护卡", 1200),
+                    Triple("address", "精确地址", 250),
+                    Triple("contact", "联系方式", 100),
+                    Triple("handover", "交接说明", 500),
+                )) {
+                    Field(label, draft[id].orEmpty(), { draft[id] = it }, editing, max, multiline = id in setOf("careCard", "handover"))
+                }
+                Text(
+                    "门锁密码请在线下单独交接。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    enabled = enabled,
+                    onClick = submit,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                ) { Text(if (retry) "使用原申请重试" else "发布照护需求") }
+            }
         }
     }
 }
@@ -551,31 +590,55 @@ private fun Summary(task: JSONObject) {
 
 @Composable
 private fun Care(data: JSONObject, enabled: Boolean, action: (PetAction) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Summary(data.getJSONObject("task"))
-        Text(data.field("phase"), style = MaterialTheme.typography.titleMedium)
-        PetText("", data.field("explanation"))
-        data.optJSONObject("next")?.let { Text(it.field("owner") + " · " + it.field("next")) }
-        data.rows("pending").forEach { Text(it.field("owner") + " · " + it.field("next")) }
-        PetText("宠物", data.field("petName"))
-        PetText("档案备注", data.field("petNotes"))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PortalCard {
+            Summary(data.getJSONObject("task"))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text(data.field("phase"), style = MaterialTheme.typography.titleMedium)
+            if (data.field("explanation").isNotBlank()) {
+                Text(data.field("explanation"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            data.optJSONObject("next")?.let { PortalInfoRow(it.field("owner"), it.field("next")) }
+            data.rows("pending").forEach { PortalInfoRow(it.field("owner"), it.field("next")) }
+            PortalInfoRow("宠物", data.field("petName"))
+            PortalInfoRow("档案备注", data.field("petNotes"))
+        }
         data.optJSONObject("agreement")?.let { agreement ->
-            Text("照护约定第 " + agreement.field("version") + " 版", style = MaterialTheme.typography.titleMedium)
-            Text(petTime(agreement.field("start")) + " 至 " + petTime(agreement.field("end")))
-            PetText("照护卡", agreement.field("card"))
-            PetText("清单", agreement.field("checklist"))
-            Text("服务报酬 ¥" + agreement.field("fee") + " · " + agreement.field("feeBasis"))
-            if (agreement.optBoolean("historicalConfirmation")) Text("历史记录：照护者曾确认此约定。")
+            PortalCard {
+                Text("照护约定第 ${agreement.field("version")} 版", style = MaterialTheme.typography.titleMedium)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PortalInfoRow("服务时段", "${petTime(agreement.field("start"))} 至 ${petTime(agreement.field("end"))}")
+                PortalInfoRow("照护卡", agreement.field("card"))
+                PortalInfoRow("清单", agreement.field("checklist"))
+                PortalInfoRow("服务报酬", "¥${agreement.field("fee")} · ${agreement.field("feeBasis")}")
+                if (agreement.optBoolean("historicalConfirmation")) {
+                    Text("历史记录：照护者曾确认此约定。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         data.optJSONObject("access")?.let {
-            Text(it.field("title"), style = MaterialTheme.typography.titleMedium)
-            PetText("精确地址", it.field("address"))
-            PetText("联系方式", it.field("contact"))
-            PetText("交接说明", it.field("handover"))
+            PortalCard {
+                Text(it.field("title"), style = MaterialTheme.typography.titleMedium)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                PortalInfoRow("精确地址", it.field("address"))
+                PortalInfoRow("联系方式", it.field("contact"))
+                PortalInfoRow("交接说明", it.field("handover"))
+            }
         }
-        if (data.optBoolean("recurring")) Text("此任务来自周期计划，改约与取消请在网页原周期计划办理。")
+        if (data.optBoolean("recurring")) {
+            Text(
+                "此任务来自周期计划，改约与取消请在网页原周期计划办理。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         if (data.optBoolean("canTerminate")) {
-            OutlinedButton(enabled = enabled, onClick = { action(PetAction("取消或终止照护", "/cancel", "取消原因")) }) {
+            OutlinedButton(
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                onClick = { action(PetAction("取消或终止照护", "/cancel", "取消原因")) },
+            ) {
                 Text("取消或终止照护")
             }
         }
@@ -593,48 +656,59 @@ private fun Application(
     select: () -> Unit,
     decline: () -> Unit,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PortalCard {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(row.field("name") + "的申请", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (row.optBoolean("selected")) StatusPill("已选定", PortalTone.Success)
+            else if (row.optBoolean("declined")) StatusPill("已未同意", PortalTone.Neutral)
+        }
+        PortalInfoRow("申请时段", "${petTime(row.field("start"))} 至 ${petTime(row.field("end"))}")
+        PortalInfoRow("申请说明", row.field("note"))
+        PortalInfoRow("照护经验", row.field("experience"))
+        if (row.field("meeting").isNotBlank()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            PortalInfoRow("会面结果", "${row.field("meeting")}（${petTime(row.field("meetingStart"))}）")
+            PortalInfoRow("会面备注", row.field("meetingNote"))
+            PortalInfoRow(
+                "会面登记",
+                "雇主 ${if (row.optBoolean("ownerMet")) "有" else "无"} · 照护者 ${if (row.optBoolean("carerMet")) "有" else "无"}",
+            )
+        }
+        val msgs = row.rows("messages")
+        if (msgs.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Text("任务内沟通", style = MaterialTheme.typography.titleSmall)
+            msgs.forEach { Entry(it) }
+        }
+        if (row.optBoolean("canMessage")) {
+            Field("沟通内容", note, change, enabled && !retry, 600, multiline = true)
+            Text(
+                "住址及门锁信息请使用专用交接流程。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(enabled = enabled && note.isNotBlank(), onClick = send, modifier = Modifier.fillMaxWidth()) {
+                Text(if (retry) "重试原沟通" else "发送沟通消息")
+            }
+        }
+        if (row.field("selectionBlock").isNotBlank()) {
+            Text(row.field("selectionBlock"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (row.optBoolean("canDecline") || row.optBoolean("canSelect")) {
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(row.field("name") + "的申请", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (row.optBoolean("selected")) StatusPill("已选定", PortalTone.Success)
-                else if (row.optBoolean("declined")) StatusPill("已未同意", PortalTone.Neutral)
-            }
-            Text(petTime(row.field("start")) + " 至 " + petTime(row.field("end")))
-            PetText("申请说明", row.field("note"))
-            PetText("照护经验", row.field("experience"))
-            if (row.field("meeting").isNotBlank()) {
-                Text("历史会面记录 · " + row.field("meeting") + " · " + petTime(row.field("meetingStart")))
-                PetText("会面备注", row.field("meetingNote"))
-                Text("雇主登记 " + (if (row.optBoolean("ownerMet")) "有" else "无") +
-                    " · 照护者登记 " + if (row.optBoolean("carerMet")) "有" else "无")
-            }
-            Text("任务内沟通")
-            row.rows("messages").forEach { Entry(it) }
-            if (row.optBoolean("canMessage")) {
-                Field("沟通内容", note, change, enabled && !retry, 600, multiline = true)
-                Text("住址及门锁信息请使用专用交接流程。")
-                OutlinedButton(enabled = enabled && note.isNotBlank(), onClick = send) {
-                    Text(if (retry) "重试原沟通" else "发送沟通消息")
+                if (row.optBoolean("canDecline")) {
+                    OutlinedButton(enabled = enabled, onClick = decline, modifier = Modifier.weight(1f)) { Text("拒绝申请") }
                 }
-            }
-            PetText("", row.field("selectionBlock"))
-            if (row.optBoolean("canDecline") || row.optBoolean("canSelect")) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (row.optBoolean("canDecline")) {
-                        OutlinedButton(enabled = enabled, onClick = decline) { Text("拒绝申请") }
-                    }
-                    if (row.optBoolean("canSelect")) {
-                        Button(enabled = enabled, onClick = select) { Text("同意照护申请") }
-                    }
+                if (row.optBoolean("canSelect")) {
+                    Button(enabled = enabled, onClick = select, modifier = Modifier.weight(1f)) { Text("同意照护申请") }
                 }
             }
         }
@@ -644,27 +718,60 @@ private fun Application(
 @Composable
 private fun Visit(api: AccountApi, data: JSONObject, id: Long, refresh: Int, enabled: Boolean,
     onExpired: () -> Unit, action: (PetAction) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("照护清单与回执", style = MaterialTheme.typography.titleMedium)
-        data.rows("checklist").forEach {
-            Text(it.field("label") + if (it.isNull("doneAt")) " · 待完成" else " · 已完成 " + petTime(it.field("doneAt")))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PortalCard {
+            Text("照护清单与回执", style = MaterialTheme.typography.titleMedium)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            data.rows("checklist").forEach { item ->
+                val doneAt = if (item.isNull("doneAt")) "" else petTime(item.field("doneAt"))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(item.field("label"), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                    StatusPill(
+                        if (doneAt.isBlank()) "待完成" else "已完成 $doneAt",
+                        if (doneAt.isBlank()) PortalTone.Warning else PortalTone.Success,
+                    )
+                }
+            }
+            val arrival = data.rows("history").lastOrNull { it.field("note").contains("登记到达") }
+            arrival?.let { PortalInfoRow("到达登记", petTime(it.field("at"))) }
+            PortalInfoRow("离开回执", data.field("receipt"))
         }
-        val arrival = data.rows("history").lastOrNull { it.field("note").contains("登记到达") }
-        arrival?.let { PetText("到达登记", petTime(it.field("at"))) }
-        PetText("离开回执", data.field("receipt"))
-        if (data.optBoolean("hasPhoto")) ReceiptPhoto(api, id, refresh, onExpired)
+        if (data.optBoolean("hasPhoto")) {
+            PortalCard { ReceiptPhoto(api, id, refresh, onExpired) }
+        }
         val keys = data.getJSONObject("keyProgress")
         if (data.rows("keys").isNotEmpty() || keys.optBoolean("canReceive") || keys.optBoolean("canReturn")) {
-            Text("实体钥匙交接", style = MaterialTheme.typography.titleMedium)
-            data.rows("keys").forEach { Text(it.field("name") + " · " + it.field("label") + " · " + petTime(it.field("at"))) }
-            if (keys.optBoolean("pending")) Text("钥匙交接待核对，双方确认归还后可验收。")
-            if (keys.optBoolean("canReceive")) OutlinedButton(enabled = enabled,
-                onClick = { action(PetAction("确认领取钥匙", "/keys/RECEIVE")) }) { Text("确认领取钥匙") }
-            if (keys.optBoolean("canReturn")) OutlinedButton(enabled = enabled,
-                onClick = { action(PetAction("确认归还钥匙", "/keys/RETURN")) }) { Text("确认归还钥匙") }
+            PortalCard {
+                Text("实体钥匙交接", style = MaterialTheme.typography.titleMedium)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                data.rows("keys").forEach {
+                    PortalInfoRow(it.field("name"), "${it.field("label")} · ${petTime(it.field("at"))}")
+                }
+                if (keys.optBoolean("pending")) {
+                    Text("钥匙交接待核对，双方确认归还后可验收。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (keys.optBoolean("canReceive")) {
+                    OutlinedButton(enabled = enabled, modifier = Modifier.fillMaxWidth(),
+                        onClick = { action(PetAction("确认领取钥匙", "/keys/RECEIVE")) }) { Text("确认领取钥匙") }
+                }
+                if (keys.optBoolean("canReturn")) {
+                    OutlinedButton(enabled = enabled, modifier = Modifier.fillMaxWidth(),
+                        onClick = { action(PetAction("确认归还钥匙", "/keys/RETURN")) }) { Text("确认归还钥匙") }
+                }
+            }
         }
-        if (data.optBoolean("canVerify")) Button(enabled = enabled,
-            onClick = { action(PetAction("验收照护", "/verify", "验收说明")) }) { Text("验收照护") }
+        if (data.optBoolean("canVerify")) {
+            Button(
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(12.dp),
+                onClick = { action(PetAction("验收照护", "/verify", "验收说明")) },
+            ) { Text("验收照护") }
+        }
     }
 }
 
@@ -685,10 +792,16 @@ private fun ReceiptPhoto(api: AccountApi, id: Long, refresh: Int, onExpired: () 
             if (failure is ApiError && failure.code == "SESSION_EXPIRED") onExpired()
         }
     }
-    Text("照护照片")
-    bitmap?.let { Image(it.asImageBitmap(), "照护回执照片", Modifier.fillMaxWidth().heightIn(max = 230.dp),
-        contentScale = ContentScale.Fit) }
-    if (failed) Text("照片暂时不可用，请刷新。")
+    Text("照护照片", style = MaterialTheme.typography.titleMedium)
+    bitmap?.let {
+        Image(
+            it.asImageBitmap(),
+            "照护回执照片",
+            Modifier.fillMaxWidth().heightIn(max = 230.dp).clip(RoundedCornerShape(10.dp)),
+            contentScale = ContentScale.Fit,
+        )
+    }
+    if (failed) Text("照片暂时不可用，请刷新。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
 }
 
 @Composable
@@ -696,57 +809,76 @@ private fun Changes(api: AccountApi, taskId: Long, data: JSONObject, start: Port
     end: PortalDateTimeInput, reason: String, enabled: Boolean, startChanged: (PortalDateTimeInput) -> Unit,
     endChanged: (PortalDateTimeInput) -> Unit, reasonChanged: (String) -> Unit,
     propose: () -> Unit, action: (PetAction) -> Unit, onExpired: () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("单次照护改约", style = MaterialTheme.typography.titleMedium)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (data.optBoolean("canPropose")) {
-            PortalDateTimeChoice("新到访开始", start, enabled, startChanged)
-            PortalDateTimeChoice("新窗口结束", end, enabled, endChanged)
-            val startsAt = start.timestamp()
-            val endsAt = end.timestamp()
-            val validInterval = startsAt != null && endsAt != null && endsAt.isAfter(startsAt)
-            if (startsAt != null && endsAt != null && !validInterval) {
-                Text("结束时间须晚于开始时间。", color = MaterialTheme.colorScheme.error)
+            PortalCard {
+                Text("提出单次照护改约", style = MaterialTheme.typography.titleMedium)
+                PortalDateTimeChoice("新到访开始", start, enabled, startChanged)
+                PortalDateTimeChoice("新窗口结束", end, enabled, endChanged)
+                val startsAt = start.timestamp()
+                val endsAt = end.timestamp()
+                val validInterval = startsAt != null && endsAt != null && endsAt.isAfter(startsAt)
+                if (startsAt != null && endsAt != null && !validInterval) {
+                    Text("结束时间须晚于开始时间。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Field("改约原因", reason, reasonChanged, enabled, 300, multiline = true)
+                Button(
+                    enabled = enabled && validInterval && reason.isNotBlank(),
+                    onClick = propose,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("提出单次改约") }
             }
-            Field("改约原因", reason, reasonChanged, enabled, 300, multiline = true)
-            Button(enabled = enabled && validInterval && reason.isNotBlank(), onClick = propose) { Text("提出单次改约") }
         }
         val rows = data.rows("changes")
-        if (rows.isEmpty() && !data.optBoolean("canPropose")) Text("暂无可办理的改约。")
+        if (rows.isEmpty() && !data.optBoolean("canPropose")) {
+            PortalEmptyCard("暂无可办理的改约。")
+        }
         rows.forEach { row ->
             val id = row.getLong("id")
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("改约 #$id · " + row.field("status"))
-                    Text("原约定 · " + petTime(row.field("oldStart")) + " 至 " + petTime(row.field("oldEnd")))
-                    Text("拟议时段 · " + petTime(row.field("start")) + " 至 " + petTime(row.field("end")))
-                    Text(row.field("proposer") + " · " + row.field("reason"))
-                    PetText(row.field("responder"), row.field("note"))
-                    val path = "/reschedule/$id"
-                    if (row.optBoolean("canDecide")) {
-                        Button(enabled = enabled, onClick = { action(PetAction("确认新时段", path, "处理说明", "ACCEPTED")) }) { Text("确认新时段") }
-                        OutlinedButton(enabled = enabled, onClick = { action(PetAction("拒绝改约", path, "处理说明", "REJECTED")) }) { Text("拒绝改约") }
+            PortalCard {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("改约 #$id", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    StatusPill(row.field("status"), statusTone(row.field("status")))
+                }
+                PortalInfoRow("原约定", "${petTime(row.field("oldStart"))} 至 ${petTime(row.field("oldEnd"))}")
+                PortalInfoRow("拟议时段", "${petTime(row.field("start"))} 至 ${petTime(row.field("end"))}")
+                PortalInfoRow("发起说明", "${row.field("proposer")}：${row.field("reason")}")
+                PortalInfoRow(row.field("responder").ifBlank { "处理说明" }, row.field("note"))
+                val path = "/reschedule/$id"
+                if (row.optBoolean("canDecide")) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(enabled = enabled, modifier = Modifier.weight(1f),
+                            onClick = { action(PetAction("确认新时段", path, "处理说明", "ACCEPTED")) }) { Text("确认新时段") }
+                        OutlinedButton(enabled = enabled, modifier = Modifier.weight(1f),
+                            onClick = { action(PetAction("拒绝改约", path, "处理说明", "REJECTED")) }) { Text("拒绝改约") }
                     }
-                    if (row.optBoolean("canWithdraw")) {
-                        OutlinedButton(enabled = enabled, onClick = { action(PetAction("撤回改约", path, "处理说明", "WITHDRAWN")) }) { Text("撤回改约") }
-                    }
+                }
+                if (row.optBoolean("canWithdraw")) {
+                    OutlinedButton(enabled = enabled, modifier = Modifier.fillMaxWidth(),
+                        onClick = { action(PetAction("撤回改约", path, "处理说明", "WITHDRAWN")) }) { Text("撤回改约") }
                 }
             }
         }
-        Text("办理历史", style = MaterialTheme.typography.titleMedium)
-        data.rows("history").forEach { Entry(it) }
+        val hist = data.rows("history")
+        if (hist.isNotEmpty()) {
+            PortalCard {
+                Text("办理历史", style = MaterialTheme.typography.titleMedium)
+                hist.forEachIndexed { idx, h ->
+                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Entry(h)
+                }
+            }
+        }
         PetExtraSection(api, taskId, isResident = true, onExpired = onExpired)
     }
 }
 
 @Composable
 private fun Entry(row: JSONObject) {
-    Text(row.field("name") + " · " + petTime(row.field("at")), style = MaterialTheme.typography.bodySmall)
-    Text(row.field("note"))
-}
-
-@Composable
-private fun PetText(label: String, value: String) {
-    if (value.isNotBlank()) Text(if (label.isEmpty()) value else "$label · $value")
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(row.field("name") + " · " + petTime(row.field("at")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(row.field("note"), style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable

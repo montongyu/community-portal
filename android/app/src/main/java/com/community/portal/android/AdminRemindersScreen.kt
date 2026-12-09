@@ -1,15 +1,19 @@
 package com.community.portal.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -248,6 +252,7 @@ internal fun AdminRemindersScreen(
         ReminderPage.Transfer -> "提醒详情"
         else -> "提醒列表"
     }
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         PortalTopBar(title, backLabel, ::back, loading || saving,
             actionLabel = if (showRefresh) "刷新" else null, onAction = { error = ""; revision++ })
@@ -263,36 +268,76 @@ internal fun AdminRemindersScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (visible) {
                     ReminderPage.List -> {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(enabled = enabled && accounts.isNotEmpty(), onClick = { openForm(false) }) { Text("登记人工提醒") }
-                            OutlinedButton(enabled = enabled && accounts.isNotEmpty(), onClick = { openForm(true) }) { Text("批量生成草稿") }
+                        var showFilters by remember { mutableStateOf(false) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(enabled = enabled && accounts.isNotEmpty(), modifier = Modifier.weight(1f),
+                                onClick = { openForm(false) }) { Text("登记人工提醒") }
+                            OutlinedButton(enabled = enabled && accounts.isNotEmpty(), modifier = Modifier.weight(1f),
+                                onClick = { openForm(true) }) { Text("批量生成草稿") }
                         }
                         if (settings != null) PortalCard {
-                            if (accounts.isEmpty()) Text("本社区暂无可用户号。")
-                            ChoiceMenu("户号", filter.account,
-                                listOf("" to "全部户号") + accounts.map { it.field("id") to it.accountLabel() }, enabled) {
-                                filter = filter.copy(account = it)
+                            val activeFilters = listOf(applied.account, applied.category, applied.status).count { it.isNotBlank() }
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(enabled = enabled) { showFilters = !showFilters }
+                                    .padding(vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("筛选条件", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    if (activeFilters > 0) StatusPill("已选 $activeFilters 项", PortalTone.Primary)
+                                }
+                                Text(
+                                    if (showFilters) "收起" else "展开",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
                             }
-                            ChoiceMenu("提醒类型", filter.category, listOf("" to "全部类型") + categories, enabled) {
-                                filter = filter.copy(category = it)
-                            }
-                            ChoiceMenu("处理状态", filter.status, listOf("" to "全部状态") + statuses, enabled) {
-                                filter = filter.copy(status = it)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OutlinedButton(enabled = enabled, onClick = { applied = filter }) { Text("筛选提醒") }
-                                TextButton(enabled = enabled, onClick = { filter = ReminderFilter(); applied = filter }) { Text("清除筛选") }
+                            PortalExpandable(showFilters) {
+                                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    if (accounts.isEmpty()) Text("本社区暂无可用户号。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    ChoiceMenu("户号", filter.account,
+                                        listOf("" to "全部户号") + accounts.map { it.field("id") to it.accountLabel() }, enabled) {
+                                        filter = filter.copy(account = it)
+                                    }
+                                    ChoiceMenu("提醒类型", filter.category, listOf("" to "全部类型") + categories, enabled) {
+                                        filter = filter.copy(category = it)
+                                    }
+                                    ChoiceMenu("处理状态", filter.status, listOf("" to "全部状态") + statuses, enabled) {
+                                        filter = filter.copy(status = it)
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(enabled = enabled, modifier = Modifier.weight(1f), onClick = {
+                                            applied = filter
+                                            showFilters = false
+                                        }) { Text("筛选提醒") }
+                                        OutlinedButton(enabled = enabled, modifier = Modifier.weight(1f), onClick = {
+                                            filter = ReminderFilter()
+                                            applied = filter
+                                            showFilters = false
+                                        }) { Text("清除筛选") }
+                                    }
+                                }
                             }
                         }
                         rows?.let { data ->
                             if (data.isEmpty()) PortalEmptyCard("暂无符合条件的人工提醒。")
                             data.forEach { row ->
+                                val stLabel = statuses.label(row.field("status"))
                                 PortalCard(onClick = { if (enabled) openDetail(row.getLong("id")) }) {
-                                    Text("提醒 #" + row.field("id") + " · " + categories.label(row.field("category")),
-                                        style = MaterialTheme.typography.titleMedium)
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            "提醒 #" + row.field("id") + " · " + categories.label(row.field("category")),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        )
+                                        StatusPill(stLabel, statusTone(stLabel))
+                                    }
                                     PortalInfoRow("户号", row.field("accountNumber"))
-                                    PortalInfoRow("处理状态", statuses.label(row.field("status")))
-                                    Text(row.field("reason"), style = MaterialTheme.typography.bodySmall)
+                                    Text(row.field("reason"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
                         }
@@ -345,14 +390,18 @@ internal fun AdminRemindersScreen(
                         }
                         if (accepted.isNotEmpty()) {
                             ReminderCheckbox("确认生成上述提醒草稿", confirmed, enabled) { confirmed = it }
-                            Button(enabled = enabled && confirmed, onClick = {
-                                perform {
-                                    val saved = api.send("$remindersPath/batch", "POST",
-                                        JSONObject().put("key", data.field("key")).put("confirmed", true))
-                                    results = saved.reminderRows("results")
-                                    navigate(ReminderPage.Result)
-                                }
-                            }) { Text("生成草稿") }
+                            Button(
+                                enabled = enabled && confirmed,
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = {
+                                    perform {
+                                        val saved = api.send("$remindersPath/batch", "POST",
+                                            JSONObject().put("key", data.field("key")).put("confirmed", true))
+                                        results = saved.reminderRows("results")
+                                        navigate(ReminderPage.Result)
+                                    }
+                                },
+                            ) { Text("生成草稿") }
                         }
                     }
                     ReminderPage.Result -> {
@@ -362,18 +411,19 @@ internal fun AdminRemindersScreen(
                             PortalCard {
                                 Text(row.field("label").ifBlank { "户号 #" + row.field("id") },
                                     style = MaterialTheme.typography.titleMedium)
-                                Text(row.field("outcome") + " · " + row.field("reason"))
+                                PortalInfoRow(row.field("outcome"), row.field("reason"))
                                 if (reminderId != null) TextButton(enabled = enabled,
                                     onClick = { openDetail(reminderId, fromBatch = true) }) {
                                     Text("查看提醒 #$reminderId")
                                 }
                             }
                         }
-                        OutlinedButton(onClick = ::back, enabled = enabled) { Text("返回提醒列表") }
+                        OutlinedButton(onClick = ::back, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("返回提醒列表") }
                     }
                 }
             }
         }
+    }
     }
 }
 
@@ -422,7 +472,7 @@ private fun ReminderEditor(draft: ReminderDraft, accounts: List<JSONObject>, cat
             PortalDateTimeChoice("余额", draft.balanceTime, enabled) { edit(draft.copy(balanceTime = it)) }
             BillField("余额来源", draft.balanceSource, { edit(draft.copy(balanceSource = it.take(400))) }, enabled)
         }
-        Button(enabled = enabled, onClick = save) { Text(if (batch) "预览草稿" else "登记并预览接收范围") }
+        Button(enabled = enabled, onClick = save, modifier = Modifier.fillMaxWidth()) { Text(if (batch) "预览草稿" else "登记并预览接收范围") }
     }
 }
 
@@ -443,8 +493,14 @@ private fun ReminderDetailCards(data: JSONObject, categories: List<Pair<String, 
         OffsetDateTime.parse(text).atZoneSameInstant(ZoneId.of(zone)).format(reminderDateTime)
     }.getOrDefault(text)
 
+    var detailTab by remember(id) { mutableStateOf("DETAIL") }
+
     PortalCard {
-        Text(categories.label(reminder.field("category")), style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text(categories.label(reminder.field("category")), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).padding(end = 8.dp))
+            StatusPill(statuses.label(reminder.field("status")), statusTone(statuses.label(reminder.field("status"))))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         PortalInfoRow("户号", reminder.field("accountNumber"))
         PortalInfoRow("原因", reminder.field("reason"))
         if (reminder.field("note").isNotBlank()) PortalInfoRow("说明", reminder.field("note"))
@@ -455,77 +511,105 @@ private fun ReminderDetailCards(data: JSONObject, categories: List<Pair<String, 
             PortalInfoRow("余额时点", timestamp(reminder.field("balanceAt")))
             PortalInfoRow("余额来源", reminder.field("balanceSource"))
         }
-        PortalInfoRow("处理状态", statuses.label(reminder.field("status")))
         PortalInfoRow("负责人", reminder.field("handler"))
-        PortalInfoRow("登记", reminder.field("creator") + " · " + timestamp(reminder.field("createdAt")))
+        PortalInfoRow("登记", "${reminder.field("creator")} · ${timestamp(reminder.field("createdAt"))}")
         val linked = data.optLong("incidentId", 0L)
         if (linked > 0) {
-            OutlinedButton(enabled = enabled, onClick = { openIncident(linked) }) {
+            OutlinedButton(enabled = enabled, modifier = Modifier.fillMaxWidth(), onClick = { openIncident(linked) }) {
                 Text("查看关联异常 #$linked")
             }
         } else if (data.optBoolean("canTransfer")) {
-            OutlinedButton(enabled = enabled, onClick = transfer) { Text("转入异常中心") }
+            OutlinedButton(enabled = enabled, modifier = Modifier.fillMaxWidth(), onClick = transfer) { Text("转入异常中心") }
         }
     }
-    PortalCard {
-        Text("接收范围预览", style = MaterialTheme.typography.titleMedium)
-        val preview = detail.reminderRows("preview")
-        if (preview.isEmpty()) Text("当前没有符合条件的接收人。")
-        preview.forEach { Text(it.field("displayName") + "（" + it.field("username") + "）") }
-        Text("发送时重新校验户号关联和接收权限。", style = MaterialTheme.typography.bodySmall)
-        Button(onClick = send, enabled = enabled) { Text("发送站内提醒") }
-    }
-    PortalCard {
-        Text("发送记录", style = MaterialTheme.typography.titleMedium)
-        val dispatches = detail.reminderRows("dispatches")
-        val deliveries = detail.reminderRows("deliveries").groupBy { it.optLong("dispatchId") }
-        if (dispatches.isEmpty()) Text("尚未发送。")
-        dispatches.forEach { dispatch ->
-            Text(dispatch.field("sender") + " · " + timestamp(dispatch.field("sentAt")),
-                style = MaterialTheme.typography.titleSmall)
-            Text("符合条件 " + dispatch.field("eligibleCount") + " 位 · 新增 " + dispatch.field("deliveredCount") + " 条")
-            deliveries[dispatch.optLong("id")].orEmpty().forEach { item ->
-                val read = if (item.isNull("readAt")) "未读" else "已读"
-                Text(item.field("recipient") + " · 消息 #" + item.field("messageId") + " · " +
-                    timestamp(item.field("deliveredAt")) + " · " + read, style = MaterialTheme.typography.bodySmall)
+
+    PortalSegmentedTabs(
+        options = listOf("DETAIL" to "发送范围", "FEEDBACK" to "居民反馈", "CHECK" to "社区核查"),
+        selected = detailTab,
+        onSelect = { detailTab = it },
+        enabled = enabled,
+    )
+
+    PortalTabContent(detailTab) { tabKey ->
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (tabKey) {
+                "DETAIL" -> {
+                    PortalCard {
+                        Text("接收范围预览", style = MaterialTheme.typography.titleMedium)
+                        val preview = detail.reminderRows("preview")
+                        if (preview.isEmpty()) Text("当前没有符合条件的接收人。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        preview.forEach { Text("${it.field("displayName")}（${it.field("username")}）", style = MaterialTheme.typography.bodyMedium) }
+                        Text("发送时重新校验户号关联和接收权限。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button(onClick = send, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("发送站内提醒") }
+                    }
+                    PortalCard {
+                        Text("发送记录", style = MaterialTheme.typography.titleMedium)
+                        val dispatches = detail.reminderRows("dispatches")
+                        val deliveries = detail.reminderRows("deliveries").groupBy { it.optLong("dispatchId") }
+                        if (dispatches.isEmpty()) Text("尚未发送。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        dispatches.forEachIndexed { idx, dispatch ->
+                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("${dispatch.field("sender")} · ${timestamp(dispatch.field("sentAt"))}",
+                                style = MaterialTheme.typography.titleSmall)
+                            Text("符合条件 ${dispatch.field("eligibleCount")} 位 · 新增 ${dispatch.field("deliveredCount")} 条", style = MaterialTheme.typography.bodySmall)
+                            deliveries[dispatch.optLong("id")].orEmpty().forEach { item ->
+                                val read = if (item.isNull("readAt")) "未读" else "已读"
+                                Text("${item.field("recipient")} · 消息 #${item.field("messageId")} · ${timestamp(item.field("deliveredAt"))} · $read",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+                "FEEDBACK" -> {
+                    PortalCard {
+                        Text("居民反馈", style = MaterialTheme.typography.titleMedium)
+                        val feedback = detail.reminderRows("feedback")
+                        if (feedback.isEmpty()) {
+                            Text("暂无居民反馈。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        feedback.forEachIndexed { idx, fb ->
+                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            PortalInfoRow("${outcomes.label(fb.field("outcome"))} · ${fb.field("sender")}", timestamp(fb.field("submittedAt")))
+                            if (fb.field("note").isNotBlank()) Text(fb.field("note"), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                "CHECK" -> {
+                    PortalCard {
+                        Text("登记社区核查", style = MaterialTheme.typography.titleMedium)
+                        ChoiceMenu("处理状态", status, statuses, enabled) { status = it }
+                        ChoiceMenu("负责人", handler, data.reminderRows("handlers").map { it.field("id") to it.field("displayName") }, enabled) {
+                            handler = it
+                        }
+                        BillField("核查依据", basis, { basis = it.take(400) }, enabled, multiline = true)
+                        BillField("处理记录", note, { note = it.take(600) }, enabled, multiline = true)
+                        BillField("结果或阶段结论", result, { result = it.take(400) }, enabled, multiline = true)
+                        Button(
+                            enabled = enabled && status.isNotBlank() && handler.isNotBlank() &&
+                                basis.isNotBlank() && note.isNotBlank() && result.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                check(JSONObject().put("status", status).put("handlerId", handler.toLong())
+                                    .put("basis", basis.trim()).put("note", note.trim()).put("result", result.trim()))
+                            },
+                        ) { Text("保存核查记录") }
+                    }
+                    PortalCard {
+                        Text("核查历史", style = MaterialTheme.typography.titleMedium)
+                        if (checks.isEmpty()) Text("暂无核查记录。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        checks.forEachIndexed { idx, ch ->
+                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            Text("${statuses.label(ch.field("status"))} · ${timestamp(ch.field("recordedAt"))}",
+                                style = MaterialTheme.typography.titleSmall)
+                            PortalInfoRow("负责人", ch.field("handler"))
+                            PortalInfoRow("登记人", ch.field("recorder"))
+                            PortalInfoRow("核查依据", ch.field("basis"))
+                            PortalInfoRow("处理记录", ch.field("note"))
+                            PortalInfoRow("结论", ch.field("result"))
+                        }
+                    }
+                }
             }
-        }
-    }
-    PortalCard {
-        Text("居民反馈", style = MaterialTheme.typography.titleMedium)
-        val feedback = detail.reminderRows("feedback")
-        if (feedback.isEmpty()) Text("暂无居民反馈。")
-        feedback.forEach {
-            Text(outcomes.label(it.field("outcome")) + " · " + it.field("sender") + " · " + timestamp(it.field("submittedAt")))
-            if (it.field("note").isNotBlank()) Text(it.field("note"), style = MaterialTheme.typography.bodySmall)
-        }
-    }
-    PortalCard {
-        Text("登记社区核查", style = MaterialTheme.typography.titleMedium)
-        ChoiceMenu("处理状态", status, statuses, enabled) { status = it }
-        ChoiceMenu("负责人", handler, data.reminderRows("handlers").map { it.field("id") to it.field("displayName") }, enabled) {
-            handler = it
-        }
-        BillField("核查依据", basis, { basis = it.take(400) }, enabled, multiline = true)
-        BillField("处理记录", note, { note = it.take(600) }, enabled, multiline = true)
-        BillField("结果或阶段结论", result, { result = it.take(400) }, enabled, multiline = true)
-        Button(enabled = enabled && status.isNotBlank() && handler.isNotBlank() &&
-            basis.isNotBlank() && note.isNotBlank() && result.isNotBlank(), onClick = {
-            check(JSONObject().put("status", status).put("handlerId", handler.toLong())
-                .put("basis", basis.trim()).put("note", note.trim()).put("result", result.trim()))
-        }) { Text("保存核查记录") }
-    }
-    PortalCard {
-        Text("核查历史", style = MaterialTheme.typography.titleMedium)
-        if (checks.isEmpty()) Text("暂无核查记录。")
-        checks.forEach {
-            Text(statuses.label(it.field("status")) + " · " + timestamp(it.field("recordedAt")),
-                style = MaterialTheme.typography.titleSmall)
-            PortalInfoRow("负责人", it.field("handler"))
-            PortalInfoRow("登记人", it.field("recorder"))
-            PortalInfoRow("核查依据", it.field("basis"))
-            PortalInfoRow("处理记录", it.field("note"))
-            PortalInfoRow("结论", it.field("result"))
         }
     }
 }

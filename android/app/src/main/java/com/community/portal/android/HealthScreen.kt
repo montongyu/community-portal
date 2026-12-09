@@ -107,6 +107,8 @@ internal fun HealthScreen(
     var error by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var pendingDeletePlan by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    var showReminderSettings by remember { mutableStateOf(false) }
+    var showAddPlan by rememberSaveable { mutableStateOf(false) }
 
     // Medication plan form state
     var medicineName by rememberSaveable { mutableStateOf("") }
@@ -531,96 +533,118 @@ internal fun HealthScreen(
                             when (tab) {
                                 HealthTab.Today -> {
                                     PortalCard {
-                                        Text(
-                                            "长辈一键协助",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        OutlinedButton(
-                                            onClick = { speakTodaySummary(data) },
-                                            enabled = !saving,
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
-                                            shape = RoundedCornerShape(12.dp),
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
-                                            Text(
-                                                "语音播报今日用药与血压概况",
-                                                fontWeight = FontWeight.SemiBold,
-                                            )
-                                        }
-                                        if (!notificationGranted) {
                                             Button(
-                                                onClick = {
-                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                                    } else {
-                                                        val synced = scheduleMedicationReminders(context, plans)
-                                                        notificationGranted = true
-                                                        notice = "已启用本机定时服药提醒（$synced 项）。"
-                                                    }
-                                                },
+                                                onClick = { speakTodaySummary(data) },
                                                 enabled = !saving,
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                modifier = Modifier.weight(1.4f).heightIn(min = actionHeight),
                                                 shape = RoundedCornerShape(12.dp),
                                             ) {
-                                                Text("开启本机定时服药提醒", fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    "语音播报今日用药",
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
                                             }
-                                        } else {
-                                            val activeCount = plans.count { it.optBoolean("active", true) }
                                             OutlinedButton(
-                                                onClick = {
-                                                    val synced = scheduleMedicationReminders(context, plans)
-                                                    notice = "已同步 $synced 项本机定时服药提醒。"
-                                                },
+                                                onClick = { showReminderSettings = !showReminderSettings },
                                                 enabled = !saving,
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                modifier = Modifier.weight(0.95f).heightIn(min = actionHeight),
                                                 shape = RoundedCornerShape(12.dp),
                                             ) {
-                                                Text("已启用本机到点通知（已同步 $activeCount 项）")
+                                                Text(
+                                                    if (showReminderSettings) "收起设置" else "提醒设置",
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
                                             }
                                         }
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canScheduleExactMedicationAlarms(context)) {
-                                            OutlinedButton(
-                                                onClick = { openExactAlarmSettings(context) },
-                                                enabled = !saving,
-                                                modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
-                                                shape = RoundedCornerShape(12.dp),
+                                        PortalExpandable(showReminderSettings) {
+                                            Column(
+                                                Modifier.padding(top = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
-                                                Text("开启准点闹钟权限（防系统延迟）")
-                                            }
-                                        }
-                                        OutlinedButton(
-                                            onClick = {
-                                                if (!hasNotificationPermission(context)) {
-                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                        pendingTestNotice = true
-                                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                                if (!notificationGranted) {
+                                                    Button(
+                                                        onClick = {
+                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                            } else {
+                                                                val synced = scheduleMedicationReminders(context, plans)
+                                                                notificationGranted = true
+                                                                notice = "已启用本机定时服药提醒（$synced 项）。"
+                                                            }
+                                                        },
+                                                        enabled = !saving,
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                    ) {
+                                                        Text("开启本机定时服药提醒", fontWeight = FontWeight.SemiBold)
                                                     }
                                                 } else {
-                                                    val posted = showMedicationNotificationNow(
-                                                        context,
-                                                        99999L,
-                                                        "测试提醒药品",
-                                                        "1 片",
-                                                        "餐后服用",
-                                                        "现在",
-                                                    )
-                                                    if (posted) {
-                                                        notice = "已发送一条测试服药通知，请下拉或查看手机顶部通知栏。"
-                                                    } else {
-                                                        error = "当前系统拦截了应用通知，请在系统设置中允许本应用通知。"
+                                                    val activeCount = plans.count { it.optBoolean("active", true) }
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            val synced = scheduleMedicationReminders(context, plans)
+                                                            notice = "已同步 $synced 项本机定时服药提醒。"
+                                                        },
+                                                        enabled = !saving,
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                    ) {
+                                                        Text("已启用本机到点通知（同步 $activeCount 项）")
                                                     }
                                                 }
-                                            },
-                                            enabled = !saving,
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
-                                            shape = RoundedCornerShape(12.dp),
-                                        ) {
-                                            Text("发送一条测试服药通知")
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canScheduleExactMedicationAlarms(context)) {
+                                                    OutlinedButton(
+                                                        onClick = { openExactAlarmSettings(context) },
+                                                        enabled = !saving,
+                                                        modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                        shape = RoundedCornerShape(12.dp),
+                                                    ) {
+                                                        Text("开启准点闹钟权限（防系统延迟）")
+                                                    }
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        if (!hasNotificationPermission(context)) {
+                                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                                pendingTestNotice = true
+                                                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                            }
+                                                        } else {
+                                                            val posted = showMedicationNotificationNow(
+                                                                context,
+                                                                99999L,
+                                                                "测试提醒药品",
+                                                                "1 片",
+                                                                "餐后服用",
+                                                                "现在",
+                                                            )
+                                                            if (posted) {
+                                                                notice = "已发送一条测试服药通知，请下拉或查看手机顶部通知栏。"
+                                                            } else {
+                                                                error = "当前系统拦截了应用通知，请在系统设置中允许本应用通知。"
+                                                            }
+                                                        }
+                                                    },
+                                                    enabled = !saving,
+                                                    modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                    shape = RoundedCornerShape(12.dp),
+                                                ) {
+                                                    Text("发送一条测试服药通知")
+                                                }
+                                            }
                                         }
                                     }
 
                                     if (todayDoses.isEmpty()) {
-                                        PortalEmptyCard("今天暂无启用中的用药计划，您可以点击下方按钮添加常用药提醒。")
+                                        PortalEmptyCard("今天暂无启用中的用药计划，可在「用药计划」页签添加常用药提醒。")
                                     } else {
                                         todayDoses.forEach { dose ->
                                             val planId = dose.optLong("planId", 0L)
@@ -647,26 +671,15 @@ internal fun HealthScreen(
                                                     style = MaterialTheme.typography.titleLarge,
                                                     fontWeight = FontWeight.Bold,
                                                 )
-                                                Text(
-                                                    text = "每次剂量：${dose.field("dosage")}",
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                )
+                                                PortalInfoRow("每次剂量", dose.field("dosage"))
                                                 val noteText = dose.field("note")
                                                 if (noteText.isNotBlank()) {
-                                                    Text(
-                                                        text = "嘱咐：$noteText",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                                    PortalInfoRow("嘱咐", noteText)
                                                 }
                                                 if (taken) {
                                                     val takenAt = dose.field("takenAt")
                                                     if (takenAt.isNotBlank()) {
-                                                        Text(
-                                                            text = "打卡时间：$takenAt",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
+                                                        PortalInfoRow("打卡时间", takenAt)
                                                     }
                                                     OutlinedButton(
                                                         onClick = { toggleDose(planId, false) },
@@ -682,10 +695,6 @@ internal fun HealthScreen(
                                                         enabled = !saving,
                                                         modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
                                                         shape = RoundedCornerShape(12.dp),
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = Color(0xFF15803D),
-                                                            contentColor = Color.White,
-                                                        ),
                                                     ) {
                                                         Text("我已服药", fontWeight = FontWeight.Bold)
                                                     }
@@ -738,19 +747,11 @@ internal fun HealthScreen(
                                                 }
                                                 val until = plan.field("endDate")
                                                 if (until.isNotBlank()) {
-                                                    Text(
-                                                        text = "截止日期：$until",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                                    PortalInfoRow("截止日期", until)
                                                 }
                                                 val noteText = plan.field("note")
                                                 if (noteText.isNotBlank()) {
-                                                    Text(
-                                                        text = "备注：$noteText",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                                    PortalInfoRow("备注", noteText)
                                                 }
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -792,69 +793,86 @@ internal fun HealthScreen(
                                         }
                                     }
 
-                                    PortalCard {
-                                        Text(
-                                            "添加每日用药提醒计划",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        OutlinedTextField(
-                                            value = medicineName,
-                                            onValueChange = { medicineName = it },
-                                            label = { Text("药品名称（例如 苯磺酸氨氯地平片）") },
-                                            singleLine = true,
-                                            enabled = !saving,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        OutlinedTextField(
-                                            value = dosage,
-                                            onValueChange = { dosage = it },
-                                            label = { Text("每次剂量（例如 1片（5mg））") },
-                                            singleLine = true,
-                                            enabled = !saving,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        if (mealTimingChoices.isNotEmpty()) {
-                                            ChoiceMenu(
-                                                label = "服用时段",
-                                                selected = mealTiming,
-                                                choices = mealTimingChoices,
-                                                enabled = !saving,
-                                            ) { mealTiming = it }
-                                        }
-                                        PortalTimeChoice(
-                                            label = "每日提醒时间",
-                                            value = remindTime,
-                                            enabled = !saving,
-                                        ) { remindTime = it }
-                                        PortalDateChoice(
-                                            label = "结束日期（长期服用可不选）",
-                                            value = endDate,
-                                            enabled = !saving,
-                                            earliest = portalToday(),
-                                        ) { endDate = it }
-                                        if (endDate.isNotBlank()) {
-                                            TextButton(
-                                                onClick = { endDate = "" },
-                                                contentPadding = PaddingValues(0.dp),
-                                            ) {
-                                                Text("清除结束日期（改为长期每日提醒）")
-                                            }
-                                        }
-                                        OutlinedTextField(
-                                            value = planNote,
-                                            onValueChange = { planNote = it },
-                                            label = { Text("服用注意事项（选填）") },
-                                            enabled = !saving,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                        Button(
-                                            onClick = { submitPlan() },
+                                    val expandAddPlan = showAddPlan || plans.isEmpty()
+                                    if (plans.isNotEmpty()) {
+                                        OutlinedButton(
+                                            onClick = { showAddPlan = !showAddPlan },
                                             enabled = !saving,
                                             modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
                                             shape = RoundedCornerShape(12.dp),
                                         ) {
-                                            Text("保存用药计划并开启提醒", fontWeight = FontWeight.SemiBold)
+                                            Text(if (showAddPlan) "收起新增用药计划表单" else "＋ 添加每日用药提醒计划")
+                                        }
+                                    }
+
+                                    PortalExpandable(expandAddPlan) {
+                                        PortalCard {
+                                            Text(
+                                                "添加每日用药提醒计划",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            OutlinedTextField(
+                                                value = medicineName,
+                                                onValueChange = { medicineName = it },
+                                                label = { Text("药品名称（例如 苯磺酸氨氯地平片）") },
+                                                singleLine = true,
+                                                enabled = !saving,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            OutlinedTextField(
+                                                value = dosage,
+                                                onValueChange = { dosage = it },
+                                                label = { Text("每次剂量（例如 1片（5mg））") },
+                                                singleLine = true,
+                                                enabled = !saving,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            if (mealTimingChoices.isNotEmpty()) {
+                                                ChoiceMenu(
+                                                    label = "服用时段",
+                                                    selected = mealTiming,
+                                                    choices = mealTimingChoices,
+                                                    enabled = !saving,
+                                                ) { mealTiming = it }
+                                            }
+                                            PortalTimeChoice(
+                                                label = "每日提醒时间",
+                                                value = remindTime,
+                                                enabled = !saving,
+                                            ) { remindTime = it }
+                                            PortalDateChoice(
+                                                label = "结束日期（长期服用可不选）",
+                                                value = endDate,
+                                                enabled = !saving,
+                                                earliest = portalToday(),
+                                            ) { endDate = it }
+                                            if (endDate.isNotBlank()) {
+                                                TextButton(
+                                                    onClick = { endDate = "" },
+                                                    contentPadding = PaddingValues(0.dp),
+                                                ) {
+                                                    Text("清除结束日期（改为长期每日提醒）")
+                                                }
+                                            }
+                                            OutlinedTextField(
+                                                value = planNote,
+                                                onValueChange = { planNote = it },
+                                                label = { Text("服用注意事项（选填）") },
+                                                enabled = !saving,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                            Button(
+                                                onClick = {
+                                                    submitPlan()
+                                                    showAddPlan = false
+                                                },
+                                                enabled = !saving,
+                                                modifier = Modifier.fillMaxWidth().heightIn(min = actionHeight),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) {
+                                                Text("保存用药计划并开启提醒", fontWeight = FontWeight.SemiBold)
+                                            }
                                         }
                                     }
                                 }
@@ -1035,22 +1053,14 @@ internal fun HealthScreen(
                                                     style = MaterialTheme.typography.titleLarge,
                                                     fontWeight = FontWeight.Bold,
                                                 )
-                                                Text(
-                                                    text = "测量时间：${vital.field("measuredAt")}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
+                                                PortalInfoRow("测量时间", vital.field("measuredAt"))
                                                 val advice = vital.field("advice")
                                                 if (advice.isNotBlank()) {
                                                     Text(advice, style = MaterialTheme.typography.bodyMedium)
                                                 }
                                                 val noteText = vital.field("note")
                                                 if (noteText.isNotBlank()) {
-                                                    Text(
-                                                        text = "备注：$noteText",
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                                    PortalInfoRow("备注", noteText)
                                                 }
                                             }
                                         }

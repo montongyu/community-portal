@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -134,46 +135,57 @@ internal fun ConvenienceBooking(api: AccountApi, type: ConvenienceType, draft: C
         }
     }
 
-    Text(type.title, style = MaterialTheme.typography.headlineSmall)
-    Text(if (water) "派单后会展示本次送水总价，确认后方可履约。"
-        else "适用于住户室内或私人下水堵塞。先确认检查费，现场报价及追加费用分别确认，完成后由居民验收。")
-    Box(Modifier.fillMaxWidth().height(3.dp)) {
-        if (working || fetching) LinearProgressIndicator(Modifier.fillMaxSize())
-    }
-    if (options != null && !water && draft.fee == null) {
-        Text("社区暂未开通，请联系社区。")
-        if (message.isNotBlank() && message != "社区暂未开通，请联系社区。") {
-            Text(message, color = MaterialTheme.colorScheme.error)
+    PortalCard {
+        Text(type.title, style = MaterialTheme.typography.titleLarge)
+        Text(
+            if (water) "派单后会展示本次送水总价，确认后方可履约。"
+            else "适用于住户室内或私人下水堵塞。先确认检查费，现场报价及追加费用分别确认，完成后由居民验收。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Box(Modifier.fillMaxWidth().height(3.dp)) {
+            if (working || fetching) LinearProgressIndicator(Modifier.fillMaxSize())
         }
-        return
-    }
-    val data = options
-    if (data == null) {
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
-        return
-    }
-    val enabled = !working && !fetching && draft.token == null
-    val subjects = listOf("" to "我本人") + data.getJSONArray("subjects").entries().map {
-        it.field("itemId") to (it.field("householdName") + " · " + it.field("name"))
-    }
-    ChoiceMenu("服务对象", draft.subject, subjects, enabled) { draft.subject = it }
-    ConvenienceField("服务地址", draft.address, { draft.address = it }, enabled, 250)
-    PortalDateChoice("预约日期", draft.day, enabled, earliest = LocalDate.parse(data.field("today"))) { draft.day = it }
-    PortalTimeChoice("预约开始", draft.start, enabled) { draft.start = it }
-    PortalTimeChoice("预约结束", draft.end, enabled) { draft.end = it }
-    if (water) {
-        ConvenienceField("品牌和规格", draft.spec, { draft.spec = it }, enabled, 120)
-        ConvenienceField("数量（桶）", draft.quantity, { draft.quantity = it }, enabled, 2, KeyboardType.Number)
-        Check("需要换空桶", draft.exchange, enabled) { draft.exchange = it }
-    } else {
-        ConvenienceField("住户堵塞位置", draft.obstruction, { draft.obstruction = it }, enabled, 160)
-        ConvenienceField("堵塞现象", draft.symptoms, { draft.symptoms = it }, enabled, 1200, multiline = true)
-        Text("上门检查费 ¥" + draft.fee + "，现场报价另行确认。")
-        Check("我已核对上门检查费", draft.reviewed, enabled) { draft.reviewed = it }
-    }
-    if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
-    Button(enabled = !working && !fetching && (water || draft.reviewed), onClick = ::submit) {
-        Text(if (draft.token == null) "提交预约" else "使用原预约重试")
+        if (options != null && !water && draft.fee == null) {
+            PortalEmptyCard("该社区暂未开通此项预约服务，请联系社区。")
+            if (message.isNotBlank() && message != "社区暂未开通，请联系社区。") {
+                PortalBanner(message, isError = true)
+            }
+        } else {
+            val data = options
+            if (data == null) {
+                if (message.isNotBlank()) PortalBanner(message, isError = true)
+            } else {
+                val enabled = !working && !fetching && draft.token == null
+                val subjects = listOf("" to "我本人") + data.getJSONArray("subjects").entries().map {
+                    it.field("itemId") to (it.field("householdName") + " · " + it.field("name"))
+                }
+                ChoiceMenu("服务对象", draft.subject, subjects, enabled) { draft.subject = it }
+                ConvenienceField("服务地址", draft.address, { draft.address = it }, enabled, 250)
+                PortalDateChoice("预约日期", draft.day, enabled, earliest = LocalDate.parse(data.field("today"))) { draft.day = it }
+                PortalTimeChoice("预约开始", draft.start, enabled) { draft.start = it }
+                PortalTimeChoice("预约结束", draft.end, enabled) { draft.end = it }
+                if (water) {
+                    ConvenienceField("品牌和规格", draft.spec, { draft.spec = it }, enabled, 120)
+                    ConvenienceField("数量（桶）", draft.quantity, { draft.quantity = it }, enabled, 2, KeyboardType.Number)
+                    Check("需要换空桶", draft.exchange, enabled) { draft.exchange = it }
+                } else {
+                    ConvenienceField("住户堵塞位置", draft.obstruction, { draft.obstruction = it }, enabled, 160)
+                    ConvenienceField("堵塞现象", draft.symptoms, { draft.symptoms = it }, enabled, 1200, multiline = true)
+                    PortalInfoRow("上门检查费", "¥${draft.fee}（现场报价另行确认）")
+                    Check("我已核对上门检查费", draft.reviewed, enabled) { draft.reviewed = it }
+                }
+                if (message.isNotBlank()) PortalBanner(message, isError = true)
+                Button(
+                    enabled = !working && !fetching && (water || draft.reviewed),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    onClick = ::submit,
+                ) {
+                    Text(if (draft.token == null) "提交预约" else "使用原预约重试")
+                }
+            }
+        }
     }
 }
 
@@ -193,40 +205,54 @@ internal fun ConvenienceDetails(api: AccountApi, order: JSONObject, quoteId: Lon
     val requester = remember(id, quoteId) { BringIntoViewRequester() }
     val quotes = order.getJSONArray("quotes").entries()
 
-    Text("预约信息", style = MaterialTheme.typography.titleMedium)
-    Text("服务地址 · " + booking.field("address"))
-    Text("预约时段 · " + timeValue(booking.field("startsAt")) + " 至 " + timeValue(booking.field("endsAt")))
-    if (booking.field("waterSpec").isNotBlank()) {
-        Text("品牌和规格 · " + booking.field("waterSpec") + " · " + booking.field("waterQuantity") + " 桶")
-        Text(if (booking.optBoolean("exchangeBucket")) "需要换空桶" else "不需要换空桶")
+    PortalCard {
+        Text("预约信息", style = MaterialTheme.typography.titleMedium)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        PortalInfoRow("服务地址", booking.field("address"))
+        PortalInfoRow("预约时段", "${timeValue(booking.field("startsAt"))} 至 ${timeValue(booking.field("endsAt"))}")
+        if (booking.field("waterSpec").isNotBlank()) {
+            PortalInfoRow("品牌和规格", "${booking.field("waterSpec")} · ${booking.field("waterQuantity")} 桶")
+            PortalInfoRow("空桶需求", if (booking.optBoolean("exchangeBucket")) "需要换空桶" else "不需要换空桶")
+        }
     }
     Text("费用确认", style = MaterialTheme.typography.titleMedium)
-    if (quotes.isEmpty()) Text("暂无报价。")
+    if (quotes.isEmpty()) PortalEmptyCard("暂无报价记录。")
     for (quote in quotes) {
         val number = quote.getLong("id")
         val label = quote.field("label") + " ¥" + quote.field("amount")
         val focused = number == quoteId
-        OutlinedCard(Modifier.fillMaxWidth().then(if (focused) Modifier.bringIntoViewRequester(requester) else Modifier)) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("#$number · $label", style = MaterialTheme.typography.titleMedium)
-                Text(quote.field("status") + " · 第 " + quote.field("round") + " 轮" +
-                    if (focused) " · 通知中的报价" else "")
-                Text(quote.field("note"))
-                Text(quote.field("proposer").ifBlank { "平台配置" } + " · " + timeValue(quote.field("proposedAt")))
-                if (quote.field("decidedAt").isNotBlank()) {
-                    Text(quote.field("reviewer") + " · " + timeValue(quote.field("decidedAt")))
-                }
-                if (quote.optBoolean("actionable")) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = {
+        PortalCard(Modifier.then(if (focused) Modifier.bringIntoViewRequester(requester) else Modifier)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("#$number · $label", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                StatusPill(quote.field("status"), statusTone(quote.field("status")))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                StatusPill("第 ${quote.field("round")} 轮", PortalTone.Neutral)
+                if (focused) StatusPill("通知中的报价", PortalTone.Warning)
+            }
+            if (quote.field("note").isNotBlank()) Text(quote.field("note"), style = MaterialTheme.typography.bodyMedium)
+            PortalInfoRow("报价提交", "${quote.field("proposer").ifBlank { "平台配置" }}（${timeValue(quote.field("proposedAt"))}）")
+            if (quote.field("decidedAt").isNotBlank()) {
+                PortalInfoRow("处理记录", "${quote.field("reviewer")}（${timeValue(quote.field("decidedAt"))}）")
+            }
+            if (quote.optBoolean("actionable")) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
                             problem = ""
                             action = RepairAction("确认费用", "/quotes/$number/decide", "APPROVED", label)
-                        }, enabled = !saving) { Text("确认费用") }
-                        OutlinedButton(onClick = {
+                        },
+                        enabled = !saving,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("确认费用") }
+                    OutlinedButton(
+                        onClick = {
                             problem = ""
                             action = RepairAction("拒绝报价", "/quotes/$number/decide", "REJECTED", label)
-                        }, enabled = !saving) { Text("拒绝报价") }
-                    }
+                        },
+                        enabled = !saving,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("拒绝报价") }
                 }
             }
         }
@@ -234,10 +260,21 @@ internal fun ConvenienceDetails(api: AccountApi, order: JSONObject, quoteId: Lon
     if (quoteId != null && quotes.any { it.getLong("id") == quoteId }) {
         LaunchedEffect(quoteId) { withFrameNanos { }; requester.bringIntoView() }
     }
-    if (order.optBoolean("canInspect")) Button(onClick = {
-        note = ""; problem = ""; action = RepairAction("验收服务", "/inspect")
-    }, enabled = !saving) { Text("验收服务") }
-    if (order.field("status") == "COMPLETED") Text("评价、投诉或请求重新处理请前往网页原工单。")
+    if (order.optBoolean("canInspect")) {
+        Button(
+            onClick = { note = ""; problem = ""; action = RepairAction("验收服务", "/inspect") },
+            enabled = !saving,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().height(46.dp),
+        ) { Text("验收服务") }
+    }
+    if (order.field("status") == "COMPLETED") {
+        Text(
+            "评价、投诉或请求重新处理请前往网页原工单。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 
     action?.let { choice ->
         AlertDialog(onDismissRequest = { if (!saving) action = null }, title = { Text(choice.title) }, text = {

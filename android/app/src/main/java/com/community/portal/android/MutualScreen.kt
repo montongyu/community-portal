@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -167,7 +168,7 @@ internal fun MutualScreen(
     Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().imePadding()) {
             PortalTopBar(
-                title = "邻里互助时间银行",
+                title = "邻里互助",
                 backLabel = "工作台",
                 onBack = { if (!saving) onBack() },
                 busy = busy,
@@ -187,30 +188,23 @@ internal fun MutualScreen(
                 if (notice.isNotBlank()) PortalBanner(notice, isError = false)
 
                 board?.let { data ->
-                    PortalCard {
-                        Text(
-                            "本栏目仅累积个人帮助邻居获得的互助时长，每月 1 日自动清零并计入当月社区互助礼品排名，不再支持时长兑换。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PortalMetricTile(
-                            label = "本月累计时长",
+                            label = "本月时长",
                             value = "${data.optDouble("earnedHours", 0.0).let { String.format(java.util.Locale.ROOT, "%.1f", it) }} 小时",
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.weight(1f),
                             accent = true,
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PortalMetricTile(
-                                label = "完成互助",
-                                value = "${data.optInt("completedCount", 0)} 次",
-                                modifier = Modifier.weight(1f),
-                            )
-                            PortalMetricTile(
-                                label = "信用分",
-                                value = "${data.optInt("score", 60)} 分",
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
+                        PortalMetricTile(
+                            label = "完成互助",
+                            value = "${data.optInt("completedCount", 0)} 次",
+                            modifier = Modifier.weight(1f),
+                        )
+                        PortalMetricTile(
+                            label = "信用分",
+                            value = "${data.optInt("score", 60)} 分",
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
 
@@ -279,25 +273,23 @@ internal fun MutualScreen(
                                         if (categoryChoices.isNotEmpty()) {
                                             ChoiceMenu("互助类别", category, categoryChoices, !busy) { category = it }
                                         }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedTextField(
-                                                value = hours,
-                                                onValueChange = { if (it.length <= 6) hours = it },
-                                                label = { Text("预计时长（小时）") },
-                                                singleLine = true,
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                                enabled = !busy,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                            OutlinedTextField(
-                                                value = location,
-                                                onValueChange = { if (it.length <= 160) location = it },
-                                                label = { Text("地点") },
-                                                singleLine = true,
-                                                enabled = !busy,
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
+                                        OutlinedTextField(
+                                            value = hours,
+                                            onValueChange = { if (it.length <= 6) hours = it },
+                                            label = { Text("预计时长（小时）") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            enabled = !busy,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                        OutlinedTextField(
+                                            value = location,
+                                            onValueChange = { if (it.length <= 160) location = it },
+                                            label = { Text("地点") },
+                                            singleLine = true,
+                                            enabled = !busy,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
                                         PortalDateChoice("希望在此之前完成", neededBefore, !busy) {
                                             neededBefore = it
                                         }
@@ -418,21 +410,27 @@ internal fun MutualScreen(
                                                 if (status == "CLAIMED" || status == "DONE") {
                                                     Row(
                                                         Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
                                                         OutlinedButton(
                                                             onClick = { unclaimConfirmTask = task },
                                                             enabled = !busy,
+                                                            modifier = Modifier.weight(1f),
                                                             colors = ButtonDefaults.outlinedButtonColors(
                                                                 contentColor = MaterialTheme.colorScheme.error,
                                                             ),
-                                                        ) { Text("取消认领") }
+                                                        ) {
+                                                            Text("取消认领", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                        }
                                                         if (status == "CLAIMED") {
                                                             Button(
                                                                 onClick = { performTaskAction("/mutual/$taskId/finish", "已标记帮完，等待发布人确认。") },
                                                                 enabled = !busy,
-                                                            ) { Text("我已帮完，等待确认") }
+                                                                modifier = Modifier.weight(1f),
+                                                            ) {
+                                                                Text("帮完待确认", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -447,7 +445,7 @@ internal fun MutualScreen(
                                         PortalCard {
                                             Text("月度互助礼品", style = MaterialTheme.typography.titleMedium)
                                             Text(
-                                                "每月按当月帮助邻居累积时长排名，前 ${gifts.optInt("topN", 5)} 名可到社区管理处领取${gifts.field("prize")}。",
+                                                "本栏目仅累积帮助邻居获得的互助时长，每月 1 日自动清零并计入当月排名（不支持兑换）。前 ${gifts.optInt("topN", 5)} 名可到社区管理处领取${gifts.field("prize")}。",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )

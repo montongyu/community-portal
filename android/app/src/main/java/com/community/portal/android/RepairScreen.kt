@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -354,20 +355,17 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
                             if (inbox) {
-                                PortalCard {
-                                    Text("报修与便民消息", style = MaterialTheme.typography.titleSmall)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        listOf("ALL" to "全部", "UNREAD" to "未读", "READ" to "已读").forEach { (value, label) ->
-                                            FilterChip(selected = filter == value, label = { Text(label) }, onClick = {
-                                                if (filter != value) {
-                                                    filter = value
-                                                    inboxPage = 1
-                                                    scope.launch { scroll.scrollToItem(0) }
-                                                }
-                                            })
+                                PortalSegmentedTabs(
+                                    options = listOf("ALL" to "全部", "UNREAD" to "未读", "READ" to "已读"),
+                                    selected = filter,
+                                    onSelect = { value ->
+                                        if (filter != value) {
+                                            filter = value
+                                            inboxPage = 1
+                                            scope.launch { scroll.scrollToItem(0) }
                                         }
-                                    }
-                                }
+                                    },
+                                )
                             } else {
                                 PortalCard {
                                     Text("快速发起", style = MaterialTheme.typography.titleSmall)
@@ -377,13 +375,11 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                     ) {
                                         Text(if (unknown) "查看待确认的提交" else "＋ 提交公共报修")
                                     }
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        ConvenienceType.entries.forEach { type ->
-                                            OutlinedButton(
-                                                onClick = { open(RepairDestination.Booking(type)) },
-                                                modifier = Modifier.weight(1f),
-                                            ) { Text(type.title) }
-                                        }
+                                    ConvenienceType.entries.forEach { type ->
+                                        OutlinedButton(
+                                            onClick = { open(RepairDestination.Booking(type)) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text(type.title) }
                                     }
                                 }
                             }
@@ -427,7 +423,7 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                         if (data != null && data.getInt("lastPage") > 1) item {
                             val shownPage = data.getInt("page")
                             val lastPage = data.getInt("lastPage")
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 fun go(next: Int) {
                                     if (inbox) inboxPage = next else ordersPage = next
                                     scope.launch { scroll.scrollToItem(0) }
@@ -435,7 +431,7 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                 TextButton(onClick = { go(shownPage - 1) }, enabled = !refreshing && shownPage > 1) {
                                     Text("上一页")
                                 }
-                                Text("$shownPage / $lastPage", Modifier.padding(top = 12.dp))
+                                Text("$shownPage / $lastPage", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 TextButton(onClick = { go(shownPage + 1) }, enabled = !refreshing && shownPage < lastPage) {
                                     Text("下一页")
                                 }
@@ -448,26 +444,37 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (route) {
                             RepairDestination.New -> {
-                                Text("提交公共报修", style = MaterialTheme.typography.headlineSmall)
-                                val editable = !submitting && !loadingPicture && !unknown
-                                OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(),
-                                    enabled = editable, label = { Text("具体位置") }, singleLine = true)
-                                OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(),
-                                    enabled = editable, label = { Text("问题描述") }, minLines = 3)
-                                Text("现场照片 · JPG 或 PNG，最大 5 MB")
-                                picture?.let { PhotoPreview(it.preview, "所选现场照片") }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = ::takePhoto, enabled = editable) { Text("拍照") }
-                                    OutlinedButton(onClick = {
-                                        picker.launch(androidx.activity.result.PickVisualMediaRequest(
-                                            ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    }, enabled = editable) { Text("选择照片") }
-                                }
-                                if (picture != null && !unknown) TextButton(onClick = { picture = null },
-                                    enabled = editable) { Text("移除照片") }
-                                if (draftError.isNotBlank()) Text(draftError, color = MaterialTheme.colorScheme.error)
-                                Button(onClick = ::submit, enabled = !submitting && !loadingPicture) {
-                                    Text(if (unknown) "重试同一笔提交" else "提交报修")
+                                PortalCard {
+                                    Text("提交公共报修", style = MaterialTheme.typography.titleLarge)
+                                    val editable = !submitting && !loadingPicture && !unknown
+                                    OutlinedTextField(location, { location = it }, Modifier.fillMaxWidth(),
+                                        enabled = editable, label = { Text("具体位置") }, singleLine = true)
+                                    OutlinedTextField(description, { description = it }, Modifier.fillMaxWidth(),
+                                        enabled = editable, label = { Text("问题描述") }, minLines = 3)
+                                    Text("现场照片 · JPG 或 PNG，最大 5 MB", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    picture?.let { PhotoPreview(it.preview, "所选现场照片") }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(onClick = ::takePhoto, enabled = editable, modifier = Modifier.weight(1f)) { Text("拍照") }
+                                        OutlinedButton(
+                                            onClick = {
+                                                picker.launch(androidx.activity.result.PickVisualMediaRequest(
+                                                    ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            },
+                                            enabled = editable,
+                                            modifier = Modifier.weight(1f),
+                                        ) { Text("选择照片") }
+                                    }
+                                    if (picture != null && !unknown) {
+                                        TextButton(onClick = { picture = null }, enabled = editable) { Text("移除照片") }
+                                    }
+                                    if (draftError.isNotBlank()) PortalBanner(draftError, isError = true)
+                                    Button(
+                                        onClick = ::submit,
+                                        enabled = !submitting && !loadingPicture,
+                                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                                    ) {
+                                        Text(if (unknown) "重试同一笔提交" else "提交报修")
+                                    }
                                 }
                             }
                             is RepairDestination.Booking -> ConvenienceBooking(
@@ -496,16 +503,22 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                     ConvenienceDetails(api, order, route.quoteId, onExpired,
                                         onWorking = { loading = it }, onSaved = { refresh++ })
                                 }
-                                Text("处理时间线", style = MaterialTheme.typography.titleMedium)
-                                order.rows("history").forEach { entry ->
+                                val historyEntries = order.rows("history")
+                                if (historyEntries.isNotEmpty()) {
                                     PortalCard {
-                                        Text(entry.text("action").ifBlank { entry.getString("statusLabel") }, style = MaterialTheme.typography.titleSmall)
-                                        Text(listOf(entry.text("operator"), time(entry.text("occurredAt")))
-                                            .filter(String::isNotBlank).joinToString(" · "),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        val note = entry.text("note")
-                                        if (note.isNotBlank()) Text(note)
+                                        Text("处理时间线", style = MaterialTheme.typography.titleMedium)
+                                        historyEntries.forEachIndexed { idx, entry ->
+                                            if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                                Text(entry.text("action").ifBlank { entry.getString("statusLabel") }, style = MaterialTheme.typography.titleSmall)
+                                                Text(listOf(entry.text("operator"), time(entry.text("occurredAt")))
+                                                    .filter(String::isNotBlank).joinToString(" · "),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                val note = entry.text("note")
+                                                if (note.isNotBlank()) Text(note, style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                        }
                                     }
                                 }
                                 order.rows("photos").forEach { photo ->
@@ -515,33 +528,47 @@ internal fun RepairScreen(api: AccountApi, startMessages: Boolean, onBack: () ->
                                 }
                             }
                             is RepairDestination.Notice -> details[route]?.let { message ->
-                                Text(message.getString("title"), style = MaterialTheme.typography.headlineSmall)
-                                Text(time(message.text("deliveredAt")))
-                                Text(message.getString("summary"))
-                                if (message.field("disposition").isNotBlank()) Text(message.field("disposition"))
-                                if (message.isNull("readAt") && message.optBoolean("canMarkRead", true)) {
-                                    Button(onClick = {
-                                        if (!loading) {
-                                            loading = true
-                                            scope.launch {
-                                                try {
-                                                    details[route] = api.send("/repair-messages/${route.id}/read", "POST")
-                                                } catch (failure: Exception) {
-                                                    notice = networkError(failure, "暂时无法标为已读，请重试。")
-                                                } finally {
-                                                    loading = false
+                                PortalCard {
+                                    Text(message.getString("title"), style = MaterialTheme.typography.titleLarge)
+                                    PortalInfoRow("送达时间", time(message.text("deliveredAt")))
+                                    Text(message.getString("summary"), style = MaterialTheme.typography.bodyMedium)
+                                    if (message.field("disposition").isNotBlank()) {
+                                        StatusPill(message.field("disposition"), statusTone(message.field("disposition")))
+                                    }
+                                    if (message.isNull("readAt") && message.optBoolean("canMarkRead", true)) {
+                                        Button(
+                                            onClick = {
+                                                if (!loading) {
+                                                    loading = true
+                                                    scope.launch {
+                                                        try {
+                                                            details[route] = api.send("/repair-messages/${route.id}/read", "POST")
+                                                        } catch (failure: Exception) {
+                                                            notice = networkError(failure, "暂时无法标为已读，请重试。")
+                                                        } finally {
+                                                            loading = false
+                                                        }
+                                                    }
                                                 }
-                                            }
-                                        }
-                                    }, enabled = !loading && !refreshing) { Text("标为已读") }
-                                } else if (!message.isNull("readAt")) Text("已读 · " + time(message.text("readAt")))
-                                val target = message.getJSONObject("target")
-                                OutlinedButton(onClick = {
-                                    open(RepairDestination.Order(target.getLong("id"), target.getBoolean("publicView"),
-                                        if (target.isNull("quoteId")) null else target.getLong("quoteId")))
-                                }, enabled = !loading) {
-                                    Text(if (target.isNull("quoteId")) "查看工单 #${target.getLong("id")}"
-                                        else "查看工单 #${target.getLong("id")} 的报价")
+                                            },
+                                            enabled = !loading && !refreshing,
+                                            modifier = Modifier.fillMaxWidth(),
+                                        ) { Text("标为已读") }
+                                    } else if (!message.isNull("readAt")) {
+                                        PortalInfoRow("已读时间", time(message.text("readAt")))
+                                    }
+                                    val target = message.getJSONObject("target")
+                                    OutlinedButton(
+                                        onClick = {
+                                            open(RepairDestination.Order(target.getLong("id"), target.getBoolean("publicView"),
+                                                if (target.isNull("quoteId")) null else target.getLong("quoteId")))
+                                        },
+                                        enabled = !loading,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(if (target.isNull("quoteId")) "查看工单 #${target.getLong("id")}"
+                                            else "查看工单 #${target.getLong("id")} 的报价")
+                                    }
                                 }
                             }
                             else -> Unit
@@ -581,10 +608,12 @@ private fun AuthorizedPhoto(api: AccountApi, id: Long, photo: JSONObject, refres
         }
     }
     val label = photo.getString("label")
-    Text(label)
-    image?.let { PhotoPreview(it, label) }
-    if (failed) {
-        Text("照片暂时无法加载。")
-        TextButton(onClick = { attempt++ }) { Text("重试加载照片") }
+    PortalCard {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        image?.let { PhotoPreview(it, label) }
+        if (failed) {
+            Text("照片暂时无法加载。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { attempt++ }, contentPadding = PaddingValues(0.dp)) { Text("重试加载照片") }
+        }
     }
 }
