@@ -141,7 +141,7 @@ internal fun RestaurantMenuScreen(api: AccountApi, onBack: () -> Unit, onExpired
         }
         if (notice.isNotBlank()) PortalBanner(notice, isError = false, modifier = Modifier.padding(horizontal = 16.dp))
         if (error.isNotBlank()) PortalBanner(error, isError = true, modifier = Modifier.padding(horizontal = 16.dp))
-        key(page, restId) {
+        key(restId) {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (overview != null && restaurant == null) PortalEmptyCard("当前账号暂未分配餐厅。")
@@ -159,57 +159,65 @@ internal fun RestaurantMenuScreen(api: AccountApi, onBack: () -> Unit, onExpired
                         }
                         if (!restaurant.optBoolean("enabled", true)) Text("餐厅已停用，现有订单仍可办理。")
                     }
-                    when (page) {
-                        MenuPage.Slots -> PortalCard {
-                            Text("服务日期与时段", style = MaterialTheme.typography.titleMedium)
-                            RestaurantSlotChoice(slots, activeSlot, "要维护的时段", enabled) { slotId = it }
-                            if (activeSlot != null) OutlinedButton(onClick = {
-                                error = ""
-                                management = MenuManagementTarget(restId, "SLOT", activeSlot, restaurant.field("activeSlotLabel"))
-                            }, enabled = enabled) { Text("管理当前时段") }
-                            if (slots.none { it.optBoolean("open") }) Text("暂无开放时段。")
-                            RestaurantNewSlotForm(enabled) { fields, close ->
-                                save("供餐时段已保存。", { api.send("$menuPath/slots", "POST", fields) }) {
-                                    slotId = overview?.optJSONArray("restaurants")?.entries()
-                                        ?.firstOrNull { it.optLong("restaurantId") == restId }?.optLong("activeSlotId")?.takeIf { it > 0 }
-                                    close()
-                                }
-                            }
-                        }
-                        MenuPage.Dishes -> {
-                            PortalCard {
-                                RestaurantSlotChoice(slots, activeSlot, "供餐范围", enabled) { slotId = it }
-                                Button(
-                                    onClick = { page = MenuPage.New },
-                                    enabled = enabled && activeSlot != null,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("＋ 新增菜品") }
-                            }
-                            if (dishes.isEmpty()) PortalEmptyCard("这家餐厅还没有菜品。")
-                            dishes.forEach { item ->
-                                val id = item.getLong("id")
-                                key(id) {
-                                    PortalCard {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically) {
-                                            MenuThumbnail(api, restId, id, item, photoVersion)
-                                            Column(Modifier.weight(1f)) {
-                                                Text(item.field("name"), style = MaterialTheme.typography.titleMedium)
-                                                Text(dishStatus(item, slots, activeSlot), style = MaterialTheme.typography.bodySmall)
+                    if (page in listOf(MenuPage.Slots, MenuPage.Dishes)) {
+                        PortalTabContent(page) { activeTab ->
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                when (activeTab) {
+                                    MenuPage.Slots -> PortalCard {
+                                        Text("服务日期与时段", style = MaterialTheme.typography.titleMedium)
+                                        RestaurantSlotChoice(slots, activeSlot, "要维护的时段", enabled) { slotId = it }
+                                        if (activeSlot != null) OutlinedButton(onClick = {
+                                            error = ""
+                                            management = MenuManagementTarget(restId, "SLOT", activeSlot, restaurant.field("activeSlotLabel"))
+                                        }, enabled = enabled) { Text("管理当前时段") }
+                                        if (slots.none { it.optBoolean("open") }) Text("暂无开放时段。")
+                                        RestaurantNewSlotForm(enabled) { fields, close ->
+                                            save("供餐时段已保存。", { api.send("$menuPath/slots", "POST", fields) }) {
+                                                slotId = overview?.optJSONArray("restaurants")?.entries()
+                                                    ?.firstOrNull { it.optLong("restaurantId") == restId }?.optLong("activeSlotId")?.takeIf { it > 0 }
+                                                close()
                                             }
                                         }
-                                        if (activeSlot != null) Text(stockSummary(item), style = MaterialTheme.typography.bodySmall)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            OutlinedButton(onClick = { dishId = id; page = MenuPage.Edit }, enabled = enabled) { Text("编辑菜品") }
-                                            TextButton(onClick = {
-                                                error = ""
-                                                management = MenuManagementTarget(restId, "DISH", id, item.field("name"))
-                                            }, enabled = enabled) { Text("删除菜品") }
+                                    }
+                                    MenuPage.Dishes -> {
+                                        PortalCard {
+                                            RestaurantSlotChoice(slots, activeSlot, "供餐范围", enabled) { slotId = it }
+                                            Button(
+                                                onClick = { page = MenuPage.New },
+                                                enabled = enabled && activeSlot != null,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            ) { Text("＋ 新增菜品") }
+                                        }
+                                        if (dishes.isEmpty()) PortalEmptyCard("这家餐厅还没有菜品。")
+                                        dishes.forEach { item ->
+                                            val id = item.getLong("id")
+                                            key(id) {
+                                                PortalCard {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalAlignment = Alignment.CenterVertically) {
+                                                        MenuThumbnail(api, restId, id, item, photoVersion)
+                                                        Column(Modifier.weight(1f)) {
+                                                            Text(item.field("name"), style = MaterialTheme.typography.titleMedium)
+                                                            Text(dishStatus(item, slots, activeSlot), style = MaterialTheme.typography.bodySmall)
+                                                        }
+                                                    }
+                                                    if (activeSlot != null) Text(stockSummary(item), style = MaterialTheme.typography.bodySmall)
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        OutlinedButton(onClick = { dishId = id; page = MenuPage.Edit }, enabled = enabled) { Text("编辑菜品") }
+                                                        TextButton(onClick = {
+                                                            error = ""
+                                                            management = MenuManagementTarget(restId, "DISH", id, item.field("name"))
+                                                        }, enabled = enabled) { Text("删除菜品") }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
+                                    else -> Unit
                                 }
                             }
                         }
+                    } else when (page) {
                         MenuPage.New, MenuPage.Edit -> {
                             if (page == MenuPage.New) {
                                 key(page, dishId) {
@@ -269,6 +277,7 @@ internal fun RestaurantMenuScreen(api: AccountApi, onBack: () -> Unit, onExpired
                                 }
                             }
                         }
+                        else -> Unit
                     }
                 }
             }

@@ -638,7 +638,9 @@ internal fun AdminExtraWorkScreen(
                             enabled = !saving,
                         )
 
-                        when (catalogTab) {
+                        PortalTabContent(catalogTab) { activeCatalogTab ->
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        when (activeCatalogTab) {
                             "RESTAURANTS" -> {
                                 PortalCard {
                                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -817,6 +819,8 @@ internal fun AdminExtraWorkScreen(
                                     }
                                 }
                             }
+                        }
+                        }
                         }
 
                         pendingCatalogAction?.let { act ->

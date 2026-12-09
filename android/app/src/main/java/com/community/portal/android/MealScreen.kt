@@ -280,82 +280,141 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
             Column(Modifier.weight(1f).padding(horizontal = 16.dp).navigationBarsPadding()) {
                 if (notice.isNotBlank()) PortalBanner(notice, isError = false, modifier = Modifier.padding(top = 10.dp))
                 if (error.isNotBlank()) PortalBanner(error, isError = true, modifier = Modifier.padding(top = 10.dp))
-                PortalPageTransition(page, modifier = Modifier.weight(1f)) { activePage ->
-                when (activePage) {
-                MealPage.Menu -> LazyColumn(state = menuScroll, contentPadding = PaddingValues(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
+                val isRootTab = page == MealPage.Menu || page == MealPage.Orders
+                val pageKey = if (isRootTab) "ROOT_TABS" else page.name
+                PortalPageTransition(pageKey, modifier = Modifier.weight(1f), forward = !isRootTab) { activeKey ->
+                when (activeKey) {
+                "ROOT_TABS" -> Column(Modifier.fillMaxSize()) {
+                    if (!uncertain || page == MealPage.Menu) {
                         PortalSegmentedTabs(
                             options = listOf(MealPage.Menu to "社区菜单", MealPage.Orders to "我的订单"),
-                            selected = MealPage.Menu,
-                            onSelect = { next -> if (next == MealPage.Orders) navigate(MealPage.Orders) },
+                            selected = page,
+                            onSelect = { next -> if (next != page) navigate(next) },
                             enabled = !saving,
+                            modifier = Modifier.padding(top = 14.dp, bottom = 2.dp),
                         )
                     }
-                    item {
-                        PortalCard {
-                            Text("选择餐厅与时段", style = MaterialTheme.typography.titleMedium)
-                            val restaurants = choices?.entries("restaurants").orEmpty()
-                            val diners = choices?.entries("diners").orEmpty()
-                            if (choices != null && restaurants.isEmpty()) Text("本社区暂无开放餐厅。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (choices != null && diners.isEmpty()) Text("暂无可代订的就餐人，请核对家庭档案及授权。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (restaurants.isNotEmpty()) ChoiceMenu("餐厅", restaurant, mealChoices(restaurants, "name"), !saving) {
-                                if (restaurant != it) { restaurant = it; slot = "" }
-                            }
-                            if (diners.isNotEmpty()) ChoiceMenu("就餐人", diner, mealChoices(diners, "name"), !saving) {
-                                if (diner != it) diner = it
-                            }
-                            dinerInfo?.let {
-                                PortalInfoRow("饮食偏好", it.field("preferences"))
-                                PortalInfoRow("饮食忌口", it.field("restrictions"))
-                            }
-                            if (dinerError.isNotBlank()) PortalBanner(dinerError, isError = true)
-                            val slots = menu?.entries("slots").orEmpty()
-                            if (slots.isNotEmpty()) ChoiceMenu("供餐时段", slot, slots.map {
-                                it.field("id") to (it.field("time") + if (it.field("timing") == "IMMEDIATE") " · 供餐中" else " · 可预约")
-                            }, !saving) {
-                                if (slot != it) { slot = it }
-                            }
-                            if (menu != null && slots.isEmpty()) Text("暂无可订时段。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (menuError.isNotBlank()) PortalBanner(menuError, isError = true)
-                            if (menu?.optBoolean("similarBooking") == true) {
-                                PortalBanner("该就餐人在同一餐厅同时段已有可见订单，请核对后再决定是否继续。", isError = false)
-                            }
-                        }
-                    }
-                    val dishes = menu?.entries("dishes").orEmpty()
-                    val contextBookable = !loadingMenu && !saving && !loadingDiner && dinerInfo != null &&
-                        menu?.entries("slots").orEmpty().isNotEmpty()
-                    item(key = "dishes-transition-$restaurant-$slot") {
-                        val menuAlpha by animateFloatAsState(
-                            targetValue = if (loadingMenu) 0.48f else 1f,
-                            animationSpec = tween(150),
-                            label = "menu-fade",
-                        )
-                        PortalTabContent(
-                            targetState = "$restaurant:$slot:${dishes.size}",
-                            modifier = Modifier.graphicsLayer { alpha = menuAlpha },
-                        ) { _ ->
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                dishes.forEach { dish ->
-                                    MealDishCard(
-                                        api = api,
-                                        restaurant = restaurant.toLongOrNull(),
-                                        dish = dish,
-                                        contextBookable = contextBookable,
-                                        onExpired = onExpired,
-                                        onOpenDetail = { detailDish = dish },
-                                        onOpenBook = { bookingDish = dish },
+                    PortalTabContent(targetState = page, modifier = Modifier.weight(1f).fillMaxWidth()) { activeTab ->
+                        if (activeTab == MealPage.Menu) {
+                            LazyColumn(
+                                state = menuScroll,
+                                contentPadding = PaddingValues(vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                item {
+                                    PortalCard {
+                                        Text("选择餐厅与时段", style = MaterialTheme.typography.titleMedium)
+                                        val restaurants = choices?.entries("restaurants").orEmpty()
+                                        val diners = choices?.entries("diners").orEmpty()
+                                        if (choices != null && restaurants.isEmpty()) Text("本社区暂无开放餐厅。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (choices != null && diners.isEmpty()) Text("暂无可代订的就餐人，请核对家庭档案及授权。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (restaurants.isNotEmpty()) ChoiceMenu("餐厅", restaurant, mealChoices(restaurants, "name"), !saving) {
+                                            if (restaurant != it) { restaurant = it; slot = "" }
+                                        }
+                                        if (diners.isNotEmpty()) ChoiceMenu("就餐人", diner, mealChoices(diners, "name"), !saving) {
+                                            if (diner != it) diner = it
+                                        }
+                                        dinerInfo?.let {
+                                            PortalInfoRow("饮食偏好", it.field("preferences"))
+                                            PortalInfoRow("饮食忌口", it.field("restrictions"))
+                                        }
+                                        if (dinerError.isNotBlank()) PortalBanner(dinerError, isError = true)
+                                        val slots = menu?.entries("slots").orEmpty()
+                                        if (slots.isNotEmpty()) ChoiceMenu("供餐时段", slot, slots.map {
+                                            it.field("id") to (it.field("time") + if (it.field("timing") == "IMMEDIATE") " · 供餐中" else " · 可预约")
+                                        }, !saving) {
+                                            if (slot != it) { slot = it }
+                                        }
+                                        if (menu != null && slots.isEmpty()) Text("暂无可订时段。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (menuError.isNotBlank()) PortalBanner(menuError, isError = true)
+                                        if (menu?.optBoolean("similarBooking") == true) {
+                                            PortalBanner("该就餐人在同一餐厅同时段已有可见订单，请核对后再决定是否继续。", isError = false)
+                                        }
+                                    }
+                                }
+                                val dishes = menu?.entries("dishes").orEmpty()
+                                val contextBookable = !loadingMenu && !saving && !loadingDiner && dinerInfo != null &&
+                                    menu?.entries("slots").orEmpty().isNotEmpty()
+                                item(key = "dishes-transition-$restaurant-$slot") {
+                                    val menuAlpha by animateFloatAsState(
+                                        targetValue = if (loadingMenu) 0.48f else 1f,
+                                        animationSpec = tween(150),
+                                        label = "menu-fade",
                                     )
+                                    PortalTabContent(
+                                        targetState = "$restaurant:$slot:${dishes.size}",
+                                        modifier = Modifier.graphicsLayer { alpha = menuAlpha },
+                                    ) { _ ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            dishes.forEach { dish ->
+                                                MealDishCard(
+                                                    api = api,
+                                                    restaurant = restaurant.toLongOrNull(),
+                                                    dish = dish,
+                                                    contextBookable = contextBookable,
+                                                    onExpired = onExpired,
+                                                    onOpenDetail = { detailDish = dish },
+                                                    onOpenBook = { bookingDish = dish },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                if (menu != null && !loadingMenu && dishes.isEmpty() && slot.isNotBlank()) {
+                                    item { PortalEmptyCard("该时段暂无菜品。") }
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                state = ordersScroll,
+                                contentPadding = PaddingValues(vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                val entries = orders?.entries("entries").orEmpty()
+                                if (orders != null && entries.isEmpty() && !loadingOrder) item { PortalEmptyCard("暂无可查看的助餐订单。") }
+                                items(entries, key = { it.getLong("id") }) { entry ->
+                                    val id = entry.getLong("id")
+                                    PortalCard(onClick = {
+                                        selectedOrder = id
+                                        order = null
+                                        navigate(MealPage.Order)
+                                    }) {
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text("订单 #$id · " + entry.field("name"), style = MaterialTheme.typography.titleMedium)
+                                            StatusPill(entry.field("statusLabel"), statusTone(entry.field("statusLabel")))
+                                        }
+                                        if (entry.field("dishes").isNotBlank()) {
+                                            Text(entry.field("dishes"), style = MaterialTheme.typography.bodyMedium)
+                                        }
+                                        Text(
+                                            entry.field("time") + " · " + entry.field("modeLabel"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                val last = orders?.optInt("lastPage", 1) ?: 1
+                                if (last > 1) item {
+                                    val current = orders?.optInt("page", 1) ?: 1
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(enabled = !loadingOrder && current > 1, onClick = {
+                                            orderPage = current - 1
+                                            scope.launch { ordersScroll.scrollToItem(0) }
+                                        }) { Text("上一页") }
+                                        Text("$current / $last")
+                                        TextButton(enabled = !loadingOrder && current < last, onClick = {
+                                            orderPage = current + 1
+                                            scope.launch { ordersScroll.scrollToItem(0) }
+                                        }) { Text("下一页") }
+                                    }
                                 }
                             }
                         }
                     }
-                    if (menu != null && !loadingMenu && dishes.isEmpty() && slot.isNotBlank()) {
-                        item { PortalEmptyCard("该时段暂无菜品。") }
-                    }
                 }
-                MealPage.Review -> quote?.let { quote ->
+                MealPage.Review.name -> quote?.let { quote ->
                     LazyColumn(contentPadding = PaddingValues(vertical = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
@@ -385,58 +444,7 @@ internal fun MealScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                         }
                     }
                 }
-                MealPage.Orders -> LazyColumn(state = ordersScroll, contentPadding = PaddingValues(vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (!uncertain) {
-                        item {
-                            PortalSegmentedTabs(
-                                options = listOf(MealPage.Menu to "社区菜单", MealPage.Orders to "我的订单"),
-                                selected = MealPage.Orders,
-                                onSelect = { next -> if (next == MealPage.Menu) navigate(MealPage.Menu) },
-                                enabled = !saving,
-                            )
-                        }
-                    }
-                    val entries = orders?.entries("entries").orEmpty()
-                    if (orders != null && entries.isEmpty() && !loadingOrder) item { PortalEmptyCard("暂无可查看的助餐订单。") }
-                    items(entries, key = { it.getLong("id") }) { entry ->
-                        val id = entry.getLong("id")
-                        PortalCard(onClick = {
-                            selectedOrder = id
-                            order = null
-                            navigate(MealPage.Order)
-                        }) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("订单 #$id · " + entry.field("name"), style = MaterialTheme.typography.titleMedium)
-                                StatusPill(entry.field("statusLabel"), statusTone(entry.field("statusLabel")))
-                            }
-                            if (entry.field("dishes").isNotBlank()) {
-                                Text(entry.field("dishes"), style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Text(
-                                entry.field("time") + " · " + entry.field("modeLabel"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    val last = orders?.optInt("lastPage", 1) ?: 1
-                    if (last > 1) item {
-                        val current = orders?.optInt("page", 1) ?: 1
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(enabled = !loadingOrder && current > 1, onClick = {
-                                orderPage = current - 1
-                                scope.launch { ordersScroll.scrollToItem(0) }
-                            }) { Text("上一页") }
-                            Text("$current / $last", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            TextButton(enabled = !loadingOrder && current < last, onClick = {
-                                orderPage = current + 1
-                                scope.launch { ordersScroll.scrollToItem(0) }
-                            }) { Text("下一页") }
-                        }
-                    }
-                }
-                MealPage.Order -> order?.let { value ->
+                MealPage.Order.name -> order?.let { value ->
                     key(selectedOrder) {
                         LazyColumn(contentPadding = PaddingValues(vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)) {

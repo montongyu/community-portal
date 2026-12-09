@@ -267,7 +267,7 @@ internal fun AccountScreen(
     val activeStaff = staffModule
     val rootBg = if (LocalHasBackground.current) Color.Transparent else MaterialTheme.colorScheme.background
     val heroStatusBar = screen == Screen.Workspace &&
-        !(workspacePage == WorkspacePage.Square && !squareInSubPage) &&
+        workspacePage == WorkspacePage.Home &&
         !LocalHasBackground.current
     PortalStatusBarStyle(lightIcons = LocalPortalDark.current || heroStatusBar)
 
@@ -293,25 +293,18 @@ internal fun AccountScreen(
                                         feed = squareFeed,
                                         onExpired = expired,
                                         onSubPageChanged = { squareInSubPage = it },
-                                    ) { _, _ ->
-                                        WorkspaceHeading(
-                                            current, bitmap, busy, appearance, onAppearanceChange,
-                                            unreadCount, onOpenDrawer, openProfile, openMessages,
-                                            onPickBackground = onPickBackground,
-                                            onClearBackground = onClearBackground,
-                                            brandHero = false,
-                                        )
-                                    }
+                                    ) { _, _ -> }
                                 } else {
                                     Column(Modifier.fillMaxSize().imePadding()) {
                                         if (activePage != WorkspacePage.Home) {
-                                            WorkspaceHeading(
-                                                current, bitmap, busy, appearance, onAppearanceChange,
-                                                unreadCount, onOpenDrawer, openProfile, openMessages,
-                                                onPickBackground = onPickBackground,
-                                                onClearBackground = onClearBackground,
-                                                brandHero = true,
-                                            )
+                                            val pageTitle = when (activePage) {
+                                                WorkspacePage.Services -> "全部服务"
+                                                WorkspacePage.Schedule -> "日程与提醒"
+                                                WorkspacePage.Operations -> "社区运营"
+                                                WorkspacePage.Community -> "社区广场管理"
+                                                else -> activePage.label
+                                            }
+                                            SimpleWorkspaceTopHeader(pageTitle)
                                         }
                                         Column(
                                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -1135,31 +1128,33 @@ private fun BigTechHomeHeroSection(
                             }
                         }
 
-                        Surface(
-                            onClick = onOpenDrawer,
-                            enabled = !busy,
-                            shape = RoundedCornerShape(999.dp),
-                            color = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier.weight(1f, fill = false),
+                        Box(
+                            modifier = Modifier.weight(1f),
+                            contentAlignment = Alignment.CenterStart,
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            Surface(
+                                onClick = onOpenDrawer,
+                                enabled = !busy,
+                                shape = RoundedCornerShape(999.dp),
+                                color = Color.White.copy(alpha = 0.18f),
                             ) {
-                                PortalVectorIcon(PortalIconKind.Location, Color.White, size = 13.dp)
-                                Text(
-                                    text = "$community · $roleLabel",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    PortalVectorIcon(PortalIconKind.Location, Color.White, size = 13.dp)
+                                    Text(
+                                        text = community,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
-
-                        Spacer(Modifier.weight(1f))
 
                         Surface(
                             onClick = { onAppearanceChange(appearance.copy(elderMode = !elderMode)) },
@@ -1185,23 +1180,25 @@ private fun BigTechHomeHeroSection(
                             buttonBackground = Color.White.copy(alpha = 0.18f),
                         )
 
-                        Surface(
-                            onClick = onOpenMessages,
-                            enabled = !busy,
-                            shape = CircleShape,
-                            color = Color.White.copy(alpha = 0.18f),
-                            modifier = Modifier.size(34.dp).semantics {
-                                contentDescription = if (unreadCount > 0) "消息，有未读消息" else "消息"
-                            },
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                PortalVectorIcon(PortalIconKind.Envelope, Color.White, size = 17.dp)
-                                if (unreadCount > 0) {
-                                    UnreadBadge(
-                                        unreadCount,
-                                        Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp),
-                                    )
+                        Box {
+                            Surface(
+                                onClick = onOpenMessages,
+                                enabled = !busy,
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.18f),
+                                modifier = Modifier.size(34.dp).semantics {
+                                    contentDescription = if (unreadCount > 0) "消息，有未读消息" else "消息"
+                                },
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    PortalVectorIcon(PortalIconKind.Envelope, Color.White, size = 17.dp)
                                 }
+                            }
+                            if (unreadCount > 0) {
+                                UnreadBadge(
+                                    unreadCount,
+                                    Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp),
+                                )
                             }
                         }
 
@@ -2155,132 +2152,23 @@ private fun workspaceItems(role: String, page: WorkspacePage): List<String> = wh
 }
 
 @Composable
-private fun WorkspaceHeading(
-    profile: JSONObject,
-    bitmap: Bitmap?,
-    busy: Boolean,
-    appearance: PortalAppearance,
-    onAppearanceChange: (PortalAppearance) -> Unit,
-    unreadCount: Long,
-    openDrawer: () -> Unit,
-    openProfile: () -> Unit,
-    openMessages: () -> Unit,
-    onPickBackground: (() -> Unit)? = null,
-    onClearBackground: (() -> Unit)? = null,
-    refresh: (() -> Unit)? = null,
-    refreshEnabled: Boolean = true,
-    brandHero: Boolean = false,
-) {
+private fun SimpleWorkspaceTopHeader(title: String) {
     val hasBg = LocalHasBackground.current
-    val hasUnread = unreadCount > 0
-    val titleColor = if (brandHero) Color.White else MaterialTheme.colorScheme.onSurface
-    val subColor = if (brandHero) Color.White.copy(alpha = 0.84f) else MaterialTheme.colorScheme.onSurfaceVariant
-    val headerModifier = if (brandHero) {
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp))
-            .background(portalBrandBrush())
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.94f else 1f))
-    }
-    Box(modifier = headerModifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface.copy(alpha = if (hasBg) 0.94f else 1f),
+        tonalElevation = 0.dp,
+    ) {
         Column(Modifier.fillMaxWidth().statusBarsPadding()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = openDrawer,
-                    enabled = !busy,
-                    modifier = Modifier.semantics { contentDescription = "打开侧边栏" },
-                ) {
-                    PortalVectorIcon(PortalIconKind.Menu, subColor)
-                }
-                Surface(
-                    onClick = openProfile,
-                    enabled = !busy,
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = "个人信息" },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        PortalAvatar(
-                            profile.field("avatarId"),
-                            profile.field("initial"),
-                            bitmap,
-                            "当前头像",
-                            Modifier
-                                .size(34.dp)
-                                .then(
-                                    if (brandHero) Modifier.border(1.2.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                                    else Modifier,
-                                ),
-                        )
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                profile.field("displayName").ifBlank { "社区账号" },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = titleColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                profile.field("communityName") + " · " + profile.field("roleName"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = subColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-                PortalAppearanceButtons(
-                    appearance = appearance,
-                    apply = onAppearanceChange,
-                    onPickBackground = onPickBackground,
-                    onClearBackground = onClearBackground,
-                    tint = if (brandHero) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-                    buttonBackground = if (brandHero) Color.White.copy(alpha = 0.18f) else Color.Transparent,
-                )
-                if (refresh != null) {
-                    IconButton(
-                        onClick = refresh,
-                        enabled = refreshEnabled,
-                        modifier = Modifier.semantics { contentDescription = "刷新广场" },
-                    ) {
-                        PortalVectorIcon(PortalIconKind.Refresh, subColor)
-                    }
-                }
-                IconButton(
-                    onClick = openMessages,
-                    enabled = !busy,
-                    modifier = Modifier.semantics {
-                        contentDescription = if (hasUnread) "消息，有未读消息" else "消息"
-                    },
-                ) {
-                    Box {
-                        PortalVectorIcon(PortalIconKind.Envelope, if (brandHero) Color.White else subColor)
-                        if (hasUnread) {
-                            UnreadBadge(
-                                unreadCount,
-                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-5).dp),
-                            )
-                        }
-                    }
-                }
-            }
-            if (!brandHero) {
-                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }

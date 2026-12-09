@@ -186,8 +186,8 @@ internal fun HealthScreen(
 
     fun applyLoadedBoard(loaded: JSONObject) {
         board = loaded
-        val resolvedMember = loaded.optLong("selectedMemberId", 0L).takeIf { it > 0L }
-        if (resolvedMember != null) selectedMemberId = resolvedMember
+        selectedMemberId = if (loaded.isNull("selectedMemberId")) null
+        else loaded.optLong("selectedMemberId", 0L).takeIf { it > 0L }
         if (hasNotificationPermission(context)) {
             notificationGranted = true
             scheduleMedicationReminders(context, loaded.optJSONArray("plans")?.entries().orEmpty())
@@ -433,7 +433,11 @@ internal fun HealthScreen(
 
                 board?.let { data ->
                     val members = data.optJSONArray("members")?.entries().orEmpty()
-                    val memberChoices = members.map { it.optLong("itemId").toString() to it.field("label") }
+                    val memberChoices = members.map { item ->
+                        val key = if (item.isNull("itemId")) ""
+                        else item.optLong("itemId", 0L).takeIf { it > 0L }?.toString().orEmpty()
+                        key to item.field("label")
+                    }
                     val latestBp = data.optJSONObject("latestBp")
                     val latestGlucose = data.optJSONObject("latestGlucose")
                     val memberName = data.field("selectedMemberName").ifBlank { "当前家庭成员" }
@@ -446,8 +450,8 @@ internal fun HealthScreen(
                                 choices = memberChoices,
                                 enabled = !busy,
                             ) { chosen ->
-                                val nextId = chosen.toLongOrNull()
-                                if (nextId != null && nextId != selectedMemberId) {
+                                val nextId = chosen.toLongOrNull()?.takeIf { it > 0L }
+                                if (nextId != selectedMemberId) {
                                     selectedMemberId = nextId
                                     notice = ""
                                     error = ""

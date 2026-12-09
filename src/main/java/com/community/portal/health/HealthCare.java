@@ -735,7 +735,7 @@ public class HealthCare implements CalendarSource {
 
   private TargetMember resolveTarget(
       Actor actor, Long memberItemId, List<MemberOption> members) {
-    if (memberItemId == null) {
+    if (memberItemId == null || memberItemId <= 0L) {
       return new TargetMember(null, actor.accountId(), actor.displayName(), null);
     }
     return members.stream()

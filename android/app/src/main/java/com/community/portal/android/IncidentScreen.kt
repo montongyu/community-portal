@@ -170,59 +170,63 @@ internal fun IncidentScreen(
                                 onSelect = { listFilter = it },
                                 enabled = !busy,
                             )
-                            val filtered = list.orEmpty().filter { inc ->
-                                val st = inc.field("statusLabel")
-                                val done = st.contains("完成") || st.contains("关闭") || st.contains("结案")
-                                when (listFilter) {
-                                    "ACTIVE" -> !done
-                                    "DONE" -> done
-                                    else -> true
+                            PortalTabContent(listFilter) { filterKey ->
+                                val filtered = list.orEmpty().filter { inc ->
+                                    val st = inc.field("statusLabel")
+                                    val done = st.contains("完成") || st.contains("关闭") || st.contains("结案")
+                                    when (filterKey) {
+                                        "ACTIVE" -> !done
+                                        "DONE" -> done
+                                        else -> true
+                                    }
                                 }
-                            }
-                            if (list != null && filtered.isEmpty()) {
-                                PortalEmptyCard(
-                                    if (list.isEmpty()) "暂无与您相关的异常记录。" else "当前筛选条件下暂无异常记录。",
-                                )
-                            }
-                            filtered.forEach { inc ->
-                                val id = inc.optLong("id")
-                                PortalCard(onClick = {
-                                    if (!busy) {
-                                        selectedId = id
-                                        detail = null
-                                        attachment = null
-                                        outcome = ""
-                                        note = ""
-                                        page = IncidentPage.Detail
-                                    }
-                                }) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            "异常 #$id · ${inc.field("categoryLabel")}",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    if (list != null && filtered.isEmpty()) {
+                                        PortalEmptyCard(
+                                            if (list.isEmpty()) "暂无与您相关的异常记录。" else "当前筛选条件下暂无异常记录。",
                                         )
-                                        StatusPill(inc.field("statusLabel"), statusTone(inc.field("statusLabel")))
                                     }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        StatusPill(inc.field("sourceLabel"), PortalTone.Neutral)
-                                        val sevTone = when (inc.field("severity")) {
-                                            "URGENT", "HIGH" -> PortalTone.Danger
-                                            "NORMAL" -> PortalTone.Warning
-                                            else -> PortalTone.Neutral
+                                    filtered.forEach { inc ->
+                                        val id = inc.optLong("id")
+                                        PortalCard(onClick = {
+                                            if (!busy) {
+                                                selectedId = id
+                                                detail = null
+                                                attachment = null
+                                                outcome = ""
+                                                note = ""
+                                                page = IncidentPage.Detail
+                                            }
+                                        }) {
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    "异常 #$id · ${inc.field("categoryLabel")}",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                )
+                                                StatusPill(inc.field("statusLabel"), statusTone(inc.field("statusLabel")))
+                                            }
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                StatusPill(inc.field("sourceLabel"), PortalTone.Neutral)
+                                                val sevTone = when (inc.field("severity")) {
+                                                    "URGENT", "HIGH" -> PortalTone.Danger
+                                                    "NORMAL" -> PortalTone.Warning
+                                                    else -> PortalTone.Neutral
+                                                }
+                                                StatusPill("级别：" + inc.field("severityLabel"), sevTone)
+                                            }
+                                            if (inc.field("description").isNotBlank()) {
+                                                Text(inc.field("description"), style = MaterialTheme.typography.bodyMedium)
+                                            }
+                                            PortalInfoRow("发现时间", inc.field("detectedAt"))
+                                            if (inc.field("handler").isNotBlank()) {
+                                                PortalInfoRow("当前负责人", inc.field("handler"))
+                                            }
                                         }
-                                        StatusPill("级别：" + inc.field("severityLabel"), sevTone)
-                                    }
-                                    if (inc.field("description").isNotBlank()) {
-                                        Text(inc.field("description"), style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                    PortalInfoRow("发现时间", inc.field("detectedAt"))
-                                    if (inc.field("handler").isNotBlank()) {
-                                        PortalInfoRow("当前负责人", inc.field("handler"))
                                     }
                                 }
                             }

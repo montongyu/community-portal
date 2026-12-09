@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -245,9 +246,8 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                 if (notice.isNotBlank()) PortalBanner(notice, isError = false, modifier = Modifier.padding(top = 10.dp))
                 if (error.isNotBlank()) PortalBanner(error, isError = true, modifier = Modifier.padding(top = 10.dp))
                 when (page) {
-                PetPage.List -> LazyColumn(state = scroll, contentPadding = PaddingValues(vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    item {
+                PetPage.List -> Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.padding(top = 14.dp, bottom = 4.dp)) {
                         PortalSegmentedTabs(
                             options = PetListSection.entries.map { it to it.label },
                             selected = listSection,
@@ -255,9 +255,15 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                             enabled = !saving,
                         )
                     }
-                    if (listSection == PetListSection.Visits) {
-                        item {
-                            PortalTabContent(listSection) { _ ->
+                    PortalTabContent(listSection, modifier = Modifier.weight(1f).fillMaxWidth()) { activeSection ->
+                        if (activeSection == PetListSection.Visits) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
                                 CareVisitListContent(
                                     api = api,
                                     carer = false,
@@ -266,30 +272,37 @@ internal fun PetScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Uni
                                     onExpired = onExpired,
                                 )
                             }
-                        }
-                    } else {
-                        item {
-                            Button(
-                                onClick = { navigate(PetPage.Publish) },
-                                modifier = Modifier.fillMaxWidth(),
+                        } else {
+                            LazyColumn(
+                                state = scroll,
+                                contentPadding = PaddingValues(vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier.fillMaxSize(),
                             ) {
-                                Text(if (publishRetry == null) "＋ 发布单次宠物照护" else "打开原申请")
-                            }
-                        }
-                        val tasks = browse?.rows("entries").orEmpty()
-                        if (!loading && browse != null && tasks.isEmpty()) item { PortalEmptyCard("暂无可查看的照护需求。") }
-                        items(tasks, key = { it.getLong("id") }) { task ->
-                            PortalCard(onClick = { openTask(task.getLong("id")) }) { Summary(task) }
-                        }
-                        val current = browse?.optInt("page", 1) ?: 1
-                        val last = browse?.optInt("lastPage", 1) ?: 1
-                        if (last > 1) item {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { pageNumber = current - 1; scope.launch { scroll.scrollToItem(0) } },
-                                    enabled = !loading && current > 1) { Text("上一页") }
-                                Text("$current / $last", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                TextButton(onClick = { pageNumber = current + 1; scope.launch { scroll.scrollToItem(0) } },
-                                    enabled = !loading && current < last) { Text("下一页") }
+                                item {
+                                    Button(
+                                        onClick = { navigate(PetPage.Publish) },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text(if (publishRetry == null) "＋ 发布单次宠物照护" else "打开原申请")
+                                    }
+                                }
+                                val tasks = browse?.rows("entries").orEmpty()
+                                if (!loading && browse != null && tasks.isEmpty()) item { PortalEmptyCard("暂无可查看的照护需求。") }
+                                items(tasks, key = { it.getLong("id") }) { task ->
+                                    PortalCard(onClick = { openTask(task.getLong("id")) }) { Summary(task) }
+                                }
+                                val current = browse?.optInt("page", 1) ?: 1
+                                val last = browse?.optInt("lastPage", 1) ?: 1
+                                if (last > 1) item {
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(onClick = { pageNumber = current - 1; scope.launch { scroll.scrollToItem(0) } },
+                                            enabled = !loading && current > 1) { Text("上一页") }
+                                        Text("$current / $last", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        TextButton(onClick = { pageNumber = current + 1; scope.launch { scroll.scrollToItem(0) } },
+                                            enabled = !loading && current < last) { Text("下一页") }
+                                    }
+                                }
                             }
                         }
                     }

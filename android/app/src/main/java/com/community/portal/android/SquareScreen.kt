@@ -647,7 +647,7 @@ internal fun SquareScreen(
                     color = colors.surface.copy(alpha = if (hasBg) 0.94f else 1f),
                     tonalElevation = 0.dp,
                 ) {
-                    Column {
+                    Column(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 4.dp)) {
                         SquareSectionTabs(
                             selected = tab,
                             onSelect = { tab = it; error = ""; notice = "" },

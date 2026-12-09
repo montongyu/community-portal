@@ -252,137 +252,188 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                     { failure = ""; refresh++ }
                 } else null,
             )
-            PortalPageTransition(page, modifier = Modifier.weight(1f)) { activePage ->
-                val scroll = when (activePage) {
-                    BillPage.List -> listScroll
-                    BillPage.Detail -> detailScroll
-                    else -> rememberScrollState()
-                }
-                Column(
-                    Modifier.fillMaxSize()
-                        .verticalScroll(scroll)
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
-                        .navigationBarsPadding(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (failure.isNotBlank()) PortalBanner(failure, isError = true)
-                    if (done.isNotBlank()) PortalBanner(done, isError = false)
-                    when (activePage) {
-                    BillPage.List -> {
+            val isRootTab = page == BillPage.List || page == BillPage.Links
+            val pageKey = if (isRootTab) "ROOT_TABS" else page.name
+            PortalPageTransition(pageKey, modifier = Modifier.weight(1f), forward = !isRootTab) { activeKey ->
+                if (activeKey == "ROOT_TABS") {
+                    Column(Modifier.fillMaxSize()) {
                         if (!initialLinks && initialBillId == null) {
                             PortalSegmentedTabs(
                                 options = listOf(BillPage.List to "水电账单", BillPage.Links to "户号关联"),
-                                selected = BillPage.List,
+                                selected = page,
                                 onSelect = { next ->
-                                    if (next == BillPage.Links) {
+                                    if (next != page) {
                                         failure = ""
-                                        pages[pages.lastIndex] = BillPage.Links
+                                        pages[pages.lastIndex] = next
                                     }
                                 },
                                 enabled = !busy,
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .padding(top = 14.dp, bottom = 2.dp),
                             )
                         }
-                        options?.let { opts ->
-                            val activeCount = listOf(applied.kind, applied.account, applied.month, applied.state).count { it.isNotBlank() }
-                            PortalCard {
-                                Row(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = !busy) { showFilters = !showFilters }
-                                        .padding(vertical = 2.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Text("筛选条件", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                        if (activeCount > 0) StatusPill("已选 $activeCount 项", PortalTone.Primary)
-                                    }
-                                    Text(
-                                        if (showFilters) "收起" else "展开",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                                PortalExpandable(showFilters) {
-                                    Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        ChoiceMenu("账单类型", filter.kind, listOf("" to "全部") + opts.options("kinds"), !busy) {
-                                            filter = filter.copy(kind = it, account = "")
-                                        }
-                                        val accounts = opts.getJSONArray("accounts").entries()
-                                            .filter { filter.kind.isBlank() || it.field("kind") == filter.kind }
-                                            .map { it.field("id") to it.field("accountNumber") }
-                                        ChoiceMenu("户号", filter.account, listOf("" to "全部") + accounts, !busy) {
-                                            filter = filter.copy(account = it)
-                                        }
-                                        PortalMonthChoice("账期月份", filter.month, !busy, clearable = true) { filter = filter.copy(month = it) }
-                                        ChoiceMenu("状态", filter.state, listOf("" to "全部") + opts.options("statuses"), !busy) {
-                                            filter = filter.copy(state = it)
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Button(
-                                                onClick = {
-                                                    val month = filter.month.trim()
-                                                    if (month.isNotEmpty() && runCatching { YearMonth.parse(month) }.isFailure) {
-                                                        failure = "请选择有效的账期月份。"
-                                                    } else {
-                                                        failure = ""
-                                                        val next = filter.copy(month = month)
-                                                        if (next != applied || listPage != 1) data = null
-                                                        applied = next
-                                                        listPage = 1
-                                                        showFilters = false
-                                                        refresh++
+                        PortalTabContent(page, modifier = Modifier.weight(1f).fillMaxWidth()) { activeTab ->
+                            val tabScroll = if (activeTab == BillPage.List) listScroll else rememberScrollState()
+                            Column(
+                                Modifier.fillMaxSize()
+                                    .verticalScroll(tabScroll)
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    .navigationBarsPadding(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                if (failure.isNotBlank()) PortalBanner(failure, isError = true)
+                                if (done.isNotBlank()) PortalBanner(done, isError = false)
+                                if (activeTab == BillPage.List) {
+                                    options?.let { opts ->
+                                        val activeCount = listOf(applied.kind, applied.account, applied.month, applied.state).count { it.isNotBlank() }
+                                        PortalCard {
+                                            Row(
+                                                Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clickable(enabled = !busy) { showFilters = !showFilters }
+                                                    .padding(vertical = 2.dp),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                    Text("筛选条件", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                                    if (activeCount > 0) StatusPill("已选 $activeCount 项", PortalTone.Primary)
+                                                }
+                                                Text(
+                                                    if (showFilters) "收起" else "展开",
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                )
+                                            }
+                                            PortalExpandable(showFilters) {
+                                                Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                    ChoiceMenu("账单类型", filter.kind, listOf("" to "全部") + opts.options("kinds"), !busy) {
+                                                        filter = filter.copy(kind = it, account = "")
                                                     }
-                                                },
-                                                enabled = !busy,
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp),
-                                            ) { Text("筛选账单") }
-                                            OutlinedButton(
-                                                onClick = {
-                                                    filter = BillFilter(); applied = filter; listPage = 1; failure = ""; showFilters = false; refresh++
-                                                },
-                                                enabled = !busy,
-                                                modifier = Modifier.weight(1f),
-                                                shape = RoundedCornerShape(10.dp),
-                                            ) { Text("清除筛选") }
+                                                    val accounts = opts.getJSONArray("accounts").entries()
+                                                        .filter { filter.kind.isBlank() || it.field("kind") == filter.kind }
+                                                        .map { it.field("id") to it.field("accountNumber") }
+                                                    ChoiceMenu("户号", filter.account, listOf("" to "全部") + accounts, !busy) {
+                                                        filter = filter.copy(account = it)
+                                                    }
+                                                    PortalMonthChoice("账期月份", filter.month, !busy, clearable = true) { filter = filter.copy(month = it) }
+                                                    ChoiceMenu("状态", filter.state, listOf("" to "全部") + opts.options("statuses"), !busy) {
+                                                        filter = filter.copy(state = it)
+                                                    }
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        Button(
+                                                            onClick = {
+                                                                val month = filter.month.trim()
+                                                                if (month.isNotEmpty() && runCatching { YearMonth.parse(month) }.isFailure) {
+                                                                    failure = "请选择有效的账期月份。"
+                                                                } else {
+                                                                    failure = ""
+                                                                    val next = filter.copy(month = month)
+                                                                    if (next != applied || listPage != 1) data = null
+                                                                    applied = next
+                                                                    listPage = 1
+                                                                    showFilters = false
+                                                                    refresh++
+                                                                }
+                                                            },
+                                                            enabled = !busy,
+                                                            modifier = Modifier.weight(1f),
+                                                            shape = RoundedCornerShape(10.dp),
+                                                        ) { Text("筛选账单") }
+                                                        OutlinedButton(
+                                                            onClick = {
+                                                                filter = BillFilter(); applied = filter; listPage = 1; failure = ""; showFilters = false; refresh++
+                                                            },
+                                                            enabled = !busy,
+                                                            modifier = Modifier.weight(1f),
+                                                            shape = RoundedCornerShape(10.dp),
+                                                        ) { Text("清除筛选") }
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
-                                }
-                            }
-                        }
-                        Text("请在原有渠道缴费，以下账单供核对使用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        val rows = data?.optJSONArray("entries")?.entries().orEmpty()
-                        PortalFadeContent(applied to listPage) { _ ->
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                if (data != null && rows.isEmpty()) PortalEmptyCard("暂无符合条件的账单。")
-                                rows.forEach { row ->
-                                    val bill = row.getJSONObject("bill")
-                                    PortalCard(onClick = { id = bill.getLong("id"); detail = null; visit(BillPage.Detail) }) {
+                                    Text("请在原有渠道缴费，以下账单供核对使用", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val rows = data?.optJSONArray("entries")?.entries().orEmpty()
+                                    PortalFadeContent(applied to listPage) { _ ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                            if (data != null && rows.isEmpty()) PortalEmptyCard("暂无符合条件的账单。")
+                                            rows.forEach { row ->
+                                                val bill = row.getJSONObject("bill")
+                                                PortalCard(onClick = { id = bill.getLong("id"); detail = null; visit(BillPage.Detail) }) {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"),
+                                                            style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                                                        StatusPill(row.field("statusLabel"), statusTone(row.field("statusLabel")))
+                                                    }
+                                                    PortalInfoRow("户号", bill.field("accountNumber"))
+                                                    PortalInfoRow("应缴金额", "¥" + bill.money("amountDue"))
+                                                    Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                    if (row.optBoolean("overdue")) StatusPill("已过截止日期 · 待确认", PortalTone.Danger)
+                                                }
+                                            }
+                                        }
+                                    }
+                                    if ((data?.optInt("lastPage") ?: 0) > 1) {
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text("账单 #" + bill.field("id") + " · " + row.field("kindLabel"),
-                                                style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                                            StatusPill(row.field("statusLabel"), statusTone(row.field("statusLabel")))
+                                            TextButton(enabled = !busy && listPage > 1, onClick = { listPage-- }) { Text("上一页") }
+                                            Text("$listPage / ${data?.optInt("lastPage") ?: 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            TextButton(enabled = !busy && listPage < (data?.optInt("lastPage") ?: 0),
+                                                onClick = { listPage++ }) { Text("下一页") }
                                         }
-                                        PortalInfoRow("户号", bill.field("accountNumber"))
-                                        PortalInfoRow("应缴金额", "¥" + bill.money("amountDue"))
-                                        Text(bill.field("periodStart") + " 至 " + bill.field("periodEnd"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        if (row.optBoolean("overdue")) StatusPill("已过截止日期 · 待确认", PortalTone.Danger)
+                                    }
+                                } else {
+                                    links?.let { overview ->
+                                        if (overview.getJSONArray("households").length() > 0) {
+                                            Button(
+                                                onClick = { beginLink() },
+                                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) { Text("＋ 申请关联水电户号") }
+                                        } else {
+                                            Text("仅家庭负责人可申请关联水电户号。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                        val entries = overview.getJSONArray("entries").entries()
+                                        if (entries.isEmpty()) {
+                                            PortalEmptyCard("暂无水电户号关联申请记录。")
+                                        } else {
+                                            entries.forEach { entry ->
+                                                PortalCard(onClick = {
+                                                    linkId = entry.getLong("id"); link = null; visit(BillPage.LinkDetail)
+                                                }) {
+                                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                        Text(
+                                                            "申请 #" + entry.field("id") + " · " + entry.field("accountNumber"),
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                                        )
+                                                        StatusPill(entry.field("statusLabel"), statusTone(entry.field("statusLabel")))
+                                                    }
+                                                    PortalInfoRow("户号类型", entry.field("kindLabel"))
+                                                    PortalInfoRow("提交时间", billTime(entry.field("submittedAt")))
+                                                }
+                                            }
+                                        }
                                     }
                                 }
-                            }
-                        }
-                        if ((data?.optInt("lastPage") ?: 0) > 1) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(enabled = !busy && listPage > 1, onClick = { listPage-- }) { Text("上一页") }
-                                Text("$listPage / ${data?.optInt("lastPage") ?: 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                TextButton(enabled = !busy && listPage < (data?.optInt("lastPage") ?: 0),
-                                    onClick = { listPage++ }) { Text("下一页") }
                             }
                         }
                     }
-                    BillPage.Detail -> detail?.let { current ->
+                } else {
+                    val scroll = if (activeKey == BillPage.Detail.name) detailScroll else rememberScrollState()
+                    Column(
+                        Modifier.fillMaxSize()
+                            .verticalScroll(scroll)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .navigationBarsPadding(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (failure.isNotBlank()) PortalBanner(failure, isError = true)
+                        if (done.isNotBlank()) PortalBanner(done, isError = false)
+                        when (activeKey) {
+                        BillPage.Detail.name -> detail?.let { current ->
                         historyState.SaveableStateProvider(id) {
                             BillDetail(current, !busy, { beginFeedback(true) }, { beginFeedback(false) },
                                 initialIssueId, { target ->
@@ -395,8 +446,8 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             }
                         }
                     }
-                    BillPage.Pay, BillPage.Issue -> {
-                        val payment = page == BillPage.Pay
+                    BillPage.Pay.name, BillPage.Issue.name -> {
+                        val payment = activeKey == BillPage.Pay.name
                         PortalCard {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(if (payment) "缴费反馈" else "反馈账单信息有误", style = MaterialTheme.typography.titleLarge)
@@ -462,54 +513,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             ) { Text(if (payment) "提交缴费反馈" else "提交问题说明") }
                         }
                     }
-                    BillPage.Links -> {
-                        if (!initialLinks && initialBillId == null) {
-                            PortalSegmentedTabs(
-                                options = listOf(BillPage.List to "水电账单", BillPage.Links to "户号关联"),
-                                selected = BillPage.Links,
-                                onSelect = { next ->
-                                    if (next == BillPage.List) {
-                                        failure = ""
-                                        pages[pages.lastIndex] = BillPage.List
-                                    }
-                                },
-                                enabled = !busy,
-                            )
-                        }
-                        links?.let { overview ->
-                            if (overview.getJSONArray("households").length() > 0) {
-                                Button(
-                                    onClick = { beginLink() },
-                                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                ) { Text("＋ 申请关联水电户号") }
-                            } else {
-                                Text("仅家庭负责人可申请关联水电户号。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            val entries = overview.getJSONArray("entries").entries()
-                            if (entries.isEmpty()) {
-                                PortalEmptyCard("暂无水电户号关联申请记录。")
-                            } else {
-                                entries.forEach { entry ->
-                                    PortalCard(onClick = {
-                                        linkId = entry.getLong("id"); link = null; visit(BillPage.LinkDetail)
-                                    }) {
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                            Text(
-                                                "申请 #" + entry.field("id") + " · " + entry.field("accountNumber"),
-                                                style = MaterialTheme.typography.titleMedium,
-                                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                            )
-                                            StatusPill(entry.field("statusLabel"), statusTone(entry.field("statusLabel")))
-                                        }
-                                        PortalInfoRow("户号类型", entry.field("kindLabel"))
-                                        PortalInfoRow("提交时间", billTime(entry.field("submittedAt")))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    BillPage.LinkDetail -> link?.let { entry ->
+                    BillPage.LinkDetail.name -> link?.let { entry ->
                         PortalCard {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text("关联申请 #" + entry.field("id"), style = MaterialTheme.typography.titleLarge)
@@ -540,7 +544,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                             }
                         }
                     }
-                    BillPage.LinkForm -> {
+                    BillPage.LinkForm.name -> {
                         PortalCard {
                             Text("申请关联水电户号", style = MaterialTheme.typography.titleMedium)
                             val homes = links?.getJSONArray("households")?.entries().orEmpty().map { it.field("id") to it.field("name") }
@@ -567,6 +571,7 @@ internal fun BillScreen(api: AccountApi, onBack: () -> Unit, onExpired: () -> Un
                                 },
                             ) { Text("提交关联申请") }
                         }
+                    }
                     }
                 }
             }
