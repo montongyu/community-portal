@@ -1625,7 +1625,7 @@ private fun ResidentServicesHub(
                     color = Color.White,
                 ) {
                     Text(
-                        text = "看榜单",
+                        text = "查看",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color(0xFF0F172A),
